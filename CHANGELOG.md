@@ -58,10 +58,14 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   `created_by_id` / `updated_by_id`), and its model `PermissionForge::PermissionSetCustomPermission`, read through
   `set.custom_permissions`. One row per set and key (unique index `idx_pf_pset_custom_perms_unique`); the key must be
   declared when the row is created; the key, the set and the tenant never change afterwards (read-only attributes:
-  `update_attribute`, `update_columns` and assignments raise); the row's tenant is its set's, and a create past the
-  validations (`save(validate: false)`) is still refused for an undeclared key or another tenant's set. A row of
-  another tenant than its set, written by SQL, grants nothing and the security audit reports it
-  (`custom_permission_tenant_mismatch`, Medium); declaring a removed key again brings its orphan rows back, so the
+  `update_attribute` and `update_columns` raise, an assignment raises with
+  Active Record's `raise_on_assign_to_attr_readonly` on, the default from `load_defaults 7.1`, and a save that
+  changes one is refused either way); the row's tenant is its set's, and a create past the
+  validations (`save(validate: false)`) is still refused for an undeclared key or another tenant's set, checked
+  against the set as stored (a set whose tenant was changed in memory only does not pass). A grant of another tenant
+  than its set, written by SQL, grants nothing, such a mute still mutes, and the security audit reports both
+  (`custom_permission_tenant_mismatch`, Medium); only the copy services can mark a row as a copy (`pf_copy_of` is
+  private); `undeclared` matches keys exactly (binary on MySQL); declaring a removed key again brings its orphan rows back, so the
   docs say to delete them first. A row whose key is no longer declared stays loadable, can be switched off, destroyed and copied, and the
   security audit reports it (`undeclared_custom_permissions`, Low or Info). Every change is an audit event
   (`permission_set_custom_permission.created` / `.updated` / `.destroyed`, sentences in en, sq and mk) and
@@ -87,6 +91,10 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a row of another tenant than its set, written past the model, grants nobody and the audit reports it -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a dup of an orphan is checked like a new row: it cannot carry the undeclared key into a set -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#undeclared is one query, the declared keys excluded, and chains with includes -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a mute of another tenant than its set, written past the model, still mutes; such a grant does not grant -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#save(validate: false) checks the set as stored, not a target whose tenant was changed in memory -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#only the copy services can mark a row as a copy: pf_copy_of is private -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#undeclared matches a key exactly: a case variant of a declared key stored past the model is undeclared -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#destroying a Permission Set destroys its custom permissions, an event each -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a row of a locked Permission Set is locked: no add, edit or delete is offered -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a change invalidates the cached permissions of the holders after the commit -->
@@ -107,7 +115,9 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   `conditional_sets_strict_mode`, expiring assignments and switched-off sets apply. Only a declared key grants (an
   orphan row never does); only an exact `true` grants; a `nil` user holds none whatever `nil_user_strategy` says; an
   administrator gets no bypass. The rows are read with the rest of the hash, in one indexed query (none when nothing
-  is declared), and a check reads the user instance's memo: no query and no cache read. When the rows cannot be read
+  is declared; on PostgreSQL inside an open transaction, plus a SAVEPOINT / RELEASE pair, so a failed read leaves
+  that transaction usable), through a connection taken for the read only (it works under
+  `ActiveRecord.permanent_connection_checkout = :disallowed`, as the security audit's tenant check does), and a check reads the user instance's memo: no query and no cache read. When the rows cannot be read
   (the migration has not run, or the query fails) every custom permission is denied, the warning
   `custom_permissions_unreadable` is logged, the build does not raise, and that hash is cached for at most
   `PermissionHashBuilder::CUSTOM_PERMISSIONS_RETRY` (60) seconds. `Admin::EffectiveAccess#custom_permissions` says
@@ -133,6 +143,9 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#effective access says what the hash holds, with the sets that grant and block -->
   <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#with nothing declared the build reads no custom permission row -->
   <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a declared key costs one query per rebuild, whatever the number of rows -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#on PostgreSQL a server error in the read leaves the open transaction usable -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#PermissionForge.custom_permission? answers true or false only, whatever a host user object returns -->
+  <!-- pin: test/permission_forge/schema_read_connection_test.rb#a custom permission is read, and the audit checks its rows, where the deprecated connection reader raises -->
 - **`require_custom_permission` guards a controller with no model behind it.** `include
   PermissionForge::Concerns::CustomPermissionGuard` and declare `require_custom_permission 'reports.sales_dashboard.view',
   only: / except:`; every declaration that covers an action must be held. The key is checked when the controller

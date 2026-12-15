@@ -16,7 +16,7 @@ module PermissionForge
 
       def duplicate_record(record, **attrs)
         cloned = record.dup
-        cloned.pf_copy_of(record) if cloned.respond_to?(:pf_copy_of)
+        cloned.send(:pf_copy_of, record) if cloned.respond_to?(:pf_copy_of, true)
         cloned.assign_attributes(reset_on_copy(cloned).merge(attrs))
         cloned.save!
         cloned

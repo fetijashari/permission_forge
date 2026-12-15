@@ -203,8 +203,13 @@ module PermissionForge
                   items: rows.map { |id, key, set_id| "row #{id} › #{key} · set #{set_id}" })
         end
 
+        # The connection is taken for the quoting only (never leased:
+        # permanent_connection_checkout = :disallowed).
         def foreign_tenant_rows(model, column)
-          connection = model.connection
+          model.connection_pool.with_connection { |connection| foreign_tenant_query(model, column, connection) }
+        end
+
+        def foreign_tenant_query(model, column, connection)
           sets = connection.quote_table_name(PermissionForge::PermissionSet.table_name)
           rows = connection.quote_table_name(model.table_name)
           set_tenant = "#{sets}.#{connection.quote_column_name(column)}"

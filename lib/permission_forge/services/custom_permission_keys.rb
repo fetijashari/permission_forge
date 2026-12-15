@@ -16,8 +16,9 @@ module PermissionForge
     #   savepoint, as a failed statement would abort the caller's
     #   transaction.
     # - A row whose key nobody declares (an orphan) is left out, and so is
-    #   one whose tenant is not its set's (written past the model: it
-    #   never grants another tenant's holders anything).
+    #   a grant whose tenant is not its set's (written past the model: it
+    #   never grants another tenant's holders anything); such a mute still
+    #   mutes (a mute only takes away).
     # - The rows cannot be read (their table is missing, the query raises):
     #   Holdings#unread?, and a warning in the log. The caller denies every
     #   custom permission; nothing raises.
@@ -98,16 +99,24 @@ module PermissionForge
       private
 
       # @return [Hash{Object => Array<Array(String, Object)>}] set id => [key, id] of its active rows
+      #
+      # The connection is taken for this read only (`with_connection`), never
+      # leased with `model.connection`, which raises under
+      # ActiveRecord.permanent_connection_checkout = :disallowed.
       def read
         model = PermissionForge::PermissionSetCustomPermission
-        return pluck(model) unless self.class.savepoint?(model.connection)
+        model.connection_pool.with_connection do |connection|
+          next pluck(model) unless self.class.savepoint?(connection)
 
-        model.transaction(requires_new: true) { pluck(model) }
+          model.transaction(requires_new: true) { pluck(model) }
+        end
       end
 
+      # The rows of the sets by set id, past the ambient tenant's default
+      # scope (the sets were chosen already; the tenant check is #own_tenant's).
       def pluck(model)
         column = tenant_column(model)
-        relation = model.where(permission_set_id: @permission_sets.map(&:id), is_active: true)
+        relation = model.unscoped.where(permission_set_id: @permission_sets.map(&:id), is_active: true)
         rows = column ? own_tenant(relation.pluck(:permission_set_id, :key, :id, column), column) : relation.pluck(:permission_set_id, :key, :id)
         rows.group_by(&:first).transform_values { |set_rows| set_rows.map { |_set_id, key, id| [key, id] } }
       end
@@ -118,15 +127,22 @@ module PermissionForge
         column if column && PermissionForge::SchemaRead.column?(model, column, ignored: false)
       end
 
-      # The rows whose tenant is their set's, without the tenant.
+      # The rows to take, without the tenant: a row whose tenant is its
+      # set's, and a mute whatever its tenant (a mute only takes away, so a
+      # row written past the model must never let a grant survive it). A
+      # grant of another tenant than its set's is dropped.
       def own_tenant(rows, column)
         @set_tenants = @permission_sets.to_h { |set| [set.id, set[column]] }
-        rows.filter_map { |set_id, key, id, tenant| [set_id, key, id] if set_tenant?(set_id, tenant) }
+        @muting_set_ids = @permission_sets.select(&:is_muting).to_set(&:id)
+        rows.filter_map { |set_id, key, id, tenant| [set_id, key, id] if taken?(set_id, tenant) }
       end
 
-      # Whether `tenant` is the tenant of the set `set_id` (one of the sets read).
-      def set_tenant?(set_id, tenant)
-        @set_tenants.key?(set_id) && @set_tenants[set_id] == tenant
+      # Whether a row of the set `set_id` (one of the sets read) with
+      # `tenant` counts.
+      def taken?(set_id, tenant)
+        return false unless @set_tenants.key?(set_id)
+
+        @muting_set_ids.include?(set_id) || @set_tenants[set_id] == tenant
       end
 
       def unread(cause)

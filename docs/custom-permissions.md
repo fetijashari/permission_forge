@@ -138,14 +138,16 @@ What a row may be:
   the unique index `idx_pf_pset_custom_perms_unique` backs it when two requests race.
 - **Its key is declared when the row is created**: a malformed key is `:invalid`, a key nobody declared
   `:undeclared`.
-- **The key, the set and the tenant never change** once the row exists: they are read-only attributes (an assignment
-  raises `ActiveRecord::ReadonlyAttributeError`, `update_attribute` and `update_columns` raise
-  `ActiveRecord::ActiveRecordError`), and a save that changes one anyway is refused (`:immutable`). To move a
-  permission, destroy the row and create another. Only `is_active` changes.
+- **The key, the set and the tenant never change** once the row exists: they are read-only attributes
+  (`update_attribute` and `update_columns` raise `ActiveRecord::ActiveRecordError`; an assignment raises
+  `ActiveRecord::ReadonlyAttributeError` when Active Record's `raise_on_assign_to_attr_readonly` is on, the default
+  from `load_defaults 7.1`), and a save that changes one anyway is refused (`:immutable`). To move a permission,
+  destroy the row and create another. Only `is_active` changes.
 - **Past the validations too**: a create with `save(validate: false)` is still refused (the save answers `false`)
-  when the key is not declared or the set belongs to another tenant. A row of another tenant than its set, written by
-  SQL past the model, grants nothing (the permission hash leaves it out), and the [security audit](security-audit.md)
-  reports it as `custom_permission_tenant_mismatch` (Medium).
+  when the key is not declared or the set belongs to another tenant, judged by the set as stored. A grant of another
+  tenant than its set, written by SQL past the model, grants nothing (the permission hash leaves it out); such a mute
+  still mutes, since a mute only takes away. The [security audit](security-audit.md) reports both as
+  `custom_permission_tenant_mismatch` (Medium).
 - **A key that is no longer declared** (its declaration was removed) leaves an *orphan* row. An orphan still loads, can
   be switched off and destroyed, and is copied with its set: removing a declaration never makes a row unreadable or a
   set impossible to copy. `PermissionSetCustomPermission.undeclared` lists the orphans, and the
@@ -209,7 +211,8 @@ the custom permissions of the sets they hold in the current tenant.
   [below](#the-unknown-key-option)). An orphan row (its key no longer declared) never grants: only declared keys enter
   the hash.
 - **The check is free after the first one.** The rows are read once, with the rest of the person's permissions (one
-  indexed query, none when nothing is declared), and cached with them; the checks read the user instance's memo, with
+  indexed query, none when nothing is declared; on PostgreSQL inside an open transaction, plus a SAVEPOINT / RELEASE
+  pair, so a failed read does not abort that transaction), and cached with them; the checks read the user instance's memo, with
   no query and no cache read.
 - **When the rows cannot be read** (the migration has not run, or the database refused the query), the hash is built
   without them: every custom permission is denied, the grants too, the warning `custom_permissions_unreadable` is

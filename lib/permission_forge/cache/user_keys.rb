@@ -17,8 +17,11 @@ module PermissionForge
     # misread — a v2 entry has no custom permissions, and read as v3 it would
     # deny every one until it expired. An invalidation removes the keys of
     # the previous namespaces as well (PREVIOUS_ENTRY_NAMESPACES), so a
-    # change made through either version reaches both — for one minor
-    # version after a bump (0.15 dropped the bare keys of 0.13). The stamp
+    # change made through this version reaches the entries of both — for
+    # one minor version after a bump (0.15 dropped the bare keys of 0.13).
+    # A change made through the previous version removes only its own
+    # entries: an entry of this namespace stays until cache_ttl (run
+    # cache:clear once the last old process is gone). The stamp
     # is not namespaced: every version must see it.
     #
     # An invalidation removes the base entries, and reads nothing: the

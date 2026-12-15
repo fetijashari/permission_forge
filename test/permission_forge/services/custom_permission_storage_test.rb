@@ -171,7 +171,8 @@ module PermissionForge
 
         without_table do
           assert_not TABLE.table?
-          assert_raises(ActiveRecord::StatementInvalid) { TABLE.count } # a read that does not ask first fails
+          # a read that does not ask first fails (in a savepoint, so PostgreSQL keeps the test's transaction)
+          assert_raises(ActiveRecord::StatementInvalid) { TABLE.transaction(requires_new: true) { TABLE.count } }
           copy = PermissionSetCloner.call(permission_set: @set, attrs: { name: 'Copy' })
           assert_equal 'Copy', copy.name
           PermissionSetGroupCloner.call(permission_set_group: group, attrs: { name: 'Team copy' })

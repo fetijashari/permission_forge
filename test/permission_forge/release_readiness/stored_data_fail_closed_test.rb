@@ -441,9 +441,10 @@ module PermissionForge
       end
 
       # As SQL would: past the validations and past attr_readonly (the key
-      # and set of a custom permission row).
+      # and set of a custom permission row). In a savepoint, so a value the
+      # database refuses does not abort the test's transaction on PostgreSQL.
       def write_columns(record, attrs)
-        record.class.unscoped.where(id: record.id).update_all(attrs)
+        record.class.transaction(requires_new: true) { record.class.unscoped.where(id: record.id).update_all(attrs) }
         record.reload
       end
 

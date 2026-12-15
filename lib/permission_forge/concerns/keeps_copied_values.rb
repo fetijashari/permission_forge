@@ -36,8 +36,10 @@ module PermissionForge
         end
       end
 
-      # Marks this new row as the copy of a stored original (called by
-      # Services::Clonable only): while an attribute keeps the original's
+      private
+
+      # Marks this new row as the copy of a stored original. Private: only
+      # Services::Clonable marks a copy (through send): while an attribute keeps the original's
       # value, its check-on-change validations are not due. An original that
       # is not stored marks nothing.
       #
@@ -49,8 +51,6 @@ module PermissionForge
         @pf_copied = original.attributes.slice(*pf_copied_attributes).freeze
         pf_copied_from(original)
       end
-
-      private
 
       # A model's own record of what it copied (a hook, after #pf_copy_of).
       def pf_copied_from(_original); end

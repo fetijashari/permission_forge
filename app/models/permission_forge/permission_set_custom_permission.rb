@@ -119,8 +119,13 @@ module PermissionForge
     #
     # @return [Array<PermissionSetCustomPermission>]
     def self.undeclared
-      keys = PermissionForge.custom_permissions.keys
-      (keys.empty? ? all : where.not(key: keys)).order(:id).to_a
+      registry = PermissionForge.custom_permissions
+      keys = registry.keys
+      # BINARY on MySQL: a case-insensitive collation would take a case
+      # variant of a declared key as declared; the runtime matches exactly.
+      exact_key = Arel::Nodes::Bin.new(arel_table[:key])
+      rows = (keys.empty? ? all : where(exact_key.not_in(keys))).order(:id).to_a
+      rows.reject { |row| registry.declared?(row.key) }
     end
 
     # Whether the key is declared now.
@@ -133,9 +138,11 @@ module PermissionForge
     private
 
     # before_create: what the create validations check, once more.
+    # The set is read as stored, never an association target in memory
+    # (whose tenant could have been assigned without a save).
     def creatable_or_abort
       declared = copied_unchanged?(:key) || (PermissionForge::CustomPermissions.key?(key) && declared?)
-      set = permission_set_id && parent_set
+      set = permission_set_id && stored_parent_set
       throw :abort unless declared && set && same_tenant?(set)
     end
 
@@ -173,6 +180,11 @@ module PermissionForge
       loaded = association(:permission_set)
       return loaded.target if loaded.loaded? && loaded.target&.id == permission_set_id
 
+      stored_parent_set
+    end
+
+    # The set the id names as stored, whatever tenant is ambient.
+    def stored_parent_set
       PermissionForge::Concerns::AutoPermissionScoping.internally_suspended do
         PermissionForge::PermissionSet.unscoped.find_by(id: permission_set_id)
       end

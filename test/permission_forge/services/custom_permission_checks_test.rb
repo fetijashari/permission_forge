@@ -39,6 +39,14 @@ module PermissionForge
         assert_equal({ KEY.to_sym => true }, fresh.permissions_hash.dig(:permissions, :custom_permissions))
       end
 
+      test 'PermissionForge.custom_permission? answers true or false only, whatever a host user object returns' do
+        truthy = Object.new
+        truthy.define_singleton_method(:custom_permission?) { |_key| 'yes' }
+        assert_equal false, PermissionForge.custom_permission?(truthy, KEY)
+        truthy.define_singleton_method(:custom_permission?) { |_key| true }
+        assert_equal true, PermissionForge.custom_permission?(truthy, KEY)
+      end
+
       test 'the hash always has the section, empty when the sets hold no custom permission' do
         assert_equal({}, fresh.permissions_hash.dig(:permissions, :custom_permissions))
         assert_equal({}, PermissionHashBuilder.call(user: @user, permission_sets: [@granting])[:custom_permissions])
@@ -188,6 +196,28 @@ module PermissionForge
         end
       end
 
+      # A real server error, not a stub: on PostgreSQL a failed statement aborts the open
+      # transaction, so the read runs in a savepoint and the caller's transaction goes on.
+      test 'on PostgreSQL a server error in the read leaves the open transaction usable' do
+        skip 'PostgreSQL only: other adapters keep the transaction usable' unless TABLE.connection.adapter_name.match?(/postgresql/i)
+
+        create_resource(permission_set: @granting, name: 'Customer', read_access: true)
+        @granting.custom_permissions.create!(key: KEY)
+        assert TABLE.connection.transaction_open?
+        # DDL rolls back with the test; the schema cache still names `key`, so the server answers UndefinedColumn.
+        TABLE.connection.execute(%(ALTER TABLE #{TABLE.table_name} RENAME COLUMN "key" TO "key_gone"))
+
+        user = fresh
+        PermissionForge.cache.clear
+        capture_log { @hash = user.permissions_hash }
+
+        assert_equal({}, @hash.dig(:permissions, :custom_permissions))
+        assert user.can_read?(:Customer)
+        assert_equal 1, TABLE.connection.select_value('SELECT 1').to_i
+        create_permission_set(name: 'After the failure')
+        assert PermissionForge::PermissionSet.exists?(name: 'After the failure')
+      end
+
       test 'a cached hash without the custom permission section denies' do
         @granting.custom_permissions.create!(key: KEY)
         user = fresh
@@ -335,6 +365,10 @@ module PermissionForge
 
       # --- what a rebuild costs ---------------------------------------------------------------------
 
+      # Inside a transaction on PostgreSQL the read runs in a savepoint, so a failed read does not
+      # abort the caller's transaction: the SAVEPOINT and RELEASE pair is allowed and not counted.
+      SAVEPOINT_STATEMENT = /\A\s*(?:RELEASE\s+)?SAVEPOINT\b/i
+
       test 'a declared key costs one query per rebuild, whatever the number of rows' do
         PermissionForge.reset_custom_permissions!
         none_declared = rebuild_queries.size
@@ -349,11 +383,13 @@ module PermissionForge
           set.custom_permissions.create!(key: EXPORT)
         end
         holder_set('Lockdown', is_muting: true).custom_permissions.create!(key: EXPORT)
-        full = rebuild_queries
+        all_full = rebuild_queries(savepoints: true)
+        full = all_full.grep_v(SAVEPOINT_STATEMENT)
 
         assert_equal none_declared + 1, empty.size, empty.join("\n")
         assert_equal empty.size, full.size, full.join("\n")
         assert_equal 1, full.grep(/#{TABLE.table_name}/o).size
+        assert_includes [0, 2], all_full.grep(SAVEPOINT_STATEMENT).size, all_full.join("\n")
       end
 
       private
@@ -411,13 +447,13 @@ module PermissionForge
         methods.each { |name| cache.singleton_class.send(:remove_method, name) if cache.singleton_class.method_defined?(name, false) }
       end
 
-      def rebuild_queries
+      def rebuild_queries(savepoints: false)
         user = fresh
         PermissionForge.cache.clear
         queries = []
         callback = ->(*, payload) { queries << payload[:sql] unless payload[:name] == 'SCHEMA' || payload[:cached] }
         ActiveSupport::Notifications.subscribed(callback, 'sql.active_record') { user.regenerate_permissions }
-        queries
+        savepoints ? queries : queries.grep_v(SAVEPOINT_STATEMENT)
       end
 
       def without_table

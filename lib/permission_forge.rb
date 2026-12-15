@@ -166,7 +166,7 @@ module PermissionForge
     # @return [Boolean]
     # @raise [PermissionForge::UnknownCustomPermissionError] for a key nobody declared, under :raise
     def custom_permission?(user, key)
-      return user.custom_permission?(key) unless user.nil?
+      return user.custom_permission?(key) == true unless user.nil?
 
       CustomPermissions.checked_key(key) # an unknown key raises (or warns) for nobody too
       false

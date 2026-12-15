@@ -106,6 +106,53 @@ module PermissionForge
       assert_match(/#{Regexp.escape(KEY)} · set #{foreign.id}/o, finding.items.first)
     end
 
+    test 'a mute of another tenant than its set, written past the model, still mutes; such a grant does not grant' do
+      other = Account.create!(name: 'Other tenant')
+      holder = within(other) { create_user(name: 'Holder') }
+      granting, muting = within(other) do
+        [create_permission_set(name: 'Grant'), create_permission_set(name: 'Lock', is_muting: true)].each do |set|
+          create_permission_set_user(user: holder, permission_set: set)
+        end
+      end
+      within(other) { granting.custom_permissions.create!(key: KEY) }
+      now = Time.current
+      PermissionSetCustomPermission.insert_all!([{ uuid: SecureRandom.uuid, permission_set_id: muting.id, key: KEY, is_active: true,
+                                                   account_id: @set.account_id, created_at: now, updated_at: now },
+                                                 { uuid: SecureRandom.uuid, permission_set_id: granting.id, key: OTHER, is_active: true,
+                                                   account_id: @set.account_id, created_at: now, updated_at: now }])
+
+      no_tenant!
+      PermissionForge.cache.clear
+      user = User.find(holder.id)
+      assert_equal false, user.custom_permission?(KEY), 'the mute applies whatever its tenant column says'
+      assert_equal false, user.custom_permission?(OTHER), 'the grant of the wrong tenant does not'
+      within(other) do
+        PermissionForge.cache.clear
+        assert_equal false, User.find(holder.id).custom_permission?(KEY), 'nor under the set\'s own tenant'
+      end
+    end
+
+    test 'save(validate: false) checks the set as stored, not a target whose tenant was changed in memory' do
+      other = Account.create!(name: 'Other tenant')
+      foreign = within(other) { create_permission_set(name: 'Theirs') }
+      foreign[:account_id] = @set.account_id # in memory only
+      row = PermissionSetCustomPermission.new(key: OTHER)
+      row.permission_set = foreign
+      row[:account_id] = @set.account_id
+
+      assert_not row.save(validate: false)
+      assert_not PermissionSetCustomPermission.unscoped.exists?(permission_set_id: foreign.id)
+    end
+
+    test 'only the copy services can mark a row as a copy: pf_copy_of is private' do
+      orphan = @set.custom_permissions.create!(key: OTHER)
+      copy = orphan.dup
+
+      assert_raises(NoMethodError) { copy.pf_copy_of(orphan) }
+      assert_not copy.respond_to?(:pf_copy_of)
+      assert copy.respond_to?(:pf_copy_of, true)
+    end
+
     test 'the audit reports no tenant mismatch on rows the model wrote' do
       findings = Services::SecurityAudit.call(checks: [Services::SecurityAuditChecks::IntegrityCheck]).findings.map(&:code)
 
@@ -157,6 +204,16 @@ module PermissionForge
       rows = PermissionSetCustomPermission.includes(:permission_set).undeclared
       assert_equal [@row, orphan], rows, 'nothing declared: every row'
       assert(rows.all? { |row| row.association(:permission_set).loaded? })
+    end
+
+    test 'undeclared matches a key exactly: a case variant of a declared key stored past the model is undeclared' do
+      variant = KEY.sub('reports', 'Reports')
+      set = create_permission_set(name: 'Variant') # a set without KEY: a case-insensitive unique index allows the row
+      now = Time.current
+      PermissionSetCustomPermission.insert_all!([{ uuid: SecureRandom.uuid, permission_set_id: set.id, key: variant, is_active: true,
+                                                   account_id: set.account_id, created_at: now, updated_at: now }])
+
+      assert_equal [variant], PermissionSetCustomPermission.undeclared.map(&:key)
     end
 
     private
