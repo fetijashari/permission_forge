@@ -20,6 +20,9 @@ en:
         boolean_invalid: must be true or false
         bulk_action_invalid: must be assign or revoke
         change_not_authorized: Change not authorized
+        custom_permissions_unavailable: 'Custom permissions are not set up because
+          their table does not exist: run bin/rails generate permission_forge:upgrade
+          --skip, then bin/rails db:migrate'
         expires_at_past: must be in the future
         field_generation_failed: Could not generate fields for this resource
         field_value_shape: must be a string, a number, true or false; a list of them

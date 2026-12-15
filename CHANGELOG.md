@@ -190,6 +190,20 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#without the table the tab shows a notice and the switches change nothing -->
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a custom permission switched in the set editor asks :toggle of its row; a new one :create of a frozen copy -->
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a refused custom permission :create or :toggle changes no row -->
+- **Custom permissions over the JSON API.** `GET …/api/custom_permissions` lists the declared keys (key, label,
+  description, category); `GET`, `POST` and `DELETE …/api/permission_sets/:id/custom_permissions` list, add and remove
+  a set's rows (`{ "custom_permission": { "key": …, "is_active": … } }`, each attribute in its shape; no update: a
+  row's key and set never change). Writes go through `api_action_authorization`, the editable lock and
+  `admin_change_authorization` (`:create` with a frozen copy, `:destroy`); 503 while the table is missing. The rows
+  serialize as `permission_set_custom_permission` (`api_serializer_overrides` takes that key)
+  ([Custom Permissions](docs/admin-api.md#custom-permissions-nested-under-permission-set)).
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#POST create adds a declared key and the holder holds it at once -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#POST create refuses a key nobody declares, a malformed one and a second row of a key, each a 422 -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#POST create reads each attribute in its shape: a list, an object or a number is a 422 keyed by it -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#DELETE destroy removes the row and the holder no longer holds the key -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#a locked set refuses a create and a destroy with the 403 envelope -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#without the table every endpoint of a set answers 503; the declared keys still answer -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#GET /custom_permissions lists the declared keys in declaration order, with label, description and category -->
 - **The admin shows custom permissions.** Home lists the rows whose key nobody declares any more, with whether each
   would grant again once its key is declared; a person's Effective access lists the keys they hold or a set blocks,
   with the sets that decide; a set's Audit trail and its CSV filter on the type "Custom permission". Nothing fails

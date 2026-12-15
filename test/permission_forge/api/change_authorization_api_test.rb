@@ -12,7 +12,7 @@ module PermissionForge
     class ChangeAuthorizationApiTest < ActionDispatch::IntegrationTest
       ROOT = '/permission_forge/api'
       MODELS = %w[PermissionSet PermissionSetGroup Resource ResourceField ResourceAction PermissionSetRule
-                  PermissionSetUser PermissionSetGroupUser].freeze
+                  PermissionSetUser PermissionSetGroupUser PermissionSetCustomPermission].freeze
 
       SET = -> { "/permission_sets/#{id_of(@set)}" }
       RES = -> { "#{instance_exec(&SET)}/resources/#{id_of(@resource)}" }
@@ -52,6 +52,11 @@ module PermissionForge
                                           -> { { permission_set_rule: { field_value: 'y' } } }, -> { [[:update, @rule]] }],
         'permission_set_rules#destroy' => [:delete, -> { "#{instance_exec(&RES)}/rules/#{id_of(@rule)}" }, NONE,
                                            -> { [[:destroy, @rule]] }],
+        'permission_set_custom_permissions#create' => [:post, -> { "#{instance_exec(&SET)}/custom_permissions" },
+                                                       -> { { custom_permission: { key: 'reports.monthly.export' } } },
+                                                       -> { [[:create, PermissionForge::PermissionSetCustomPermission]] }],
+        'permission_set_custom_permissions#destroy' => [:delete, -> { "#{instance_exec(&SET)}/custom_permissions/#{id_of(@custom_permission)}" },
+                                                        NONE, -> { [[:destroy, @custom_permission]] }],
         'permission_set_groups#create' => [:post, -> { '/permission_set_groups' }, -> { { permission_set_group: { name: 'G' } } },
                                            -> { [[:create, PermissionForge::PermissionSetGroup]] }],
         'permission_set_groups#update' => [:patch, -> { "/permission_set_groups/#{id_of(@group)}" },
@@ -95,6 +100,11 @@ module PermissionForge
         @holding = PermissionForge::PermissionSetUser.create!(user_id: @holder.id, permission_set: @set)
         @member = create_user
         @membership = PermissionForge::PermissionSetGroupUser.create!(user_id: @member.id, permission_set_group: @group)
+        PermissionForge.configure do |config|
+          config.custom_permission 'reports.sales_dashboard.view'
+          config.custom_permission 'reports.monthly.export'
+        end
+        @custom_permission = @set.custom_permissions.create!(key: 'reports.sales_dashboard.view')
         @calls = []
       end
 

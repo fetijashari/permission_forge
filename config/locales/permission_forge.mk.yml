@@ -19,6 +19,9 @@ mk:
         boolean_invalid: мора да биде true или false
         bulk_action_invalid: мора да биде assign или revoke
         change_not_authorized: Промената не е авторизирана
+        custom_permissions_unavailable: 'Прилагодените дозволи не се поставени бидејќи
+          нивната табела не постои: извршете bin/rails generate permission_forge:upgrade
+          --skip, потоа bin/rails db:migrate'
         expires_at_past: мора да биде во иднина
         field_generation_failed: Не може да се генерираат полиња за овој ресурс
         field_value_shape: мора да биде низа, број, true или false; листа од нив (ниту

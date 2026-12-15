@@ -580,6 +580,36 @@ A `field_value` is text: a JSON number or boolean is stored as its text (`5` →
 
 Rule `field_value`s can contain sensitive data (user IDs, account numbers, business logic values). Set `config.api_redact_rule_field_values = true` (default: `false`) to have API responses replace `field_value` with `"[REDACTED]"` — useful for GDPR/HIPAA environments.
 
+#### Custom Permissions (nested under permission set)
+
+The [custom permissions](custom-permissions.md) a set holds: one row per declared key, which grants the key to the
+set's holders (in a Muting Permission Set, takes it away).
+
+```bash fragment
+# The keys your application declares (key, label, description, category), in declaration order
+GET /permissions/api/custom_permissions
+
+# The set's rows, by key (rows of keys nobody declares any more included)
+GET /permissions/api/permission_sets/:ps_uuid/custom_permissions
+
+# Add a declared key to the set
+POST /permissions/api/permission_sets/:ps_uuid/custom_permissions
+
+curl -X POST http://localhost:3000/permissions/api/permission_sets/abc-123/custom_permissions \
+  -H "Content-Type: application/json" \
+  -d '{ "custom_permission": { "key": "reports.sales_dashboard.view" } }'
+
+# Remove a row
+DELETE /permissions/api/permission_sets/:ps_uuid/custom_permissions/:uuid
+```
+
+**Attributes** (`custom_permission`): `key` (a declared key; a malformed key, one nobody declares or one the set
+already holds is a 422 keyed by `key`) and `is_active` (default `true`). A row's key and set never change, so there is
+no update: remove the row and add another. Creating and removing go through `api_action_authorization`, the editable
+lock (a locked set answers 403) and `admin_change_authorization` (`:create` with a frozen copy of the row, `:destroy`
+with the stored row), and invalidate the holders' cached permissions. While the table is missing (the upgrade
+migration has not run) the endpoints under a set answer 503; `GET …/api/custom_permissions` needs no table.
+
 #### Permission Set Users (assign users to sets)
 
 ```bash fragment
@@ -842,7 +872,7 @@ The base controller auto-detects AMS serializers and renders them with `render j
 
 AMS 0.10's default adapter (`:attributes`) ignores `root:` and `meta:`: the response is the bare serialized record or array, without the `data` envelope or the pagination metadata. Set `ActiveModelSerializers.config.adapter = :json` to keep the envelope.
 
-**Available override keys:** `permission_set`, `resource`, `resource_field`, `resource_action`, `permission_set_rule`, `permission_set_user`, `permission_set_group`, `permission_set_group_user`, `audit_event`
+**Available override keys:** `permission_set`, `resource`, `resource_field`, `resource_action`, `permission_set_rule`, `permission_set_custom_permission`, `permission_set_user`, `permission_set_group`, `permission_set_group_user`, `audit_event`
 
 ## Pagination
 

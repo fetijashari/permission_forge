@@ -22,6 +22,9 @@ sq:
         boolean_invalid: duhet të jetë true ose false
         bulk_action_invalid: duhet të jetë assign ose revoke
         change_not_authorized: Ndryshimi nuk është i autorizuar
+        custom_permissions_unavailable: 'Lejet e personalizuara nuk janë konfiguruar
+          sepse tabela e tyre nuk ekziston: ekzekuto bin/rails generate permission_forge:upgrade
+          --skip, pastaj bin/rails db:migrate'
         expires_at_past: duhet të jetë në të ardhmen
         field_generation_failed: Fushat për këtë burim nuk mund të gjenerohen
         field_value_shape: duhet të jetë varg, numër, true ose false; listë e tyre

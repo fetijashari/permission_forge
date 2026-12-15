@@ -150,6 +150,11 @@ module PermissionForge
                                                             events: %w[resource_action.updated] },
         'permission_forge/api/resource_actions#destroy' => { verbs: %w[DELETE], drive: :api_action_destroy,
                                                              events: %w[resource_action.destroyed] },
+        'permission_forge/api/permission_set_custom_permissions#create' => { verbs: %w[POST], drive: :api_custom_permission_create,
+                                                                             events: %w[permission_set_custom_permission.created] },
+        'permission_forge/api/permission_set_custom_permissions#destroy' => {
+          verbs: %w[DELETE], drive: :api_custom_permission_destroy, events: %w[permission_set_custom_permission.destroyed]
+        },
         'permission_forge/api/permission_set_rules#create' => { verbs: %w[POST], drive: :api_rule_create,
                                                                 events: %w[permission_set_rule.created] },
         'permission_forge/api/permission_set_rules#update' => { verbs: %w[PATCH PUT], drive: :api_rule_update,
@@ -689,6 +694,21 @@ module PermissionForge
       def drive_api_action_destroy
         api_request(:delete, "#{api_resource_path}/actions/#{@action.uuid}")
         assert_snapshot('resource_action.destroyed', @action)
+      end
+
+      def drive_api_custom_permission_create
+        PermissionForge.configure { |config| config.custom_permission 'reports.sales_dashboard.view' }
+        api_request(:post, "#{api_set_path}/custom_permissions", custom_permission: { key: 'reports.sales_dashboard.view' })
+        created = @set.custom_permissions.find_by!(key: 'reports.sales_dashboard.view')
+        assert_equal 'reports.sales_dashboard.view',
+                     event_about('permission_set_custom_permission.created', created).data.dig('snapshot', 'key')
+      end
+
+      def drive_api_custom_permission_destroy
+        PermissionForge.configure { |config| config.custom_permission 'reports.sales_dashboard.view' }
+        row = @set.custom_permissions.create!(key: 'reports.sales_dashboard.view')
+        api_request(:delete, "#{api_set_path}/custom_permissions/#{row.uuid}")
+        assert_snapshot('permission_set_custom_permission.destroyed', row)
       end
 
       def drive_api_rule_create

@@ -115,6 +115,9 @@ PermissionForge::Engine.routes.draw do
     constraints(format: /json/) do
       resource :stats, only: [:show], controller: 'dashboard'
 
+      # The custom permission keys the application declares (read-only).
+      resources :custom_permissions, only: [:index], controller: 'custom_permission_keys'
+
       # The audit log is read-only over the API: no write route exists.
       resources :audit_events, only: %i[index show], param: :identifier
 
@@ -135,6 +138,10 @@ PermissionForge::Engine.routes.draw do
           resources :actions, param: :identifier, controller: 'resource_actions', except: %i[new edit]
           resources :rules, param: :identifier, controller: 'permission_set_rules', except: %i[new edit]
         end
+
+        # A row's key and set never change: no update (remove it, add another).
+        resources :custom_permissions, param: :identifier, controller: 'permission_set_custom_permissions',
+                                       only: %i[index create destroy]
 
         resources :users, param: :identifier, controller: 'permission_set_users', only: %i[index create destroy] do
           collection do
