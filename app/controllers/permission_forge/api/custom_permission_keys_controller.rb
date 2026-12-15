@@ -7,6 +7,13 @@ module PermissionForge
     # add to a set. Read-only; each key with its label and description in
     # the request's locale and its category, paged like every list of the
     # API (page, per_page). Needs no table.
+    #
+    # The keys are not records: they come from the in-memory registry, an
+    # Array, so this list is paged here and not by `api_pagination_handler`
+    # (written for ActiveRecord scopes, `scope.page(page).per(per_page)`),
+    # and `api_serializer_overrides` has no key for it (it overrides how a
+    # stored row is written). The pagination meta has the shape of every
+    # other list.
     class CustomPermissionKeysController < BaseController
       def index
         entries = PermissionForge.custom_permissions.to_a

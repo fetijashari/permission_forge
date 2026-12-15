@@ -4,7 +4,8 @@ module PermissionForge
   module Api
     # The custom permission rows of one Permission Set: list, add a declared
     # key, remove a row. A row is created with its key and is_active (the
-    # key must be declared; the key and the set never change afterwards, so
+    # key must be declared, in the body section `permission_set_custom_permission`,
+    # the name of its serializer and override key; the key and the set never change afterwards, so
     # there is no update: remove the row and add another). Every change goes
     # through api_action_authorization, the editable lock and
     # config.admin_change_authorization (:create with a frozen copy of the
@@ -33,7 +34,7 @@ module PermissionForge
       end
 
       def record_params
-        pf_record_attributes(:custom_permission, PermissionForge::PermissionSetCustomPermission, :key, :is_active)
+        pf_record_attributes(:permission_set_custom_permission, PermissionForge::PermissionSetCustomPermission, :key, :is_active)
       end
 
       def require_custom_permission_table!

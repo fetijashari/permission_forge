@@ -39,7 +39,7 @@ module PermissionForge
         'permission_set_users#create' => { user_id: '' }, 'permission_set_users#bulk' => { bulk_action: 'nope', user_ids: [1] },
         'permission_set_groups#create' => { permission_set_group: 'x' }, 'permission_set_groups#update' => { permission_set_group: 'x' },
         'permission_set_group_users#create' => { user_id: '' },
-        'permission_set_custom_permissions#create' => { custom_permission: 'x' },
+        'permission_set_custom_permissions#create' => { permission_set_custom_permission: 'x' },
         'permission_sets#clone' => { name: ['Copy'] }, 'permission_set_groups#clone' => { name: true },
         'audit_events#index' => { from: '2026-02-30' }
       }.freeze
@@ -74,7 +74,7 @@ module PermissionForge
         'permission_set_groups#create' => { permission_set_group: { name: 'Created group' } },
         'permission_set_groups#update' => { permission_set_group: { description: 'Changed' } },
         'permission_set_group_users#create' => { user_id: :other },
-        'permission_set_custom_permissions#create' => { custom_permission: { key: 'reports.monthly.export' } }
+        'permission_set_custom_permissions#create' => { permission_set_custom_permission: { key: 'reports.monthly.export' } }
       }.freeze
 
       # One request being prepared: the scenario's step changes what it needs.

@@ -698,7 +698,7 @@ module PermissionForge
 
       def drive_api_custom_permission_create
         PermissionForge.configure { |config| config.custom_permission 'reports.sales_dashboard.view' }
-        api_request(:post, "#{api_set_path}/custom_permissions", custom_permission: { key: 'reports.sales_dashboard.view' })
+        api_request(:post, "#{api_set_path}/custom_permissions", permission_set_custom_permission: { key: 'reports.sales_dashboard.view' })
         created = @set.custom_permissions.find_by!(key: 'reports.sales_dashboard.view')
         assert_equal 'reports.sales_dashboard.view',
                      event_about('permission_set_custom_permission.created', created).data.dig('snapshot', 'key')

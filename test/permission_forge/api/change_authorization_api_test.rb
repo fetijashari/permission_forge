@@ -53,7 +53,7 @@ module PermissionForge
         'permission_set_rules#destroy' => [:delete, -> { "#{instance_exec(&RES)}/rules/#{id_of(@rule)}" }, NONE,
                                            -> { [[:destroy, @rule]] }],
         'permission_set_custom_permissions#create' => [:post, -> { "#{instance_exec(&SET)}/custom_permissions" },
-                                                       -> { { custom_permission: { key: 'reports.monthly.export' } } },
+                                                       -> { { permission_set_custom_permission: { key: 'reports.monthly.export' } } },
                                                        -> { [[:create, PermissionForge::PermissionSetCustomPermission]] }],
         'permission_set_custom_permissions#destroy' => [:delete, -> { "#{instance_exec(&SET)}/custom_permissions/#{id_of(@custom_permission)}" },
                                                         NONE, -> { [[:destroy, @custom_permission]] }],

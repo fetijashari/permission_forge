@@ -59,7 +59,7 @@ module PermissionForge
                   allowed_hours_start allowed_hours_end hours_enabled grant_all is_editable views open why who days
                   permission_set_group_id model_name op rule_id cleanup privacy new v focus changed level
                   requires_session_flag_custom sync actor_id actor_type category correlation_id subject_user_id
-                  record_id record_uuid views view only custom_permission].freeze
+                  record_id record_uuid views view only permission_set_custom_permission].freeze
       # Parameters that are path segments (a query value of the same name is
       # overridden by the path).
       PATH_PARAMS = %w[id permission_set_id resource_model model key group_id file identifier permission_set_identifier
@@ -72,7 +72,7 @@ module PermissionForge
 
       # Attribute hashes the engine reads, and the attributes put inside them.
       NESTED_KEYS = %w[permission_set resource resource_field resource_action permission_set_rule permission_set_group
-                       pf field rule group custom_permission].freeze
+                       pf field rule group permission_set_custom_permission].freeze
       NESTED_SHAPES = { 'nul' => "a\u0000b", 'hash' => { 'a' => '1' }, 'array' => ['x', { 'b' => '2' }] }.freeze
       ACCEPTS = %w[application/json text/csv application/xml text/plain */*;q=0.1].freeze
       MODELS = [PermissionForge::PermissionSet, PermissionForge::PermissionSetUser, PermissionForge::PermissionSetGroup,
@@ -102,7 +102,7 @@ module PermissionForge
         'permission_set' => PermissionForge::PermissionSet, 'permission_set_group' => PermissionForge::PermissionSetGroup,
         'resource' => PermissionForge::Resource, 'resource_field' => PermissionForge::ResourceField,
         'resource_action' => PermissionForge::ResourceAction, 'permission_set_rule' => PermissionForge::PermissionSetRule,
-        'custom_permission' => PermissionForge::PermissionSetCustomPermission
+        'permission_set_custom_permission' => PermissionForge::PermissionSetCustomPermission
       }.freeze
       # Shapes that are a positive whole number: a page they name is a page.
       NUMERIC_SHAPES = %w[huge overbig].freeze
@@ -114,7 +114,7 @@ module PermissionForge
       API_RULE = { 'permission_set_rule' => { 'name' => 'r', 'field_name' => 'name', 'field_value' => 'x', 'operator' => 'equal' } }.freeze
       API_FIELD = { 'resource_field' => { 'name' => 'phone', 'label' => 'Phone', 'read_access' => true } }.freeze
       API_ACTION = { 'resource_action' => { 'name' => 'export', 'label' => 'Export' } }.freeze
-      API_CUSTOM = { 'custom_permission' => { 'key' => 'reports.monthly.export', 'is_active' => true } }.freeze
+      API_CUSTOM = { 'permission_set_custom_permission' => { 'key' => 'reports.monthly.export', 'is_active' => true } }.freeze
       CUSTOM_SWITCHES = { 'pf' => { 'custom_permissions' => { 'reports.monthly.export' => '1' } } }.freeze
       VALID_CONTEXTS = {
         'permission_forge/permission_sets#show' =>

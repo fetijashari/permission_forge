@@ -39,25 +39,34 @@ module PermissionForge
       test 'POST create adds a declared key and the holder holds it at once' do
         assert_not User.find(@user.id).custom_permission?(KEY)
 
-        post base, params: { custom_permission: { key: KEY } }, as: :json
+        post base, params: { permission_set_custom_permission: { key: KEY } }, as: :json
 
         assert_response :created
         assert_equal [KEY, true], json['data'].values_at('key', 'is_active')
         assert User.find(@user.id).custom_permission?(KEY)
       end
 
+      test 'POST create reads the body section permission_set_custom_permission only' do
+        assert_no_difference -> { TABLE.count } do
+          post base, params: { custom_permission: { key: KEY } }, as: :json
+        end
+
+        assert_response :unprocessable_entity
+        assert json.dig('error', 'messages', 'permission_set_custom_permission').present?
+      end
+
       test 'POST create refuses a key nobody declares, a malformed one and a second row of a key, each a 422' do
         @set.custom_permissions.create!(key: KEY)
 
         assert_no_difference -> { TABLE.count } do
-          post base, params: { custom_permission: { key: 'reports.nobody.view' } }, as: :json
+          post base, params: { permission_set_custom_permission: { key: 'reports.nobody.view' } }, as: :json
           assert_response :unprocessable_entity
           assert json.dig('error', 'messages', 'key').present?
 
-          post base, params: { custom_permission: { key: 'Not A Key' } }, as: :json
+          post base, params: { permission_set_custom_permission: { key: 'Not A Key' } }, as: :json
           assert_response :unprocessable_entity
 
-          post base, params: { custom_permission: { key: KEY } }, as: :json
+          post base, params: { permission_set_custom_permission: { key: KEY } }, as: :json
           assert_response :unprocessable_entity
         end
       end
@@ -65,12 +74,12 @@ module PermissionForge
       test 'POST create reads each attribute in its shape: a list, an object or a number is a 422 keyed by it' do
         [{ key: [KEY] }, { key: { a: KEY } }, { key: 5 }, { key: KEY, is_active: 'maybe' }].each do |attrs|
           assert_no_difference -> { TABLE.count } do
-            post base, params: { custom_permission: attrs }, as: :json
+            post base, params: { permission_set_custom_permission: attrs }, as: :json
           end
           assert_response :unprocessable_entity, attrs.inspect
           assert_equal [attrs.keys.last.to_s], json.dig('error', 'messages').keys, attrs.inspect
         end
-        post base, params: { custom_permission: 'x' }, as: :json
+        post base, params: { permission_set_custom_permission: 'x' }, as: :json
         assert_response :unprocessable_entity
       end
 
@@ -89,7 +98,7 @@ module PermissionForge
         row = @set.custom_permissions.create!(key: KEY)
         @set.update!(is_editable: false)
 
-        post base, params: { custom_permission: { key: EXPORT } }, as: :json
+        post base, params: { permission_set_custom_permission: { key: EXPORT } }, as: :json
         assert_response :forbidden
         delete "#{base}/#{row.uuid}"
         assert_response :forbidden
@@ -105,17 +114,17 @@ module PermissionForge
         get base
         assert_response :service_unavailable
         assert_equal I18n.t('permission_forge.api.errors.custom_permissions_unavailable'), json.dig('error', 'messages')
-        post base, params: { custom_permission: { key: KEY } }, as: :json
+        post base, params: { permission_set_custom_permission: { key: KEY } }, as: :json
         assert_response :service_unavailable
 
-        get '/permission_forge/api/custom_permissions'
+        get '/permission_forge/api/custom_permission_keys'
         assert_response :ok
       ensure
         TABLE.reset_column_information
       end
 
-      test 'GET /custom_permissions lists the declared keys in declaration order, with label, description and category' do
-        get '/permission_forge/api/custom_permissions'
+      test 'GET /custom_permission_keys lists the declared keys in declaration order, with label, description and category' do
+        get '/permission_forge/api/custom_permission_keys'
 
         assert_response :ok
         assert_equal [
@@ -124,13 +133,24 @@ module PermissionForge
         ], json['data']
       end
 
-      test 'GET /custom_permissions with nothing declared is an empty list' do
+      test 'GET /custom_permission_keys with nothing declared is an empty list' do
         PermissionForge.reset_custom_permissions!
 
-        get '/permission_forge/api/custom_permissions'
+        get '/permission_forge/api/custom_permission_keys'
 
         assert_response :ok
         assert_equal [], json['data']
+      end
+
+      test 'GET /custom_permission_keys pages the keys like every list; the old path is no endpoint' do
+        get '/permission_forge/api/custom_permission_keys', params: { page: 2, per_page: 1 }
+
+        assert_response :ok
+        assert_equal([EXPORT], json['data'].map { |entry| entry['key'] })
+        assert_equal({ 'page' => 2, 'per_page' => 1, 'total_count' => 2 }, json.dig('meta', 'pagination'))
+
+        get '/permission_forge/api/custom_permissions'
+        assert_response :not_found
       end
     end
   end

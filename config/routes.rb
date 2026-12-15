@@ -116,7 +116,7 @@ PermissionForge::Engine.routes.draw do
       resource :stats, only: [:show], controller: 'dashboard'
 
       # The custom permission keys the application declares (read-only).
-      resources :custom_permissions, only: [:index], controller: 'custom_permission_keys'
+      resources :custom_permission_keys, only: [:index]
 
       # The audit log is read-only over the API: no write route exists.
       resources :audit_events, only: %i[index show], param: :identifier
