@@ -251,15 +251,17 @@ action must be held: `export` above needs both keys.
   controller loads and every request to it is refused, with the `unknown_custom_permission` warning. `only:` together
   with `except:`, or a list that names no action, raises `ArgumentError`.
 - **A refusal raises `PermissionForge::ActionNotAuthorizedError`**, the error of the
-  [action guard](controller-actions.md), with `reason` `:custom_permission_denied`, the key in `custom_permission`,
-  `user` (nil when nobody is signed in) and `controller_path`; `resource` and `action` are `nil`. The guard never
-  renders: unrescued, Rails answers 403; your handler for the action guard handles it too
-  ([Handling denials](row-level-rules.md#handling-denials)).
-- **Nobody signed in is refused**, whatever `nil_user_strategy` and `action_guard_nil_user_strategy` say: a `nil`
-  user holds no custom permission.
-- **Every refusal is an `action.denied` audit event** (group `denied`) with `data.reason` `custom_permission_denied`,
-  `data.custom_permission` (the key), `controller`, `action_name` and `via: custom_permission_guard`, and no model
-  ([audit log](audit-log.md#runtime-access-events-10)).
+  [action guard](controller-actions.md), with `reason` `:custom_permission_denied` (`:nil_user_denied` when nobody
+  is signed in), the key in `custom_permission`, `user` (nil when nobody is signed in) and `controller_path`;
+  `resource` and `action` are `nil`. The guard never renders: unrescued, Rails answers 403. A `rescue_from` handler
+  written for the action guard receives these refusals as well, with the same reasons, so the handler in
+  [Handling denials](row-level-rules.md#handling-denials) sends a visitor who is not signed in to the sign-in page and
+  answers 403 otherwise; `custom_permission` (present only here) tells a custom permission's refusal apart.
+- **Nobody signed in is refused** with `:nil_user_denied`, whatever `nil_user_strategy` and
+  `action_guard_nil_user_strategy` say: a `nil` user holds no custom permission.
+- **Every refusal is an `action.denied` audit event** (group `denied`) with `data.reason` `custom_permission_denied`
+  (or `nil_user_denied`), `data.custom_permission` (the key), `controller`, `action_name` and
+  `via: custom_permission_guard`, and no model ([audit log](audit-log.md#runtime-access-events-10)).
 - **`action_guard_bypass` does not reach it.** Letting administrators past the action guard does not give them custom
   permissions. Its own opt-in is [`custom_permission_guard_bypass`](configuration.md#custom_permission_guard_bypass),
   `nil` (off) by default: a lambda `(user, controller, key)` whose exact `true` lets a signed-in person through,
@@ -280,7 +282,7 @@ for the current user (`user:` to ask for another), the bypass included, so a lin
 ```
 
 `PermissionForge::CustomPermissions::Guard.call(key:, user:, controller:)` answers the full decision (`allowed?`,
-`reason`: `:granted`, `:guard_bypassed` or `:custom_permission_denied`).
+`reason`: `:granted`, `:guard_bypassed`, `:nil_user_denied` or `:custom_permission_denied`).
 
 ## In the admin
 

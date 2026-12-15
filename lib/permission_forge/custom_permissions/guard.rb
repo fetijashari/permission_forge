@@ -10,7 +10,7 @@ module PermissionForge
     #
     # Decision order — the first row that applies wins:
     #   1. a key nobody declared → unknown_custom_permission_strategy (:raise raises, :deny denies)
-    #   2. no user               → deny (whatever nil_user_strategy says)
+    #   2. no user               → deny with :nil_user_denied (whatever nil_user_strategy says)
     #   3. config.custom_permission_guard_bypass returns true → allow
     #   4. the user holds the key (`user.custom_permission?`) → allow
     #   5. anything else         → deny
@@ -29,6 +29,7 @@ module PermissionForge
       REASONS = {
         granted: true,
         guard_bypassed: true,
+        nil_user_denied: false,
         custom_permission_denied: false
       }.freeze
 
@@ -70,7 +71,8 @@ module PermissionForge
       # @return [Decision]
       def call
         @name = CustomPermissions.checked_key(@key)
-        return decide(:custom_permission_denied) if @name.nil? || @user.nil?
+        return decide(:custom_permission_denied) if @name.nil?
+        return decide(:nil_user_denied) if @user.nil?
         return decide(:guard_bypassed) if bypassed?
         return decide(:custom_permission_denied) unless @user.respond_to?(:custom_permission?)
 

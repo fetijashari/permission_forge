@@ -153,7 +153,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   `unknown_custom_permission_strategy = :raise` (under `:deny` each request is refused with a warning). A refusal raises
   the existing `ActionNotAuthorizedError` with `reason: :custom_permission_denied` and the new reader
   `custom_permission` (the key), and is stored as `action.denied` (`via: custom_permission_guard`,
-  `data.custom_permission`, no model); nobody signed in is refused whatever `nil_user_strategy` says. Subclasses
+  `data.custom_permission`, no model); nobody signed in is refused with `reason: :nil_user_denied`, as by the action
+  guard, whatever `nil_user_strategy` says. Subclasses
   inherit the declarations. The view helper `custom_permission?(key)` (`PermissionForge::CustomPermissionHelper`)
   answers the same decision, and `PermissionForge::CustomPermissions::Guard.call` the full one
   ([Guarding a controller](docs/custom-permissions.md#guarding-a-controller)).

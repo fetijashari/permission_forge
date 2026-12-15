@@ -87,8 +87,12 @@ module PermissionForge
 
         error = assert_raises(PermissionForge::ActionNotAuthorizedError) { run_guard(controller, 'index', user: nil) }
 
-        assert_equal :custom_permission_denied, error.reason
+        assert_equal [:nil_user_denied, KEY], [error.reason, error.custom_permission]
         assert_nil error.user
+        event = assert_audit_event('action.denied')
+        assert_equal %w[nil_user_denied custom_permission_guard], [event.data['reason'], event.data['via']]
+        decision = PermissionForge::CustomPermissions::Guard.call(key: KEY, user: nil)
+        assert_equal [false, :nil_user_denied], [decision.allowed?, decision.reason]
       end
 
       test 'every declaration that covers the action must be held' do

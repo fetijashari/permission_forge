@@ -15,7 +15,8 @@ module PermissionForge
     # Every declaration that covers the action must be held (each is checked
     # in turn; the first one refused raises). A denial raises
     # PermissionForge::ActionNotAuthorizedError with reason
-    # :custom_permission_denied and the key in `custom_permission`, and is
+    # :custom_permission_denied (:nil_user_denied when nobody is signed in)
+    # and the key in `custom_permission`, and is
     # published as action.denied (via custom_permission_guard). The guard
     # never renders: rescue the error as for ControllerActionGuard.
     #

@@ -40,8 +40,9 @@ module PermissionForge
   #
   # `reason` is the Authorizer's reason symbol, so a handler can tell "nobody
   # is signed in" (:nil_user_denied — send to login) from a real denial; a
-  # refused custom permission is :custom_permission_denied, with the key in
-  # `custom_permission` (and `resource` / `action` nil).
+  # refused custom permission is :custom_permission_denied (:nil_user_denied
+  # when nobody is signed in), with the key in `custom_permission` (and
+  # `resource` / `action` nil).
   #
   # @api public
   class ActionNotAuthorizedError < StandardError
