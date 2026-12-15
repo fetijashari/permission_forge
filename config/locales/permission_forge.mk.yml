@@ -1220,7 +1220,6 @@ mk:
           title: Да се префрли „%{name}“ во пригушувачки сет на дозволи?
       copy_name: "%{name} (копија)"
       custom_permissions_tab:
-        grant: Дај %{key}
         intro: Дозволи што вашата апликација ги декларира и не припаѓаат на ниеден
           модел. Вклучете една за да им ја дадете на сите што го имаат овој сет, потоа
           Прегледај и зачувај.
@@ -1229,7 +1228,6 @@ mk:
         missing_table: 'Прилагодените дозволи сè уште не се достапни: извршете ја
           миграцијата за надградба (bin/rails generate permission_forge:upgrade --skip,
           потоа bin/rails db:migrate).'
-        mute: Одземи %{key}
         none_declared: Вашата апликација не декларира прилагодени дозволи (config.custom_permission).
         orphan_active: Вклучено
         orphan_inactive: Исклучено

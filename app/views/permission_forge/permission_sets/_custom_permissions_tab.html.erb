@@ -27,8 +27,8 @@
               <% if entry.description %><span class="pf-fs-13 pf-text-2" data-pf-host-data><%= entry.description %></span><% end %>
             </div>
             <input type="hidden" name="pf[custom_permissions][<%= entry.key %>]" value="0" form="pf-set-form" <%= 'disabled' if locked %>>
+            <%# Named by its visible <label for> alone (WCAG 2.5.3): what a switch on means is the intro above. %>
             <input id="<%= id %>" type="checkbox" role="switch" name="pf[custom_permissions][<%= entry.key %>]" value="1" form="pf-set-form"
-                   aria-label="<%= set.is_muting ? t('.mute', key: entry.key) : t('.grant', key: entry.key) %>"
                    <%= 'checked' if row&.is_active %> <%= 'disabled' if locked %>>
           </div>
         <% end %>

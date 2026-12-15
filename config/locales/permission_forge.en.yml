@@ -1201,7 +1201,6 @@ en:
           title: Switch “%{name}” to a Muting Permission Set?
       copy_name: "%{name} (copy)"
       custom_permissions_tab:
-        grant: Grant %{key}
         intro: Permissions your application declares that belong to no model. Switch
           one on to grant it to everyone who holds this set, then Review and save.
         intro_muting: Switch a permission on to take it away from everyone who holds
@@ -1209,7 +1208,6 @@ en:
         missing_table: 'Custom permissions are not available yet: run the upgrade
           migration (bin/rails generate permission_forge:upgrade --skip, then bin/rails
           db:migrate).'
-        mute: Take away %{key}
         none_declared: Your application declares no custom permissions (config.custom_permission).
         orphan_active: 'On'
         orphan_inactive: 'Off'

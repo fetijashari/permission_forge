@@ -1220,7 +1220,6 @@ sq:
           title: Të kalohet “%{name}” në Grup lejesh heshtës?
       copy_name: "%{name} (kopje)"
       custom_permissions_tab:
-        grant: Jep %{key}
         intro: Leje që aplikacioni yt deklaron dhe që nuk i përkasin asnjë modeli.
           Aktivizo një për t’ua dhënë të gjithë atyre që kanë këtë grup, pastaj Rishiko
           dhe ruaj.
@@ -1229,7 +1228,6 @@ sq:
         missing_table: 'Lejet e personalizuara nuk janë ende të disponueshme: ekzekuto
           migrimin e përditësimit (bin/rails generate permission_forge:upgrade --skip,
           pastaj bin/rails db:migrate).'
-        mute: Hiq %{key}
         none_declared: Aplikacioni yt nuk deklaron asnjë leje të personalizuar (config.custom_permission).
         orphan_active: Aktive
         orphan_inactive: Joaktive

@@ -136,6 +136,15 @@ module PermissionForge
         assert_no_missing_translations
       end
 
+      test 'each switch is named by its visible label alone (WCAG 2.5.3)' do
+        get pf("/permission_sets/#{@set.id}"), params: { tab: 'custom_permissions' }
+
+        assert_select 'input[role=switch][aria-label]', count: 0
+        id = "pf-cp-#{KEY.tr('.', '-')}"
+        assert_select "input[role=switch][id='#{id}'][name='pf[custom_permissions][#{KEY}]']"
+        assert_select "label[for='#{id}']", text: /View the sales dashboard/
+      end
+
       test 'Review and save lists the switches, and saving creates or switches the rows' do
         row = @set.custom_permissions.create!(key: KEY)
         params = { pf: { custom_permissions: { KEY => '0', EXPORT => '1', 'reports.nobody.view' => '1' } } }
