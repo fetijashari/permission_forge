@@ -174,6 +174,46 @@ module PermissionForge
         assert_includes CGI.unescapeHTML(response.body), 'Custom permission View the sales dashboard taken away'
       end
 
+      test 'the switch-mode page lists the custom permissions whose meaning flips' do
+        @set.custom_permissions.create!(key: KEY)
+        @set.custom_permissions.create!(key: EXPORT, is_active: false)
+
+        get pf("/permission_sets/#{@set.id}/switch_mode")
+
+        assert_response :success
+        body = CGI.unescapeHTML(response.body)
+        assert_includes body, I18n.t('permission_forge.permission_sets.confirm_switch_mode.to_muting.custom_permissions')
+        assert_select '#pf-switch-custom + ul li', count: 1
+        assert_select '#pf-switch-custom + ul li [data-pf-host-data]', text: 'View the sales dashboard'
+
+        lockdown = create_permission_set(name: 'Lockdown', is_muting: true)
+        lockdown.custom_permissions.create!(key: EXPORT)
+        get pf("/permission_sets/#{lockdown.id}/switch_mode")
+        assert_includes CGI.unescapeHTML(response.body),
+                        I18n.t('permission_forge.permission_sets.confirm_switch_mode.to_granting.custom_permissions')
+        assert_select '#pf-switch-custom + ul li code', text: EXPORT
+      end
+
+      test 'the switch-mode page lists no custom permission when none flips, nobody declares it, or the table is missing' do
+        get pf("/permission_sets/#{@set.id}/switch_mode")
+        assert_select '#pf-switch-custom', count: 0
+
+        orphans_on(@set)
+        get pf("/permission_sets/#{@set.id}/switch_mode")
+        assert_select '#pf-switch-custom', count: 0
+        next unless ActiveRecord::Base.connection.supports_ddl_transactions?
+
+        begin
+          TABLE.connection.drop_table(TABLE.table_name)
+          TABLE.reset_column_information
+          get pf("/permission_sets/#{@set.id}/switch_mode")
+          assert_response :success
+          assert_select '#pf-switch-custom', count: 0
+        ensure
+          TABLE.reset_column_information
+        end
+      end
+
       test 'a locked set shows the switches disabled and changes nothing' do
         @set.update!(is_editable: false)
 

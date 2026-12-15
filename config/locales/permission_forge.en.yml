@@ -1193,11 +1193,13 @@ en:
           body: Every setting inverts. Each ⊘ that used to take access away will instead
             give it to the %{people} in this set.
           confirm: Switch to granting
+          custom_permissions: 'Custom permissions taken away now, granted instead:'
           title: Switch “%{name}” to a granting set?
         to_muting:
           body: Every setting inverts. Each ✓ that used to give access will instead
             take it away from the %{people} in this set, overriding their other sets.
           confirm: Switch to muting
+          custom_permissions: 'Custom permissions granted now, taken away instead:'
           title: Switch “%{name}” to a Muting Permission Set?
       copy_name: "%{name} (copy)"
       custom_permissions_tab:

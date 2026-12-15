@@ -293,6 +293,9 @@ for the current user (`user:` to ask for another), the bypass included, so a lin
   locked set shows the switches disabled. `config.admin_change_authorization` is asked `:update` of the set, then
   `:toggle` of each row switched and `:create` of a frozen copy of each row added
   ([admin_change_authorization](configuration.md#admin_change_authorization)).
+- **Switching a set between granting and muting** flips what its rows mean: a key it granted is taken away instead,
+  or the other way round. The confirmation page lists those keys (the active rows of declared keys) before you
+  confirm.
 - **Home** lists every row whose key nobody declares any more (the card "Custom permissions nobody declares", the
   same rows as the security audit's `undeclared_custom_permissions`), says whether the row would grant again once the
   key is declared, and links to its set. Remove such rows before you declare the key again.

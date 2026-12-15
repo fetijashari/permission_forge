@@ -109,7 +109,7 @@ module PermissionForge
     end
 
     def confirm_switch_mode
-      load_impact
+      load_switch_impact
     end
 
     # Granting <-> muting. Field flags are kept; their meaning inverts.

@@ -1212,11 +1212,15 @@ sq:
           body: Çdo cilësim përmbyset. Çdo ⊘ që hiqte qasje do t'u japë qasje %{people}
             në këtë grup.
           confirm: Kalo në dhënie qasjeje
+          custom_permissions: 'Leje të personalizuara që tani hiqen dhe do të jepen
+            në vend të kësaj:'
           title: Të kalohet “%{name}” në grup që jep qasje?
         to_muting:
           body: Çdo cilësim përmbyset. Çdo ✓ që jepte qasje do t'ua heqë atë %{people}
             në këtë grup, duke anashkaluar grupet e tjera.
           confirm: Kalo në heshtës
+          custom_permissions: 'Leje të personalizuara që tani jepen dhe do të hiqen
+            në vend të kësaj:'
           title: Të kalohet “%{name}” në Grup lejesh heshtës?
       copy_name: "%{name} (kopje)"
       custom_permissions_tab:

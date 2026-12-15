@@ -215,6 +215,11 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Home and the attention count work without the table -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Effective access lists the keys a person holds or is blocked from, with the sets that decide -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a person with only custom permissions is not told they have no access -->
+- **The switch between granting and muting lists the custom permissions whose meaning flips.** Its confirmation page
+  names each key the set holds active and the application declares: granted now and taken away after the switch, or
+  the other way round.
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#the switch-mode page lists the custom permissions whose meaning flips -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#the switch-mode page lists no custom permission when none flips, nobody declares it, or the table is missing -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a set's audit trail filters on custom permissions -->
 
 - **`config.admin_change_authorization`: who may change what a Permission Set or group contains.** A lambda

@@ -23,6 +23,20 @@ module PermissionForge
       @lost = @permission_set.is_muting ? [] : @permission_set.resources.in_effect.map { |r| helpers.pf_resource_plural(r.name) }
     end
 
+    # The impact of a switch of mode, and the custom permissions whose
+    # meaning it flips: the keys the set holds active and the application
+    # declares (a grant becomes a take-away, or back). Rows of keys nobody
+    # declares do nothing either way; none while the table is missing.
+    def load_switch_impact
+      load_impact
+      @flipping_custom_permissions = []
+      return unless PermissionForge::PermissionSetCustomPermission.table?
+
+      registry = PermissionForge.custom_permissions
+      keys = @permission_set.custom_permissions.where(is_active: true).order(:key).pluck(:key)
+      @flipping_custom_permissions = keys.select { |key| registry.declared?(key) }
+    end
+
     def load_resources_tab
       @catalog = PermissionForge::Admin::ModelCatalog.new
     end
