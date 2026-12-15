@@ -17,7 +17,7 @@ module PermissionForge
     end
 
     def create
-      @group = PermissionForge::PermissionSetGroup.new(name: pf_text_param(:name), is_active: true, is_editable: true)
+      @group = new_group
       return render_blank_name if @group.name.blank?
 
       @group.save!
@@ -95,7 +95,7 @@ module PermissionForge
     # also copies every set; deleting a group is one :destroy.
     def pf_change_requests(action)
       case action_name
-      when 'create' then [[:create, pf_change_new(PermissionForge::PermissionSetGroup, name: pf_text_param(:name), is_active: true)]]
+      when 'create' then [[:create, pf_change_copy(new_group)]]
       when 'update' then [[:update, @group], *pf_toggle_requests(@group, group_params)]
       when 'duplicate' then pf_group_clone_requests(@group)
       when 'add_set', 'remove_set' then pf_set_move_requests
@@ -123,6 +123,12 @@ module PermissionForge
     end
 
     # Re-renders the index with the "new group" form open and an error.
+    # The group the form creates, built once: the change hook is asked about
+    # a frozen copy of it, and #create saves this same object.
+    def new_group
+      @new_group ||= PermissionForge::PermissionSetGroup.new(name: pf_text_param(:name), is_active: true, is_editable: true)
+    end
+
     def render_blank_name
       @new_error = t('permission_forge.errors.admin.group_blank')
       @new_open = true

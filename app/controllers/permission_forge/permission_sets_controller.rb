@@ -37,14 +37,13 @@ module PermissionForge
     end
 
     def create
-      @muting = params[:type] == 'muting'
+      @muting = new_set_request.muting
       @name = pf_text_param(:name)
       load_new_form
       @error = name_error(@name) || group_error
       return render(:new, status: :unprocessable_entity) if @error
 
-      set = build_set
-      redirect_to permission_forge.permission_set_path(set), notice: t('permission_forge.flash.permission_sets.created', name: pf_record_name(set))
+      redirect_to_created(new_set_request.save)
     rescue ActiveRecord::RecordInvalid => e
       @error = pf_copy_refused_message(e, @name)
       render :new, status: :unprocessable_entity
@@ -166,7 +165,7 @@ module PermissionForge
     # the per-row detail is in the change set (controller.params[:pf]).
     def pf_change_requests(action)
       case action_name
-      when 'create' then new_set_request.change_requests(name: pf_text_param(:name))
+      when 'create' then new_set_request.change_requests
       when 'review', 'apply' then [[:update, @permission_set], *pf_change_set_requests(@permission_set, pf_hash_param(:pf))]
       when 'duplicate' then [[:clone, @permission_set], *pf_copy_group_requests(@permission_set)]
       when 'switch_mode', 'confirm_switch_mode' then [[:update, @permission_set], [:switch_mode, @permission_set]]
@@ -215,14 +214,14 @@ module PermissionForge
 
     # The form's group and source, read once (Admin::NewSetRequest) for the
     # create, its error and admin_change_authorization.
-    def new_set_request
-      @new_set_request ||= PermissionForge::Admin::NewSetRequest.new(params)
+    def redirect_to_created(set)
+      redirect_to permission_forge.permission_set_path(set), notice: t('permission_forge.flash.permission_sets.created', name: pf_record_name(set))
     end
 
-    def build_set
-      request = new_set_request
-      PermissionForge::Admin::PermissionSetFactory.create({ name: @name, is_muting: @muting, permission_set_group: request.group },
-                                                          source: request.source)
+    # The set the create saves is built there once: the change hook is asked
+    # about a frozen copy of it, and #create saves that same object.
+    def new_set_request
+      @new_set_request ||= PermissionForge::Admin::NewSetRequest.new(params, name: pf_text_param(:name))
     end
   end
 end

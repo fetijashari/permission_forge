@@ -11,8 +11,10 @@ module PermissionForge
     # @api private
     class NewSetRequest
       # @param params [ActionController::Parameters, Hash] the request's params
-      def initialize(params)
+      # @param name [String] the posted name, as the create reads it
+      def initialize(params, name:)
         @params = params
+        @name = name
         @muting = params[:type] == 'muting'
       end
 
@@ -44,12 +46,26 @@ module PermissionForge
       # set, :add_set of its group, :clone of the set it starts from. A group
       # value that names no group asks no :add_set (the create answers 422).
       #
-      # @param name [String] the posted name
-      # @return [Array<Array(Symbol, ActiveRecord::Base)>] the new set is
-      #   unsaved, read-only and frozen
-      def change_requests(name:)
-        new_set = PermissionForge::PermissionSet.new(name: name, is_muting: @muting, permission_set_group: group)
-        [[:create, new_set.tap(&:readonly!).freeze], *([[:add_set, group]] if group), *([[:clone, source]] if source)]
+      # @return [Array<Array(Symbol, ActiveRecord::Base)>] a read-only,
+      #   frozen copy of #new_set first
+      def change_requests
+        [[:create, new_set.dup.tap(&:readonly!).freeze], *([[:add_set, group]] if group), *([[:clone, source]] if source)]
+      end
+
+      # The set the create saves, built once (PermissionSetFactory.build:
+      # for a start from another set, the copy of its header), not saved.
+      #
+      # @return [PermissionForge::PermissionSet]
+      def new_set
+        @new_set ||= PermissionSetFactory.build({ name: @name, is_muting: @muting, permission_set_group: group }, source: source)
+      end
+
+      # Saves #new_set, that same object, copying the contents of the set it
+      # starts from.
+      #
+      # @return [PermissionForge::PermissionSet] #new_set, saved
+      def save
+        PermissionSetFactory.save(new_set, source: source)
       end
 
       # @return [PermissionForge::PermissionSet, nil] the set of the same

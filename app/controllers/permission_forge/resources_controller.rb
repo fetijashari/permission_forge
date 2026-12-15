@@ -30,12 +30,10 @@ module PermissionForge
     end
 
     def create
-      load_new_form
-      model = @catalog.find(params[:model_name])
-      @error = model_error(model)
+      resource = new_resource
       return render(:new, status: :unprocessable_entity) if @error
 
-      resource = build_resource(model, @preset)
+      save_resource(resource)
       redirect_to permission_forge.permission_set_resource_path(@permission_set, resource.name),
                   notice: helpers.pf_added_resource_notice(resource, muting: @permission_set.is_muting)
     end
@@ -107,7 +105,7 @@ module PermissionForge
     def pf_change_requests(action)
       case action_name
       when 'create'
-        [[:create, pf_change_new(PermissionForge::Resource, resource_attributes(pf_text_param(:model_name), preset_param))]]
+        [[:create, pf_change_copy(new_resource)]]
       when 'review', 'apply'
         [[:update, @resource], *pf_change_set_requests(@permission_set, pf_hash_param(:pf), resource: @resource)]
       when 'sync'
@@ -171,19 +169,35 @@ module PermissionForge
       @shown = @query.empty? ? @models : @models.select { |m| "#{m.name} #{m.label}".downcase.include?(@query) }
     end
 
-    # Listed (protectable) and not yet in this set.
+    # Listed (protectable), posted by exactly its name, and not yet in this
+    # set. A name that only resolves to the model ("::Customer") is refused:
+    # what is checked, asked and saved is the one name posted.
     def model_error(model)
-      return t('permission_forge.errors.admin.resource_model') unless model && @models.any? { |m| m.name == model.name }
+      listed = model && model.name == params[:model_name] && @models.any? { |m| m.name == model.name }
+      return t('permission_forge.errors.admin.resource_model') unless listed
 
       t('permission_forge.errors.admin.resource_taken') if @existing.include?(params[:model_name])
     end
 
-    def build_resource(model, preset)
+    # The Resource the form adds, built once: the change hook is asked about
+    # a frozen copy of it, and #save_resource saves this same object. Sets
+    # @error (and the form's ivars) as the create reads them.
+    def new_resource
+      return @new_resource if defined?(@new_resource)
+
+      load_new_form
+      @new_model = @catalog.find(params[:model_name])
+      @error = model_error(@new_model)
+      attrs = { name: @new_model&.name || pf_text_param(:model_name), label: nil, is_active: true, is_editable: true }
+      @new_resource = PermissionForge::Resource.new(attrs.merge(PRESET_FLAGS.fetch(@preset, {}), permission_set: @permission_set))
+    end
+
+    def save_resource(resource)
       ActiveRecord::Base.transaction do
-        resource = @permission_set.resources.create!(resource_attributes(model.name, preset))
+        resource.save!
         # Virtual fields get a row too, so a preset decides them like columns
         # instead of leaving them on the implicit grant.
-        create_fields(model.managed_field_names, PRESET_LEVELS[preset], resource: resource)
+        create_fields(@new_model.managed_field_names, PRESET_LEVELS[@preset], resource: resource)
         PermissionForge.configuration.record_gdpr_pattern_checksum
         resource
       end
@@ -193,10 +207,6 @@ module PermissionForge
     def preset_param
       presets = @permission_set.is_muting ? MUTING_PRESETS : GRANTING_PRESETS
       presets.include?(params[:preset]) ? params[:preset] : presets.first
-    end
-
-    def resource_attributes(name, preset)
-      { name: name, label: nil, is_active: true, is_editable: true }.merge(PRESET_FLAGS.fetch(preset, {}))
     end
 
     # Creates ResourceFields for columns and virtual fields at a level, applying

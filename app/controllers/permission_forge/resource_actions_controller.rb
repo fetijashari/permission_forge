@@ -19,8 +19,7 @@ module PermissionForge
     end
 
     def create
-      @action_record = @resource.resource_actions.build(action_params)
-      normalize_name!(@action_record)
+      @action_record = new_action_record
       @errors = validate(@action_record)
       return render_invalid if @errors.any?
 
@@ -73,8 +72,7 @@ module PermissionForge
     def pf_change_requests(action)
       case action_name
       when 'create'
-        posted = PermissionForge::ResourceAction.new(action_params.merge(resource_id: @resource.id)).tap { |record| normalize_name!(record) }
-        [[:create, pf_change_copy(posted)]]
+        [[:create, pf_change_copy(new_action_record)]]
       when 'update' then [[:update, @action_record], *pf_toggle_requests(@action_record, action_params.to_h.stringify_keys)]
       else [[action, @action_record]]
       end
@@ -91,9 +89,13 @@ module PermissionForge
                             :is_permitted, :is_active)
     end
 
-    # "Export CSV " => "export_csv"
-    def normalize_name!(record)
-      record.name = record.name.to_s.strip.downcase.tr(' ', '_')
+    # The action the form creates, its key normalized ("Export CSV " =>
+    # "export_csv"), built once: the change hook is asked about a frozen
+    # copy of it, and #create saves this same object.
+    def new_action_record
+      @new_action_record ||= @resource.resource_actions.build(action_params).tap do |record|
+        record.name = record.name.to_s.strip.downcase.tr(' ', '_')
+      end
     end
 
     # Rows for the drawers: endpoints, guard status and effect. @row is the

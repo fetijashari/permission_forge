@@ -380,6 +380,78 @@ module PermissionForge
         end
       end
 
+      # Every create in the screens hands the hook a frozen copy of the very
+      # record it then saves: the asked attributes are the saved row's, all of
+      # them but the ones the save itself assigns.
+      SAVE_ASSIGNED = %w[id uuid created_at updated_at created_by_id updated_by_id].freeze
+
+      CREATES = {
+        'a set' => [-> { pf('/permission_sets') }, -> { { name: 'Plain', type: 'muting' } },
+                    -> { PermissionForge::PermissionSet.find_by!(name: 'Plain') }],
+        'a set in a group, started from another' => [
+          -> { pf('/permission_sets') },
+          -> { { name: 'Started', type: 'granting', permission_set_group_id: @group.id, start_from_granting: @set.id } },
+          -> { PermissionForge::PermissionSet.find_by!(name: 'Started') }
+        ],
+        'a group' => [-> { pf('/groups') }, -> { { name: 'Fresh' } }, -> { PermissionForge::PermissionSetGroup.find_by!(name: 'Fresh') }],
+        'a Resource' => [-> { pf("#{instance_exec(&SET)}/resources") }, -> { { model_name: 'Supplier', preset: 'full' } },
+                         -> { @set.resources.find_by!(name: 'Supplier') }],
+        'an action' => [-> { pf("#{instance_exec(&RES)}/actions") },
+                        -> { { resource_action: { name: 'Archive All', label: 'Archive', description: 'D', is_permitted: '1', is_active: '0' } } },
+                        -> { @resource.resource_actions.find_by!(name: 'archive_all') }],
+        'a rule' => [-> { pf("#{instance_exec(&RES)}/rules") },
+                     -> { { rule: { name: 'Mine', field_name: 'name', operator: 'equal', value: 'x', failure_message: 'No' } } },
+                     -> { @resource.permission_set_rules.find_by!(name: 'Mine') }],
+        'a field row from the drawer' => [
+          -> { pf("#{instance_exec(&RES)}/fields/domain") },
+          -> { { field: { level: 'masked', mask_strategy: 'last4', label: 'Shown label', description: 'D' } } },
+          -> { @resource.resource_fields.find_by!(name: 'domain') }
+        ],
+        'a field row from Apply recommendation' => [
+          -> { @email.delete && pf("#{instance_exec(&RES)}/fields/email/apply_recommendation") }, -> { {} },
+          -> { @resource.resource_fields.find_by!(name: 'email') }
+        ]
+      }.freeze
+
+      CREATES.each do |name, (path, params, saved)|
+        test "#{name}: the hook is asked about exactly the record the create saves" do
+          allow_all
+
+          verb = name.start_with?('a field row from the drawer') ? :patch : :post
+          public_send(verb, instance_exec(&path), params: instance_exec(&params))
+
+          action, asked = @calls.first
+          row = instance_exec(&saved)
+          assert_equal :create, action
+          assert asked.frozen? && asked.readonly?
+          assert_equal row.attributes.except(*SAVE_ASSIGNED), asked.attributes.except(*SAVE_ASSIGNED)
+        end
+      end
+
+      test 'a new Resource names its Permission Set: the hook can tell whose set it joins' do
+        holder = PermissionForge::PermissionSetUser.where(permission_set: @set).pick(:user_id)
+        PermissionForge.configuration.admin_change_authorization = lambda { |_controller, _action, record|
+          set = record.respond_to?(:permission_set) ? record.permission_set : record
+          @calls << record
+          !(set.is_a?(PermissionForge::PermissionSet) && set.persisted? && set.permission_set_users.exists?(user_id: holder))
+        }
+
+        post pf("#{instance_exec(&SET)}/resources"), params: { model_name: 'Supplier', preset: 'full' }
+
+        assert_equal @set.id, @calls.first.permission_set_id
+        assert_not @set.resources.exists?(name: 'Supplier')
+        assert_equal I18n.t('permission_forge.flash.change_not_authorized'), flash[:alert]
+      end
+
+      test 'a model posted by any name but its own is refused with the form again, and nothing is saved' do
+        allow_all
+
+        post pf("#{instance_exec(&SET)}/resources"), params: { model_name: '::Supplier', preset: 'full' }
+
+        assert_response :unprocessable_entity
+        assert_not @set.resources.exists?(name: 'Supplier')
+      end
+
       test 'a truthy answer lets the change through, and the controller is passed' do
         seen = nil
         PermissionForge.configuration.admin_change_authorization = lambda { |controller, action, _record|
