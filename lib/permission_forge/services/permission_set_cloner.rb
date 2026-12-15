@@ -22,10 +22,28 @@ module PermissionForge
         new(permission_set, attrs, unlock: unlock).call
       end
 
+      # Saves the copy .build returned, that same object, with the set's
+      # contents, as .call would.
+      #
+      # @return [PermissionSet] `copy`, saved
+      def self.save(copy, permission_set:, unlock: false)
+        new(permission_set, {}, unlock: unlock, copy: copy).call
+      end
+
+      # The copy of the set itself, as #call creates it, not saved: hand it
+      # to .save to save that same object with the set's contents.
+      #
+      # @return [PermissionSet] unsaved
+      def self.build(permission_set:, attrs: {}, unlock: false)
+        new(permission_set, attrs, unlock: unlock).build
+      end
+
       # Without a name the copy is named "<name> (copy)", numbered when taken
       # (names are unique per tenant: PermissionSet.copy_name).
-      def initialize(permission_set, attrs, unlock: false)
+      # @param copy [PermissionSet, nil] the unsaved copy .build returned
+      def initialize(permission_set, attrs, unlock: false, copy: nil)
         @permission_set = permission_set
+        @copy = copy
         @attrs = attrs.key?(:name) || attrs.key?('name') ? attrs : attrs.merge(name: PermissionForge::PermissionSet.copy_name(permission_set.name))
         @unlock = unlock
       end
@@ -34,12 +52,17 @@ module PermissionForge
       def call
         PermissionForge::Audit.correlate do
           @permission_set.class.transaction do
-            cloned = copy(@permission_set, **@attrs)
+            cloned = (@copy || build).tap(&:save!)
             clone_resources(cloned)
             record_clone(cloned)
             cloned
           end
         end
+      end
+
+      # @return [PermissionSet] the copy of the set itself, not saved
+      def build
+        build_duplicate(@permission_set, **unlocked(@permission_set, @attrs))
       end
 
       private
@@ -99,8 +122,11 @@ module PermissionForge
       # The lock is set before the first save, so the row's create event
       # holds it: there is no second, unaudited write.
       def copy(record, **attrs)
-        attrs = { is_editable: true }.merge(attrs) if @unlock && record.has_attribute?(:is_editable)
-        duplicate_record(record, **attrs)
+        duplicate_record(record, **unlocked(record, attrs))
+      end
+
+      def unlocked(record, attrs)
+        @unlock && record.has_attribute?(:is_editable) ? { is_editable: true }.merge(attrs) : attrs
       end
 
       def record_clone(cloned)

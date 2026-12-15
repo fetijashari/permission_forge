@@ -15,9 +15,13 @@ module PermissionForge
       private
 
       def duplicate_record(record, **attrs)
+        build_duplicate(record, **attrs).tap(&:save!)
+      end
+
+      # The copy #duplicate_record saves, not saved.
+      def build_duplicate(record, **attrs)
         cloned = record.dup
         cloned.assign_attributes(reset_on_copy(cloned).merge(attrs))
-        cloned.save!
         cloned
       end
 
