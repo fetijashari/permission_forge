@@ -22,6 +22,7 @@ module PermissionForge
     before_action :set_resource, except: %i[new create]
     before_action :reject_locked_set, only: %i[new create review apply sync destroy confirm_destroy]
     before_action :reject_locked_resource, only: %i[review apply sync destroy confirm_destroy]
+    pf_authorize_changes create: :create, review: :update, apply: :update, sync: :sync, destroy: :destroy
 
     def new
       load_new_form
@@ -94,6 +95,17 @@ module PermissionForge
 
     def resource_path
       permission_forge.permission_set_resource_path(@permission_set, @resource.name, tab: pf_tab_param(TABS))
+    end
+
+    # admin_change_authorization: the Resource, or for a create the new one.
+    def pf_change_record(action)
+      return @resource unless action == :create
+
+      PermissionForge::Resource.new(permission_set_id: @permission_set.id, name: pf_text_param(:model_name))
+    end
+
+    def pf_change_refused_path
+      @resource ? resource_path : permission_forge.permission_set_path(@permission_set)
     end
 
     def reject_locked_set

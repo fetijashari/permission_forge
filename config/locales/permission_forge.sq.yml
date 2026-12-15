@@ -21,6 +21,7 @@ sq:
           vlefshëm me Content-Type application/json.
         boolean_invalid: duhet të jetë true ose false
         bulk_action_invalid: duhet të jetë assign ose revoke
+        change_not_authorized: Ndryshimi nuk është i autorizuar
         expires_at_past: duhet të jetë në të ardhmen
         field_generation_failed: Fushat për këtë burim nuk mund të gjenerohen
         field_value_shape: duhet të jetë varg, numër, true ose false; listë e tyre
@@ -473,6 +474,7 @@ sq:
       cache_process_local: 'Ruajtja e cache-it jeton vetëm në këtë proces të serverit
         (një ruajtje në memorie): punëtorët e tjerë të uebit dhe proceset e punëve
         i mbajnë lejet e tyre të ruajtura derisa të rinisen ose derisa hyrjet të skadojnë.'
+      change_not_authorized: Nuk lejoheni ta bëni këtë ndryshim. Asgjë nuk u ndryshua.
       copy_refused:
         kinds:
           permission_set: Grupi i lejeve “%{name}”
@@ -1745,6 +1747,13 @@ sq:
         admin_back_url:
           desc: 'Ku të çon lidhja nën logo (parazgjedhja: faqja kryesore e aplikacionit).'
           name: Lidhja "Kthehu te aplikacioni"
+        admin_change_authorization:
+          desc: Kod që vendos nëse një kërkesë mund të ndryshojë çfarë përmban një
+            Grup lejesh ose një grupim (burimet, fushat, veprimet, rregullat e regjistrimeve,
+            mënyrën dhe kushtet, një kopje ose një fshirje), në këto ekrane dhe në
+            API. Thirret me (controller, action, record). E pavendosur do të thotë
+            pa kontroll shtesë.
+          name: Kush mund të ndryshojë Grupet e lejeve
         admin_docs_url:
           desc: Ku të çojnë lidhjet “Dokumentacioni i konfigurimit” në këtë faqe.
           name: Lidhja e dokumentacionit të konfigurimit

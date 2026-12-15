@@ -47,7 +47,7 @@ module PermissionForge
 
       def clone
         authorize_action!(:clone, @group)
-        return if performed?
+        return if performed? || pf_change_refused_api?(:clone, @group)
 
         # As the admin's Duplicate: the copy of the group and of its sets is
         # editable, and named "<name> (copy)" in the request's locale.

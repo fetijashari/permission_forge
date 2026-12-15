@@ -10,6 +10,7 @@ module PermissionForge
 
     before_action :load_field
     before_action :reject_locked, only: %i[update acknowledge apply_recommendation]
+    pf_authorize_changes update: :update, acknowledge: :acknowledge, apply_recommendation: :apply_recommendation
 
     def show
       row = @rows.row(@key)
@@ -95,6 +96,18 @@ module PermissionForge
     def reject_locked
       pf_reject_locked!(@field || @resource, field_path)
     end
+
+    # A column with no row: its save creates the row.
+    def pf_change_action(action)
+      @field || action != :update ? action : :create
+    end
+
+    # admin_change_authorization: the field, or the row a save would create.
+    def pf_change_record(_action)
+      @field || PermissionForge::ResourceField.new(resource_id: @resource.id, name: @key)
+    end
+
+    def pf_change_refused_path = field_path
 
     def resource_path
       permission_forge.permission_set_resource_path(@permission_set, @resource.name)

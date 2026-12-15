@@ -24,11 +24,16 @@ module PermissionForge
 
       # The lock is checked on the stored set, before the request's
       # attributes (is_editable among them) are assigned.
+      # A change of mode or of a condition also asks admin_change_authorization
+      # :switch_mode / :change_conditions.
       def update
         guard_mutation!(:update, @permission_set)
         return if performed?
 
-        @permission_set.assign_attributes(permission_set_params)
+        attrs = permission_set_params
+        return if pf_change_refused_api?(pf_set_update_actions(@permission_set, attrs), @permission_set)
+
+        @permission_set.assign_attributes(attrs)
         save_set(@permission_set) { render_record(@permission_set, serializer_for(:permission_set)) }
       end
 
@@ -42,7 +47,7 @@ module PermissionForge
 
       def clone
         authorize_action!(:clone, @permission_set)
-        return if performed?
+        return if performed? || pf_change_refused_api?(:clone, @permission_set)
 
         # As the admin's Duplicate: an editable copy, outside a locked group.
         # Names are unique per tenant: the default one is the admin's

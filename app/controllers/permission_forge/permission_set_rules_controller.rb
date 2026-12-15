@@ -6,6 +6,7 @@ module PermissionForge
     before_action :set_resource
     before_action :set_rule, only: %i[edit update destroy confirm_destroy toggle]
     before_action :reject_locked
+    pf_authorize_changes create: :create, update: :update, toggle: :toggle, destroy: :destroy
     helper_method :rule_builder
 
     def new
@@ -79,6 +80,15 @@ module PermissionForge
     def reject_locked
       pf_reject_locked!(@rule || @resource, rules_path)
     end
+
+    # admin_change_authorization: the rule, or for a create the new one.
+    def pf_change_record(action)
+      return @rule unless action == :create
+
+      PermissionForge::PermissionSetRule.new(resource_id: @resource.id, permission_set_id: @permission_set.id)
+    end
+
+    def pf_change_refused_path = rules_path
 
     def rules_path
       permission_forge.permission_set_resource_path(@permission_set, @resource.name, tab: 'rules')

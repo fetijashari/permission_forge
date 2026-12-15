@@ -16,6 +16,8 @@ module PermissionForge
     before_action :set_permission_set, except: %i[index new create]
     before_action :reject_locked, only: %i[review apply destroy confirm_destroy switch_mode confirm_switch_mode conditions]
     before_action :reject_locked_group_move, only: %i[create review apply]
+    pf_authorize_changes create: :create, review: :update, apply: :update, duplicate: :clone, destroy: :destroy,
+                         switch_mode: :switch_mode, conditions: :change_conditions
 
     def index
       @list = PermissionForge::Admin::PermissionSetList.new(query: pf_text_param(:q), filter: pf_text_param(:filter))
@@ -157,6 +159,18 @@ module PermissionForge
       )
       back = @permission_set ? permission_forge.permission_set_path(@permission_set) : permission_forge.permission_sets_path
       pf_reject_locked!(locked, back) if locked
+    end
+
+    # admin_change_authorization: the set, or for a create the new one.
+    def pf_change_record(action)
+      return @permission_set unless action == :create
+
+      PermissionForge::PermissionSet.new(name: pf_text_param(:name), is_muting: params[:type] == 'muting',
+                                         permission_set_group_id: PermissionForge::Admin::RecordId.cast(params[:permission_set_group_id]))
+    end
+
+    def pf_change_refused_path
+      @permission_set ? permission_forge.permission_set_path(@permission_set) : permission_forge.permission_sets_path
     end
 
     def back_to_set

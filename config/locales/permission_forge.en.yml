@@ -19,6 +19,7 @@ en:
           Content-Type application/json.
         boolean_invalid: must be true or false
         bulk_action_invalid: must be assign or revoke
+        change_not_authorized: Change not authorized
         expires_at_past: must be in the future
         field_generation_failed: Could not generate fields for this resource
         field_value_shape: must be a string, a number, true or false; a list of them
@@ -461,6 +462,8 @@ en:
       cache_process_local: 'The cache store lives in this server process only (an
         in-memory store): the other web workers and the job processes keep their cached
         permissions until they restart or the entries expire.'
+      change_not_authorized: You are not allowed to make this change. Nothing was
+        changed.
       copy_refused:
         kinds:
           permission_set: Permission Set “%{name}”
@@ -1706,6 +1709,13 @@ en:
         admin_back_url:
           desc: 'Where the link under the logo leads (default: your app''s home page).'
           name: '"Back to app" link'
+        admin_change_authorization:
+          desc: Code that decides whether a request may change what a Permission Set
+            or Permission Set Group contains (its Resources, fields, actions, record
+            rules, mode and conditions, a copy or a deletion), in these screens and
+            in the API. Called with (controller, action, record). Not set means no
+            extra check.
+          name: Who may change Permission Sets
         admin_docs_url:
           desc: Where the “Configuration docs” links on this page point to.
           name: Configuration docs link

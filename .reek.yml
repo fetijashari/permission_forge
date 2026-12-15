@@ -195,6 +195,9 @@ detectors:
       - PermissionForge::Configuration
       # A screen with one small action per tab / drawer / bulk step
       - PermissionForge::AssignmentsController
+      # One small action per tab and drawer, plus the two answers the change
+      # hook asks of every screen (ChangeAuthorization)
+      - PermissionForge::ResourcesController
       # One small query-and-count method per attention card
       - PermissionForge::Admin::AttentionItems
       # One small SQL-builder method per operator/branch (strategy registry)

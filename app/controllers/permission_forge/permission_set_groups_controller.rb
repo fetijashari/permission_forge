@@ -8,6 +8,8 @@ module PermissionForge
 
     before_action :set_group, except: %i[index create]
     before_action :reject_locked, only: %i[update destroy confirm_destroy add_set remove_set]
+    pf_authorize_changes create: :create, update: :update, duplicate: :clone, destroy: :destroy, add_set: :add_set,
+                         remove_set: :remove_set
 
     def index
       load_index
@@ -87,6 +89,16 @@ module PermissionForge
     end
 
     def group_page = permission_forge.group_path(@group)
+
+    # admin_change_authorization: the group (for add_set / remove_set the
+    # one whose list changes), or for a create the new one.
+    def pf_change_record(action)
+      action == :create ? PermissionForge::PermissionSetGroup.new(name: pf_text_param(:name)) : @group
+    end
+
+    def pf_change_refused_path
+      @group ? group_page : permission_forge.groups_path
+    end
 
     def load_index
       @groups = PermissionForge::PermissionSetGroup.includes(:permission_sets, :permission_set_group_users).order(:name)
