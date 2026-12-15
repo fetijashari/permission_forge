@@ -97,6 +97,8 @@ module PermissionForge
        "#{FAILED_HERE}: Audit::Failure is the one reporter of an audit write or hook that failed"],
       ['lib/permission_forge/controller_actions/authorizer.rb', /Rails\.logger&\.error\("\[PermissionForge\] action_guard_bypass error/,
        "#{FAILED_HERE} (a raising action_guard_bypass counts as no bypass: the guard fails closed)"],
+      ['lib/permission_forge/custom_permissions/guard.rb', /Rails\.logger&\.error\("\[PermissionForge\] custom_permission_guard_bypass error/,
+       "#{FAILED_HERE} (a raising custom_permission_guard_bypass counts as no bypass: the guard fails closed)"],
       ['lib/permission_forge/services/data_subject_erasure.rb', /Rails\.logger&\.error\("\[PermissionForge\] on_erasure failed/,
        "#{FAILED_HERE} (an on_erasure callback that raised after the commit; also Rails.error)"],
       ['app/controllers/permission_forge/api/resources_controller.rb', /Rails\.logger\.error\("\[PermissionForge\] generate_fields failed/,

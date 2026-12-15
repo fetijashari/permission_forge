@@ -34,27 +34,41 @@ module PermissionForge
   class UnscopedQueryError < StandardError; end
 
   # Raised by Concerns::ControllerActionGuard when the current user may not run
-  # the requested controller action. The guard never renders — rescue this in
-  # the host app (rescue_from) and answer 403.
+  # the requested controller action, and by Concerns::CustomPermissionGuard
+  # when they do not hold a custom permission the action requires. The guards
+  # never render — rescue this in the host app (rescue_from) and answer 403.
   #
   # `reason` is the Authorizer's reason symbol, so a handler can tell "nobody
-  # is signed in" (:nil_user_denied — send to login) from a real denial.
+  # is signed in" (:nil_user_denied — send to login) from a real denial; a
+  # refused custom permission is :custom_permission_denied, with the key in
+  # `custom_permission` (and `resource` / `action` nil).
   #
   # @api public
   class ActionNotAuthorizedError < StandardError
     # user: who was refused (nil for no user); record: the record the action
     # was about, when the caller knows it (the guard runs before the action
-    # loads one, so it passes none).
-    attr_reader :resource, :action, :controller_path, :reason, :user, :record
+    # loads one, so it passes none); custom_permission: the custom permission
+    # key the action requires, for a refusal of the custom permission guard.
+    attr_reader :resource, :action, :controller_path, :reason, :user, :record, :custom_permission
 
-    def initialize(resource:, action:, controller_path:, reason: nil, user: nil, record: nil) # rubocop:disable Metrics/ParameterLists
+    def initialize(resource:, action:, controller_path:, reason: nil, user: nil, record: nil, # rubocop:disable Metrics/ParameterLists
+                   custom_permission: nil)
       @resource = resource
       @action = action
       @controller_path = controller_path
       @reason = reason
       @user = user
       @record = record
-      super("Not authorized to run '#{action}' on #{resource} (#{controller_path})")
+      @custom_permission = custom_permission
+      super(default_message)
+    end
+
+    private
+
+    def default_message
+      return "Not authorized to run '#{action}' on #{resource} (#{controller_path})" unless custom_permission
+
+      "Not authorized: the custom permission '#{custom_permission}' is required (#{controller_path})"
     end
   end
 
@@ -427,6 +441,10 @@ require_relative 'permission_forge/controller_actions/mapping'
 require_relative 'permission_forge/controller_actions/managed_index'
 require_relative 'permission_forge/controller_actions/authorizer'
 require_relative 'permission_forge/concerns/controller_action_guard'
+require_relative 'permission_forge/custom_permissions/requirement'
+require_relative 'permission_forge/custom_permissions/guard'
+require_relative 'permission_forge/custom_permission_helper'
+require_relative 'permission_forge/concerns/custom_permission_guard'
 
 require_relative 'permission_forge/api/serializers/base_serializer'
 require_relative 'permission_forge/api/serializers/permission_set_serializer'

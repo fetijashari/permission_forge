@@ -237,6 +237,8 @@ sq:
           kur regjistrimi është aktiv.
         title: Nuk mund ta lexoni regjistrin e auditimit
       sentence_variants:
+        action_denied_custom_permission: Një veprim i %{actor} që kërkon lejen e personalizuar
+          %{permission} u refuzua.
         assignment_revoked_expired: "%{actor} i hoqi %{person} Grupin e lejeve %{set}
           pasi kishte skaduar më %{date}."
         cache_cleared_unconfirmed: "%{actor} kërkoi të pastrohen lejet e ruajtura
@@ -1906,6 +1908,11 @@ sq:
           desc: Stile shtesë maskimi të përcaktuara në kod, që ofrohen pranë atyre
             të integruara.
           name: Stile maskimi të personalizuara
+        custom_permission_guard_bypass:
+          desc: Personat që kalojnë kontrollin e lejeve të personalizuara të veprimeve
+            të kontrolluesve pa e pasur lejen, për shembull administratorët. Anashkalimi
+            i kontrollit të veprimeve nuk vlen këtu.
+          name: Kush e anashkalon kontrollin e lejeve të personalizuara
         database_row_level_security:
           desc: I lejon vetë bazës së të dhënave të zbatojë rregullat e regjistrimeve
             si mbrojtje e fundit.

@@ -96,6 +96,7 @@ module PermissionForge
 
         d(:unknown_custom_permission_strategy, 'custom_permissions', :enum,
           options: Configuration::StrategyValues::ALLOWED[:unknown_custom_permission_strategy]),
+        d(:custom_permission_guard_bypass, 'custom_permissions', :hook, example: '->(user, _controller, _key) { user.admin? }'),
 
         d(:request_context_resolver, 'activation_conditions', :hook,
           example: '-> { { ip: Current.ip, session_flags: Current.session_flags, time: Time.current } }'),

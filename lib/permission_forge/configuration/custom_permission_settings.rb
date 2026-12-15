@@ -14,6 +14,15 @@ module PermissionForge
       #   :deny            — answer false, with a warning in the log
       attr_accessor :unknown_custom_permission_strategy
 
+      # Lambda(user, controller, key) returning true to let a request past
+      # `require_custom_permission` (Concerns::CustomPermissionGuard) without
+      # the custom permission, e.g. ->(user, _controller, _key) { user.admin? }.
+      # Default: nil (nobody is let past). `action_guard_bypass` is not asked
+      # by that guard: this is its own opt-in. Asked only with a signed-in
+      # user; only an exact true lets the request through, and a lambda that
+      # raises counts as no bypass. `user.custom_permission?` never asks it.
+      attr_accessor :custom_permission_guard_bypass
+
       # Declares a custom permission. Declarations accumulate, in order, from
       # every `PermissionForge.configure` block (an engine's too). They are
       # code, not settings: they are kept outside the configuration, so
@@ -38,6 +47,7 @@ module PermissionForge
       # @api private
       def set_custom_permission_defaults
         @unknown_custom_permission_strategy = :raise
+        @custom_permission_guard_bypass = nil
       end
     end
   end

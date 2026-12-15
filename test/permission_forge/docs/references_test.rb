@@ -54,6 +54,8 @@ module PermissionForge
         'audit_log_not_authorized' => 'an auth_failed reason', 'no_read_access' => 'an access.denied reason',
         'conditional_sets_lenient' => 'a SecurityAudit finding', 'audit_hook_failures_logged' => 'a SecurityAudit finding',
         'unknown_custom_permission' => 'a warning key (Warnings.emit)',
+        'custom_permission_tenant_mismatch' => 'a SecurityAudit finding',
+        'custom_permission_denied' => 'an action.denied reason (require_custom_permission)',
         'gdpr_defaults_off' => 'a SecurityAudit finding', 'audit_trail_off' => 'a SecurityAudit finding',
         'nil_user_bypass' => 'a SecurityAudit finding', 'action_guard_missing' => 'a SecurityAudit finding',
         'audit_runtime_default' => 'a SecurityAudit finding'

@@ -44,8 +44,9 @@ module PermissionForge
         # rule.bypassed: the rules (or the guard) were skipped, and why.
         #
         # @param reason [String, Symbol] one of BYPASS_REASONS
-        # @param model [Class, String] the model (or Resource name)
-        # @param via [String] find_by, permission_scoped, auto_scope, rule_applier, action_guard
+        # @param model [Class, String, nil] the model (or Resource name); nil for none (a custom permission)
+        # @param via [String] find_by, permission_scoped, auto_scope, rule_applier, action_guard,
+        #   custom_permission_guard
         # @param user [Object, nil] the user the decision was made for
         # @param once [Boolean] at most once per request
         # @param data [Hash] more event data (string keys)
@@ -66,7 +67,7 @@ module PermissionForge
         #
         # @param event [String] DENIED or ACTION_DENIED
         # @param reason [String, Symbol] why (rule, nil_user, a guard reason)
-        # @param model [Class, String]
+        # @param model [Class, String, nil] nil for none (a custom permission)
         # @param via [String]
         # @param user [Object, nil]
         # @param record_id [Object, nil] the denied record's id, when known
@@ -136,8 +137,10 @@ module PermissionForge
           user.id if user.respond_to?(:id)
         end
 
-        # The model's base class name (a Resource name as given).
+        # The model's base class name (a Resource name as given); nil for a
+        # decision about no model (a custom permission).
         def record_type(model)
+          return if model.nil?
           return model.to_s unless model.is_a?(Class)
 
           model.respond_to?(:base_class) ? model.base_class.name : model.name
@@ -163,7 +166,7 @@ module PermissionForge
         def publish(event, model:, user:, record_id:, data:)
           Audit.instrument(event) do
             { record_type: record_type(model), record_id: record_id, subject_user_id: user_id(user),
-              data: { 'model' => model_name(model) }.merge(data), objects: { user: user } }
+              data: (model.nil? ? {} : { 'model' => model_name(model) }).merge(data), objects: { user: user } }
           end
         end
 

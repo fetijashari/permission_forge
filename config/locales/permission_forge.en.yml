@@ -229,6 +229,8 @@ en:
           while recording is on.
         title: You can't read the audit log
       sentence_variants:
+        action_denied_custom_permission: "%{actor} was denied an action that needs
+          the custom permission %{permission}."
         assignment_revoked_expired: "%{actor} removed %{set} from %{person} after
           it expired on %{date}."
         cache_cleared_unconfirmed: "%{actor} asked to clear the cached permissions
@@ -1864,6 +1866,11 @@ en:
           desc: Extra masking styles defined in code, offered next to the built-in
             ones.
           name: Custom mask styles
+        custom_permission_guard_bypass:
+          desc: People let past the custom permission check of controller actions
+            without holding the permission, for example administrators. The action
+            check's bypass does not apply here.
+          name: Who skips the custom permission check
         database_row_level_security:
           desc: Lets the database itself enforce record rules as a last line of defence.
           name: Database row-level security
