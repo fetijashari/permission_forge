@@ -12,7 +12,7 @@ module PermissionForge
 
     # @param key [Object] the key that was asked for
     def initialize(key)
-      @key = key.to_s
+      @key = CustomPermissions.as_key(key) || (Kernel === key ? key.to_s : '') # rubocop:disable Style/CaseEquality -- a BasicObject has no is_a?
       super("Unknown custom permission #{CustomPermissions.shown(key)}: declare it with config.custom_permission in an initializer")
     end
   end
@@ -93,13 +93,22 @@ module PermissionForge
       end
 
       # A key asked for, as the String it is stored under; nil for anything
-      # but a String or a Symbol.
+      # but a String or a Symbol (a BasicObject included: the class is asked,
+      # never the value).
       #
       # @param value [Object]
       # @return [String, nil]
       # @api private
       def as_key(value)
-        value.to_s if value.is_a?(String) || value.is_a?(Symbol)
+        value.to_s if string_like?(value)
+      end
+
+      # Whether `value` is a String or a Symbol, asked of the classes so any
+      # object (a BasicObject too) answers.
+      #
+      # @api private
+      def string_like?(value)
+        String === value || Symbol === value # rubocop:disable Style/CaseEquality -- a BasicObject has no is_a?
       end
 
       # A declared text: a plain frozen String (never an html_safe buffer),
@@ -109,8 +118,8 @@ module PermissionForge
       # @raise [PermissionForge::ConfigurationError] for anything but a String or nil
       # @api private
       def text!(key, name, value)
-        return nil if value.nil?
-        unless value.is_a?(String)
+        return nil if NilClass === value # rubocop:disable Style/CaseEquality -- a BasicObject has no nil?
+        unless String === value # rubocop:disable Style/CaseEquality -- a BasicObject has no is_a?
           raise PermissionForge::ConfigurationError,
                 "custom permission #{shown(key)}: #{name} must be a String or nil; got #{shown(value)}"
         end
@@ -124,7 +133,7 @@ module PermissionForge
       # @return [String, nil]
       # @api private
       def plain_text(value)
-        String.new(value).freeze if value.is_a?(String) && !value.strip.empty?
+        String.new(value).freeze if String === value && !value.strip.empty? # rubocop:disable Style/CaseEquality -- any object answers
       end
 
       # `value` quoted for an error message, cut to SHOWN_LENGTH characters.
@@ -132,10 +141,14 @@ module PermissionForge
       # @return [String]
       # @api private
       def shown(value)
-        text = value.is_a?(String) || value.is_a?(Symbol) ? value.to_s : value.inspect
-        return text.inspect if text.length <= SHOWN_LENGTH
+        quoted = if string_like?(value) then value.to_s
+                 elsif Kernel === value then value.inspect # rubocop:disable Style/CaseEquality -- a BasicObject has no inspect
+                 else '#<BasicObject>'
+                 end
+        quoted = quoted.inspect if string_like?(value)
+        return quoted if quoted.length <= SHOWN_LENGTH + 2
 
-        "#{text[0, SHOWN_LENGTH].inspect}…"
+        "#{quoted[0, SHOWN_LENGTH]}…"
       end
 
       # The registry; read it through `PermissionForge.custom_permissions`.
@@ -231,7 +244,7 @@ module PermissionForge
       #
       # @return [Boolean]
       def ==(other)
-        other.is_a?(Entry) && declaration == other.declaration
+        Entry === other && declaration == other.declaration # rubocop:disable Style/CaseEquality -- any object answers
       end
       alias eql? ==
 
@@ -240,6 +253,14 @@ module PermissionForge
 
       # @return [String]
       def inspect = "#<#{self.class.name} #{key}>"
+
+      # Refused: an entry is declared in code, never loaded from bytes (a
+      # loaded copy would skip `initialize`'s checks and come back unfrozen).
+      #
+      # @raise [TypeError]
+      def marshal_dump
+        raise TypeError, "#{self.class.name} cannot be marshaled: declare it with config.custom_permission"
+      end
 
       protected
 
@@ -250,10 +271,18 @@ module PermissionForge
 
       # A plain frozen String the host's locale holds for the key; nil for
       # none (a missing key, a blank text, or a key that names a subtree).
+      #
+      # `resolve: false`: a Symbol (an I18n link) or a Proc the host stored is
+      # not followed, so it is no translation rather than a missing link
+      # handed to the app's missing-translation handler. A text holding a
+      # reserved I18n key (`%{scope}`) is no translation either: I18n refuses
+      # to return it.
       def translated(attribute, locale)
         CustomPermissions.plain_text(
-          I18n.t(attribute, scope: [*I18N_SCOPE, *key.split('.')], locale: locale || I18n.locale, default: MISSING)
+          I18n.t(attribute, scope: [*I18N_SCOPE, *key.split('.')], locale: locale || I18n.locale, default: MISSING, resolve: false)
         )
+      rescue I18n::ReservedInterpolationKey
+        nil
       end
     end
 
@@ -284,10 +313,18 @@ module PermissionForge
       # @raise [ArgumentError] for anything but an Entry
       # @api private
       def self.checked(entries)
-        bad = entries.grep_v(Entry)
-        raise ArgumentError, "a custom permission registry holds Entry objects only; got #{CustomPermissions.shown(bad.first)}" if bad.any?
+        bad = entries.find { |entry| !sound?(entry) }
+        raise ArgumentError, "a custom permission registry holds Entry objects only; got #{CustomPermissions.shown(bad)}" if bad
 
         entries.dup
+      end
+
+      # An Entry built by its constructor: of the class itself (a subclass
+      # could answer another key), frozen, with a well-formed key.
+      #
+      # @api private
+      def self.sound?(entry)
+        Entry === entry && entry.instance_of?(Entry) && entry.frozen? && CustomPermissions.key?(entry.key) # rubocop:disable Style/CaseEquality -- any object answers
       end
 
       # The entries by key, frozen.
@@ -358,6 +395,14 @@ module PermissionForge
 
       # @return [String]
       def inspect = "#<#{self.class.name} #{keys.inspect}>"
+
+      # Refused: a registry is built from declarations in code, never loaded
+      # from bytes (a loaded copy would come back unfrozen).
+      #
+      # @raise [TypeError]
+      def marshal_dump
+        raise TypeError, "#{self.class.name} cannot be marshaled: it is built from config.custom_permission declarations"
+      end
 
       # No custom permission declared.
       EMPTY = new([])

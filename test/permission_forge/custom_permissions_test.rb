@@ -328,6 +328,66 @@ module PermissionForge
       assert_not CustomPermissions::Entry.respond_to?(:declare)
     end
 
+    test 'a registry refuses an unbuilt, subclassed or non-Entry element' do
+      entry = CustomPermissions::Entry.new(key: 'reports.view')
+      impostor = Class.new(CustomPermissions::Entry) { def key = 'admin.everything' }.new(key: 'reports.view')
+      build = ->(entries) { CustomPermissions::Registry.__send__(:new, entries) }
+
+      [CustomPermissions::Entry.allocate, impostor, BasicObject.new, 'reports.view'].each do |bad|
+        error = assert_raises(ArgumentError) { build.call([entry, bad]) }
+        assert_match(/Entry objects only/, error.message)
+      end
+      assert_equal %w[reports.view], build.call([entry]).keys
+    end
+
+    test 'an entry or a registry cannot be marshaled' do
+      entry = declare('reports.view', category: 'Reports')
+
+      [entry, PermissionForge.custom_permissions, CustomPermissions::Registry::EMPTY].each do |object|
+        error = assert_raises(TypeError) { Marshal.dump(object) }
+        assert_match(/cannot be marshaled/, error.message)
+      end
+    end
+
+    test 'any object asked about answers, a BasicObject included' do
+      declare('reports.view')
+      object = BasicObject.new
+
+      assert_not CustomPermissions.key?(object)
+      assert_not PermissionForge.custom_permissions.declared?(object)
+      error = assert_raises(PermissionForge::UnknownCustomPermissionError) { PermissionForge.custom_permissions.fetch(object) }
+      assert_equal '', error.key
+      assert_raises(PermissionForge::ConfigurationError) { declare(object) }
+      assert_raises(PermissionForge::ConfigurationError) { declare('reports.edit', label: object) }
+      assert_not_equal object, PermissionForge.custom_permissions.fetch('reports.view')
+    end
+
+    test 'a Symbol, a Proc or a reserved-key text in the locale is no translation and never raises' do
+      entry = declare('reports.view', label: 'View', description: 'Opens it')
+      original = I18n.exception_handler
+      I18n.exception_handler = ->(exception, *) { raise exception.to_exception }
+      I18n.backend.store_translations(:en, permission_forge: { custom_permissions: { reports: { view: {
+                                        label: :'permission_forge.nowhere', description: ->(*) { :'also.nowhere' }
+                                      } } } })
+      I18n.backend.store_translations(:sq, permission_forge: { custom_permissions: { reports: { view: { label: 'Shiko %{scope}' } } } }) # rubocop:disable Style/FormatStringToken -- an I18n text
+
+      assert_equal 'View', entry.label
+      assert_equal 'Opens it', entry.description
+      assert_equal 'View', entry.label(locale: :sq)
+    ensure
+      I18n.exception_handler = original
+      forget_translations
+    end
+
+    test 'an error message quotes a non-String value once' do
+      error = assert_raises(PermissionForge::ConfigurationError) { declare('reports.view', label: 42) }
+      assert_includes error.message, 'got 42'
+      error = assert_raises(PermissionForge::ConfigurationError) { declare(42) }
+      assert_includes error.message, 'key 42 is malformed'
+      error = assert_raises(PermissionForge::ConfigurationError) { declare(:Bad) }
+      assert_includes error.message, 'key "Bad" is malformed'
+    end
+
     test 'a registry holds Entry objects only' do
       error = assert_raises(ArgumentError) { CustomPermissions::Registry::EMPTY.with('reports.view') }
       assert_match(/Entry objects only/, error.message)
