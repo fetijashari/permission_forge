@@ -131,6 +131,14 @@ module PermissionForge
         secrets = create_resource(permission_set: vault, name: 'PfSecretRecord', read_access: true)
         create_permission_set_rule(permission_set: vault, resource: secrets, field_name: 'label', field_value: 'x')
           .update_columns(field_name: 'password_digest')
+        seed_orphan_custom_permission
+      end
+
+      # A custom permission row whose key is no longer declared (Home's custom permissions card).
+      def seed_orphan_custom_permission
+        PermissionForge.configure { |config| config.custom_permission 'reports.retired.view' }
+        create_permission_set(name: 'Retired reports').custom_permissions.create!(key: 'reports.retired.view')
+        PermissionForge.reset_custom_permissions!
       end
 
       def audit_fixtures

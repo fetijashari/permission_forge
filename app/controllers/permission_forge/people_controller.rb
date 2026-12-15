@@ -143,6 +143,7 @@ module PermissionForge
       service = PermissionForge::Admin::EffectiveAccess.new(user: @person)
       @effective = service.call
       @conditional_sets = service.conditional_sets
+      @custom_permissions = service.custom_permissions
       @open = Array(params[:open]).map(&:to_s)
       @why = params[:why].to_s
     end

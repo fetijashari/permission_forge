@@ -25,7 +25,7 @@
       <label class="pf-sr-only" for="pf-audit-type"><%= t('.type') %></label>
       <select id="pf-audit-type" name="type" class="pf-select pf-select--sm pf-select--auto" data-pf-autosubmit>
         <option value=""><%= t('.all_types') %></option>
-        <% %w[permission_set resource field action rule assignment].each do |type| %>
+        <% %w[permission_set resource field action rule custom_permission assignment].each do |type| %>
           <option value="<%= type %>" <%= 'selected' if @type == type %>><%= pf_audit_type_label(type) %></option>
         <% end %>
       </select>

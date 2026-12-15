@@ -620,6 +620,20 @@ en:
           one: "%{count} person has this set."
           other: "%{count} people have this set."
         title: Activation conditions nobody can judge
+      custom_permissions_card:
+        description: 'No config.custom_permission declares these keys any more, so
+          they grant or mute nothing now. Declaring a key again brings its rows back
+          as they are stored: remove the rows first.'
+        grants_again: Active in a granting set — it grants again as soon as the key
+          is declared.
+        in_set: in “%{set}”
+        inert: Switched off or in a Muting Permission Set — it grants nothing if the
+          key is declared again.
+        open: Open set
+        people:
+          one: "%{count} person has this set."
+          other: "%{count} people have this set."
+        title: Custom permissions nobody declares
       ending_card:
         description: Assignments that end in the next 7 days.
         extend: Extend 30 days
@@ -844,6 +858,10 @@ en:
       effective_tab:
         conditional: "%{sets} only count while their activation conditions are true.
           They're included here."
+        custom_blocked: Granted by %{sets}, but %{sets_blocking} takes it away.
+        custom_granted: Granted by %{sets}.
+        custom_none: No Permission Set grants it; %{sets} would take it away.
+        custom_permissions: Custom permissions
         fields_visible: "%{visible} of %{total} fields visible"
         grid_label: Effective access
         intro: What %{name} can do right now, with all sets combined. Select any cell
@@ -2282,6 +2300,7 @@ en:
         types:
           action: Action
           assignment: Assignment
+          custom_permission: Custom permission
           field: Field
           group: Group
           group_membership: Group membership

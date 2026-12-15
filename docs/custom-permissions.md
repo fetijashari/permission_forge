@@ -282,6 +282,19 @@ for the current user (`user:` to ask for another), the bypass included, so a lin
 `PermissionForge::CustomPermissions::Guard.call(key:, user:, controller:)` answers the full decision (`allowed?`,
 `reason`: `:granted`, `:guard_bypassed` or `:custom_permission_denied`).
 
+## In the admin
+
+- **Home** lists every row whose key nobody declares any more (the card "Custom permissions nobody declares", the
+  same rows as the security audit's `undeclared_custom_permissions`), says whether the row would grant again once the
+  key is declared, and links to its set. Remove such rows before you declare the key again.
+- **A person's Effective access** lists each key they hold or a set blocks, with the sets that grant and block it
+  (`Admin::EffectiveAccess#custom_permissions`).
+- **A set's Audit trail** filters on custom permissions (the type "Custom permission", in the CSV too).
+- A key is shown by its label (the translation or the declared `label:`) followed by the key; a key without a label,
+  or one nobody declares any more, by the key alone.
+
+While the table is missing (the upgrade not run yet) these screens show no custom permission and never fail.
+
 ## Labels and translations
 
 `label` and `description` answer your application's translation first, in the current locale (`I18n.locale`, or

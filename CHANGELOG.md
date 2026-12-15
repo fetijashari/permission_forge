@@ -177,6 +177,16 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#custom_permission_guard_bypass is off by default and lets the chosen people through when set -->
   <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a bypass that raises counts as no bypass and is logged -->
 
+- **The admin shows custom permissions.** Home lists the rows whose key nobody declares any more, with whether each
+  would grant again once its key is declared; a person's Effective access lists the keys they hold or a set blocks,
+  with the sets that decide; a set's Audit trail and its CSV filter on the type "Custom permission". Nothing fails
+  while the table is missing ([In the admin](docs/custom-permissions.md#in-the-admin)).
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Home lists each row nobody declares, says whether it would grant again, and links to its set -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Home and the attention count work without the table -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Effective access lists the keys a person holds or is blocked from, with the sets that decide -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a person with only custom permissions is not told they have no access -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a set's audit trail filters on custom permissions -->
+
 ### Changed
 
 - **A bare `dup` of a stored row is checked like a new row.** Copying a Permission Set (`deep_clone`, the admin's

@@ -17,6 +17,7 @@ module PermissionForge
         'field' => 'PermissionForge::ResourceField',
         'action' => 'PermissionForge::ResourceAction',
         'rule' => 'PermissionForge::PermissionSetRule',
+        'custom_permission' => 'PermissionForge::PermissionSetCustomPermission',
         'assignment' => 'PermissionForge::PermissionSetUser',
         'group' => 'PermissionForge::PermissionSetGroup',
         'group_membership' => 'PermissionForge::PermissionSetGroupUser'
@@ -69,7 +70,10 @@ module PermissionForge
       # @return [Hash{String => Array<Entry>}]
       def changes_by(user_id, limit: nil)
         TYPES.each_with_object({}) do |(type, class_name), out|
-          records = touched_records(class_name.constantize, user_id, limit)
+          model = class_name.constantize
+          next if model == PermissionForge::PermissionSetCustomPermission && !model.table?
+
+          records = touched_records(model, user_id, limit)
           entries = entries_for(records.map { |record| [type, record] }).select { |entry| made_by?(entry, user_id) }
           out[type] = entries if entries.any?
         end
@@ -144,8 +148,11 @@ module PermissionForge
         entries_for(records)
       end
 
+      # A set's custom permission rows count too; none while their table is
+      # missing (the upgrade not run yet).
       def permission_set_child_records(permission_set)
-        typed('rule', permission_set.permission_set_rules.includes(:resource)) +
+        custom = PermissionForge::PermissionSetCustomPermission.table? ? typed('custom_permission', permission_set.custom_permissions) : []
+        typed('rule', permission_set.permission_set_rules.includes(:resource)) + custom +
           typed('assignment', permission_set.permission_set_users.includes(:user))
       end
 

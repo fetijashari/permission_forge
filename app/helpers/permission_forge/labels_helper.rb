@@ -28,6 +28,16 @@ module PermissionForge
       content_tag(tag_name, text, data: { pf_host_data: true })
     end
 
+    # The label of a custom permission key: the host's translation or the
+    # declared label (CustomPermissions::Entry#label, in the page's
+    # language) as host data; the key itself in <code> when it has no label
+    # or nobody declares it any more (an orphan row).
+    def pf_custom_permission_label(key)
+      registry = PermissionForge.custom_permissions
+      label = registry.fetch(key).label if registry.declared?(key)
+      label.nil? || label == key ? tag.code(key, class: 'pf-mono-key') : pf_host_data(label)
+    end
+
     # The same label as plain text (an attribute, a title, an option).
     def pf_field_label_text(model, name, row: nil)
       pf_field_label_for(model, name, row: row).text

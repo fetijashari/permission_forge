@@ -632,6 +632,20 @@ sq:
           one: "%{count} person e ka këtë grup."
           other: "%{count} persona e kanë këtë grup."
         title: Kushte aktivizimi që askush nuk mund t’i gjykojë
+      custom_permissions_card:
+        description: 'Asnjë config.custom_permission nuk i deklaron më këta çelësa,
+          ndaj tani nuk japin dhe nuk heqin asgjë. Kur një çelës deklarohet sërish,
+          rreshtat e tij kthehen ashtu siç janë ruajtur: hiqi rreshtat më parë.'
+        grants_again: Aktive në një grup që jep leje — e jep sërish sapo çelësi të
+          deklarohet.
+        in_set: te “%{set}”
+        inert: E fikur ose në një Grup lejesh heshtës — nuk jep asgjë nëse çelësi
+          deklarohet sërish.
+        open: Hap grupin
+        people:
+          one: "%{count} person e ka këtë grup."
+          other: "%{count} persona e kanë këtë grup."
+        title: Leje të personalizuara që askush nuk i deklaron
       ending_card:
         description: Caktime që përfundojnë në 7 ditët e ardhshme.
         extend: Zgjat 30 ditë
@@ -861,6 +875,10 @@ sq:
       effective_tab:
         conditional: "%{sets} vlejnë vetëm kur kushtet e tyre të aktivizimit plotësohen.
           Ato janë përfshirë këtu."
+        custom_blocked: E jep %{sets}, por %{sets_blocking} e heq.
+        custom_granted: E jep %{sets}.
+        custom_none: Asnjë Grup lejesh nuk e jep; %{sets} do ta hiqte.
+        custom_permissions: Leje të personalizuara
         fields_visible: "%{visible} nga %{total} fusha të dukshme"
         grid_label: Qasja efektive
         intro: Çfarë mund të bëjë %{name} tani, me të gjitha grupet bashkë. Zgjidh
@@ -2339,6 +2357,7 @@ sq:
         types:
           action: Veprim
           assignment: Caktim
+          custom_permission: Leje e personalizuar
           field: Fushë
           group: Grupim
           group_membership: Anëtarësi në grupim

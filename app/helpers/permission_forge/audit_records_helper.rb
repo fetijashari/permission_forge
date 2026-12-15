@@ -26,6 +26,9 @@ module PermissionForge
         [csv ? pf_audit_stored_label(record) : pf_audit_action_label(record), pf_audit_resource_where(record.resource, csv)]
       },
       'rule' => ->(record, csv) { [pf_audit_name(record, csv), pf_audit_resource_where(record.resource, csv)] },
+      'custom_permission' => lambda { |record, csv|
+        [csv ? record.key : pf_custom_permission_label(record.key), pf_audit_name(record.permission_set, csv)]
+      },
       'assignment' => ->(record, csv) { [pf_person_name(record.user), pf_audit_name(record.permission_set, csv)] },
       'group_membership' => ->(record, csv) { [pf_person_name(record.user), pf_audit_name(record.permission_set_group, csv)] }
     }.freeze
@@ -37,6 +40,7 @@ module PermissionForge
       'field' => ->(record) { pf_audit_nested_path(record.resource, :field, record.name) },
       'action' => ->(record) { pf_audit_nested_path(record.resource, :action, record.id) },
       'rule' => ->(record) { pf_audit_nested_path(record.resource, :rule, record.id) },
+      'custom_permission' => ->(record) { permission_forge.permission_set_path(record.permission_set_id) },
       'assignment' => ->(record) { permission_forge.person_path(record.user_id) },
       'group' => ->(record) { permission_forge.group_path(record) },
       'group_membership' => ->(record) { permission_forge.group_path(record.permission_set_group_id) }

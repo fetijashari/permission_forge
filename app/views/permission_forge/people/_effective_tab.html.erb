@@ -20,9 +20,10 @@
     </div>
   <% end %>
 
-  <% if @effective.empty? %>
+  <% if @effective.empty? && @custom_permissions.empty? %>
     <div class="pf-card"><p class="pf-empty"><%= t('permission_forge.people.access_tab.empty', name: first_name) %></p></div>
-  <% else %>
+  <% end %>
+  <% if @effective.any? %>
     <div class="pf-split">
       <%= pf_scroll_frame('aria-label': t('.grid_label'), class: 'pf-split__main pf-card') do %>
         <div class="pf-effective" role="table" aria-label="<%= t('.grid_label') %>">
@@ -115,5 +116,30 @@
         <%= render 'effective_why', resources: @effective %>
       </aside>
     </div>
+  <% end %>
+
+  <% if @custom_permissions.any? %>
+    <section class="pf-card" aria-labelledby="pf-eff-custom">
+      <div class="pf-card__header"><h2 class="pf-h2" id="pf-eff-custom"><%= t('.custom_permissions') %></h2></div>
+      <% registry = PermissionForge.custom_permissions %>
+      <% @custom_permissions.each do |custom| %>
+        <% outcome = custom.outcome %>
+        <div class="pf-card__row pf-card__row--top">
+          <div class="pf-stack pf-stack--tight pf-grow">
+            <span class="pf-row pf-row--tight">
+              <%= pf_custom_permission_label(custom.key) %>
+              <% if registry.declared?(custom.key) && registry.fetch(custom.key).label != custom.key %><code class="pf-mono-key"><%= custom.key %></code><% end %>
+            </span>
+            <span class="pf-fs-12 pf-text-3">
+              <% if outcome.granted? %><%= t('.custom_granted', sets: pf_to_sentence(outcome.granted_by.map(&:name))) %>
+              <% elsif outcome.blocked? %><%= t('.custom_blocked', sets: pf_to_sentence(outcome.granted_by.map(&:name)), sets_blocking: pf_to_sentence(outcome.blocked_by.map(&:name))) %>
+              <% else %><%= t('.custom_none', sets: pf_to_sentence(outcome.blocked_by.map(&:name))) %>
+              <% end %>
+            </span>
+          </div>
+          <span class="pf-state pf-state--<%= outcome.state %>"><%= pf_state_parts(pf_state(:effective, outcome.state), glyph_tag: :b, separator: ' ') %></span>
+        </div>
+      <% end %>
+    </section>
   <% end %>
 </div>
