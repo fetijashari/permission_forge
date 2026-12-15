@@ -6,6 +6,14 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ## [Unreleased]
 
+### Security
+
+- **The "New Permission Set" form reads the group id the same way for the lock check and for the write.** A group
+  value that is not a group's id, or names no group, is refused with the form again instead of creating the set
+  outside any group.
+  <!-- pin: test/permission_forge/security/hierarchical_lock_html_test.rb#a new set is not created inside a locked group through an id the database casts and the lock does not -->
+  <!-- pin: test/permission_forge/security/hierarchical_lock_html_test.rb#a new set naming a group that is not an id, or names no group, is refused with the form again -->
+
 ## [0.15.1] - 2026-11-17
 
 ### Added
