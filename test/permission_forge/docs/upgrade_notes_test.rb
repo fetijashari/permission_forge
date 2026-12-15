@@ -39,6 +39,7 @@ module PermissionForge
         assert_match(/no generator/i, items[0])
         assert_includes items[0], 'permission_forge:upgrade'
         assert_includes items[0], 'older than 0.13'
+        assert_includes items[0], '#upgrading-to-016-custom-permission-storage'
         assert_includes items[1], 'permission_forge:audit'
         assert_includes items[2], 'permission_forge:rls:sync'
       end

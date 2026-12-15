@@ -1,8 +1,35 @@
 # Migration Guide
 
+## Upgrading to 0.16: custom permission storage
+
+0.16 adds one table, `permission_set_custom_permissions` (with your table prefix): the custom
+permissions a Permission Set holds ([Custom Permissions](custom-permissions.md#storage)). Every install needs it,
+whichever version it comes from:
+
+```bash fragment
+bin/rails generate permission_forge:upgrade --skip   # reads your table prefix; add --tenant-column=<col> if your tables are tenant-scoped
+bin/rails db:migrate
+```
+
+1. The generator adds `permission_forge_add_custom_permissions` and any earlier upgrade migration you do not have
+   yet. `--skip` leaves the ones you already have alone (without it, an earlier upgrade migration that is not
+   byte-identical stops the generator with a conflict).
+2. The migration is guarded and can be re-run: it creates the table only when it is not there, then adds the tenant
+   column, the indexes and the foreign key each only when missing. Its keys take the types of your existing columns:
+   `permission_set_id` the type of `resources.permission_set_id`, `created_by_id` / `updated_by_id` the type of
+   `permission_sets.created_by_id`, the tenant column the type of the one on `permission_sets`. UUID and string keys
+   need no edit.
+3. It is **irreversible**: `down` raises `ActiveRecord::IrreversibleMigration`, because its rows are grants. Drop
+   the table yourself if you mean to.
+4. Until the migration has run, the gem works without the table: destroying or copying a Permission Set, erasing a
+   person and the security audit skip it. Your own code asks
+   `PermissionForge::PermissionSetCustomPermission.table?` before reading it.
+
+A fresh `bin/rails generate permission_forge:install` creates the table with the others.
+
 ## Upgrading to 0.15
 
-1. **No generator to run from 0.14:** 0.15 adds no table and no column, and `bin/rails generate permission_forge:upgrade` is for installs older than 0.13 (its migrations — the resource-field unique index, the admin-UI columns, the audit log — are all in a 0.13 or 0.14 install). Coming from 0.13: [From 0.13](#from-013) (a revocation made on 0.15 does not reach 0.13's cache: two paths).
+1. **No generator to run from 0.14:** 0.15 adds no table and no column, so from 0.14 `bin/rails generate permission_forge:upgrade` has nothing to add for 0.15: its migrations from before 0.15 (the resource-field unique index, the admin-UI columns, the audit log) are for installs older than 0.13 and are all in a 0.13 or 0.14 install. Its custom permissions migration belongs to [0.16](#upgrading-to-016-custom-permission-storage). Coming from 0.13: [From 0.13](#from-013) (a revocation made on 0.15 does not reach 0.13's cache: two paths).
 2. **Before the deploy, run `bin/rails permission_forge:audit`** and fix what it lists ([below](#before-the-deploy-run-the-audit)), the guarded controller actions it lists as `unmanaged_actions_refused` included: 0.15 refuses them (403) unless you set `config.unconfigured_action_strategy = :allow`.
 3. **After the deploy, re-sync RLS** if you use PostgreSQL row-level security: `bin/rails permission_forge:rls:sync` ([below](#after-the-deploy-rls-postgresql)).
 

@@ -14,8 +14,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   at most 100 characters, with no `label` or `description` segment after the first; a malformed key, a key declared
   again with other arguments, or a label, description or category that is not a String raises
   `PermissionForge::ConfigurationError` at boot. Declarations are code, not settings: `PermissionForge.reset!` keeps
-  them and `PermissionForge.reset_custom_permissions!` forgets them. **Declaration only:** no Permission Set grants a custom permission and nothing checks one yet; that arrives
-  in a later release ([Custom Permissions](docs/custom-permissions.md)).
+  them and `PermissionForge.reset_custom_permissions!` forgets them. Nothing checks a custom permission yet; that arrives in a later release
+  ([Custom Permissions](docs/custom-permissions.md)).
   <!-- pin: test/permission_forge/custom_permissions_test.rb#a dotted lower-case key is declared and returned as an entry -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#a key of 100 characters is declared, one of 101 is refused -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#a single segment is refused: the namespace is required -->
@@ -52,6 +52,41 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 - **`config.unknown_custom_permission_strategy`** (`:raise`, the default, or `:deny`), validated like the other
   strategy options. It is stored only: nothing reads it in this release (it is for the checks a later release adds).
   <!-- pin: test/permission_forge/custom_permissions_test.rb#unknown_custom_permission_strategy is :raise by default, takes :deny and refuses anything else -->
+- **A Permission Set can hold custom permissions** (storage only: nothing checks them yet). A new table,
+  `permission_set_custom_permissions` (prefixed; `uuid`, `permission_set_id`, `key`, `is_active`, the tenant column,
+  `created_by_id` / `updated_by_id`), and its model `PermissionForge::PermissionSetCustomPermission`, read through
+  `set.custom_permissions`. One row per set and key (unique index `idx_pf_pset_custom_perms_unique`); the key must be
+  declared when the row is created; the key, the set and the tenant never change afterwards; the row's tenant is its
+  set's. A row whose key is no longer declared stays loadable, can be switched off, destroyed and copied, and the
+  security audit reports it (`undeclared_custom_permissions`, Low or Info). Every change is an audit event
+  (`permission_set_custom_permission.created` / `.updated` / `.destroyed`, sentences in en, sq and mk) and
+  invalidates the set's holders; destroying a set destroys its rows, copying a set copies them, and the editable lock
+  covers them. The install migration creates the table; an existing install runs
+  `bin/rails generate permission_forge:upgrade --skip` and migrates (a guarded, irreversible migration: see the
+  [migration guide](docs/migration-guide.md#upgrading-to-016-custom-permission-storage)). Until it has run the gem
+  works without the table (`PermissionSetCustomPermission.table?`).
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a declared key is stored, active, with a uuid and the tenant of its set -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a well-formed key nobody declared is refused on create -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#an orphan (its key no longer declared) stays loadable, can be switched off and removed -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#the key cannot change once stored -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#the Permission Set cannot change once stored -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#the tenant column is fixed with the row -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a row of another tenant than its set is refused -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a duplicate written past the validation hits the unique index, answered as the validation -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#destroying a Permission Set destroys its custom permissions, an event each -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a row of a locked Permission Set is locked: no add, edit or delete is offered -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a change invalidates the cached permissions of the holders after the commit -->
+  <!-- pin: test/permission_forge/services/custom_permission_storage_test.rb#a copy of a Permission Set holds its custom permissions, inactive ones and orphans included -->
+  <!-- pin: test/permission_forge/services/custom_permission_storage_test.rb#create, update and destroy each record a change event naming the set and the key -->
+  <!-- pin: test/permission_forge/services/custom_permission_storage_test.rb#the events read as sentences in every locale, naming the key and the set -->
+  <!-- pin: test/permission_forge/services/custom_permission_storage_test.rb#an erasure keeps the rows a person created and their ids on them -->
+  <!-- pin: test/permission_forge/services/custom_permission_storage_test.rb#the audit lists the rows whose key nobody declares; Low while one grants, Info otherwise -->
+  <!-- pin: test/permission_forge/services/custom_permission_storage_test.rb#without the table, destroying, copying, erasing and auditing still work -->
+  <!-- pin: test/permission_forge/generators/custom_permissions_migration_test.rb#upgrade migration twice is a no-op -->
+  <!-- pin: test/permission_forge/generators/custom_permissions_migration_test.rb#upgrade migration copies the key types the install uses -->
+  <!-- pin: test/permission_forge/generators/custom_permissions_migration_test.rb#upgrade down refuses to drop the table -->
+  <!-- pin: test/permission_forge/release_readiness/permission_model_registration_test.rb#every model that regenerates permissions is placed under the editable lock -->
+  <!-- pin: test/permission_forge/release_readiness/permission_model_registration_test.rb#every model that regenerates permissions names its Permission Set in the audit log -->
 
 ## [0.15.1] - 2026-11-17
 

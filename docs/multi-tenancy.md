@@ -2,7 +2,7 @@
 
 ## Overview
 
-PermissionForge integrates with the [acts_as_tenant](https://github.com/ErwinM/acts_as_tenant) gem to provide full multi-tenant isolation. When enabled, all 8 permission models are scoped to the current tenant — permission sets, resources, fields, actions, rules, and user assignments are completely isolated between tenants.
+PermissionForge integrates with the [acts_as_tenant](https://github.com/ErwinM/acts_as_tenant) gem to provide full multi-tenant isolation. When enabled, all 9 permission models are scoped to the current tenant — permission sets, resources, fields, actions, rules, custom permissions and user assignments are completely isolated between tenants.
 
 ## Setup
 
@@ -20,7 +20,7 @@ rails generate permission_forge:install --tenant=Account
 ```
 
 This writes `config.tenant_model = 'Account'` into the initializer and adds an
-indexed `account_id` column to all 8 PermissionForge tables and to the audit log
+indexed `account_id` column to all 9 PermissionForge tables and to the audit log
 (`audit_events`). A namespaced tenant model works too: `--tenant=Billing::Account`
 still yields `account_id`. The column takes the type of the tenant model's primary
 key (`uuid` for UUID-keyed tenants); pass `--tenant-id-type=uuid` to set it yourself.
@@ -120,7 +120,7 @@ Each tenant context produces a separate permission hash. The user sees different
 
 ## What Gets Scoped
 
-All 8 PermissionForge models are tenant-scoped:
+All 9 PermissionForge models are tenant-scoped:
 
 | Model | Scoped |
 |-------|--------|
@@ -132,6 +132,7 @@ All 8 PermissionForge models are tenant-scoped:
 | ResourceField | Yes |
 | ResourceAction | Yes |
 | PermissionSetRule | Yes |
+| PermissionSetCustomPermission | Yes (always its set's tenant) |
 
 Services that query these models are automatically scoped via the default scope:
 - `DashboardStats` — counts per-tenant
@@ -169,4 +170,4 @@ With tenancy on, the generated RLS policies tie the `view_all` bypass to the row
 
 ## Tests
 
-`test/permission_forge/tenancy/` covers row isolation across all 8 models, per-tenant cache invalidation (including changes made with no tenant set), `PermissionScopedFindable` on a tenant-scoped host model, API and admin UI isolation, and the configuration/generator surface.
+`test/permission_forge/tenancy/` covers row isolation across all 9 models, per-tenant cache invalidation (including changes made with no tenant set), `PermissionScopedFindable` on a tenant-scoped host model, API and admin UI isolation, and the configuration/generator surface.

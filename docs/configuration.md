@@ -1157,7 +1157,7 @@ A value the log cannot work with is refused with `PermissionForge::Configuration
 
 **Default:** `true`
 
-**Record who created and last edited.** Stamps them on the 8 permission models when the acting person is a record of `audit_user_class`; API clients, HTTP Basic logins, system and Hash actors stamp nothing and leave the previous editor. A convenience on the live row, not the audit log.
+**Record who created and last edited.** Stamps them on the 9 permission models when the acting person is a record of `audit_user_class`; API clients, HTTP Basic logins, system and Hash actors stamp nothing and leave the previous editor. A convenience on the live row, not the audit log.
 
 #### audit_user_class
 

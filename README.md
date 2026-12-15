@@ -82,7 +82,7 @@ bin/rails generate permission_forge:install
 bin/rails db:migrate
 ```
 
-This creates `config/initializers/permission_forge.rb` and a migration with 9 tables: the 8 permission tables and the
+This creates `config/initializers/permission_forge.rb` and a migration with 10 tables: the 9 permission tables and the
 audit log, prefixed with `permission_forge_` by default.
 
 Then mount the admin UI and give it credentials. It is behind HTTP Basic auth and answers 401 until both are set:

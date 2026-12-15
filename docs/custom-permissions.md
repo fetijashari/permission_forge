@@ -1,8 +1,8 @@
 # Custom Permissions
 
-> **Status: declaration API.** This release lets you declare custom permissions and read what you declared. No
-> Permission Set can grant one yet, and nothing checks one: declaring a key changes no access. Grants, checks and
-> the admin screens for them arrive in a later release.
+> **Status: declaration API and storage.** This release lets you declare custom permissions, read what you declared
+> and store them on a Permission Set ([Storage](#storage)). Nothing checks one yet: neither declaring a key nor
+> storing it on a set changes any access. The checks and the admin screens arrive in a later release.
 
 A custom permission is a permission that belongs to no model: "may view the sales dashboard", "may export the
 monthly report". Resources, fields and actions all hang off a model; a custom permission has a key of its own.
@@ -101,6 +101,65 @@ translated as one) comes back without the flag, so a view escapes it like any ot
 Entries and registries are built only from declarations: neither can be marshaled (`Marshal.dump` raises
 `TypeError`). A declaration builds a new registry; nothing changes one in place. A registry read before a declaration keeps the
 entries it had.
+
+## Storage
+
+A Permission Set holds custom permissions as rows of `permission_set_custom_permissions` (with your table prefix;
+the migration is in the install, and in `permission_forge:upgrade` for an existing install: see the
+[migration guide](migration-guide.md#upgrading-to-016-custom-permission-storage)). A row on a granting set is a
+grant; a row on a [Muting Permission Set](muting-permission-sets.md) is a mute. There is no "permitted" flag: the row
+is the grant. **Nothing reads these rows for access yet**: `user.permissions_hash` does not contain them.
+
+```ruby run
+set = PermissionForge::PermissionSet.create!(name: 'Sales reporting')
+row = set.custom_permissions.create!(key: 'reports.sales_dashboard.view')
+row.is_active # => true
+set.custom_permissions.pluck(:key) # => ["reports.sales_dashboard.view"]
+
+refused = set.custom_permissions.create(key: 'reports.sales_dashboard.edit')
+refused.errors.of_kind?(:key, :undeclared) # => true
+```
+
+`PermissionForge::PermissionSetCustomPermission` has:
+
+| Column | What it holds |
+|---|---|
+| `uuid` | The row's public id (unique). |
+| `permission_set_id` | The set that holds it (a foreign key, required). |
+| `key` | The custom permission's key, at most 100 characters. |
+| `is_active` | `false` keeps the row but switches it off (default `true`). |
+| the tenant column | With [multi-tenancy](multi-tenancy.md): always the tenant of its set. |
+| `created_by_id`, `updated_by_id`, timestamps | As on the other tables. |
+
+What a row may be:
+
+- **One row per key and set**: a second row with the same key on the same set is refused (`key` is `:taken`), and
+  the unique index `idx_pf_pset_custom_perms_unique` backs it when two requests race.
+- **Its key is declared when the row is created**: a malformed key is `:invalid`, a key nobody declared
+  `:undeclared`.
+- **The key, the set and the tenant never change** once the row exists (`:immutable`): to move a permission, destroy
+  the row and create another. Only `is_active` changes.
+- **A key that is no longer declared** (its declaration was removed) leaves an *orphan* row. An orphan still loads, can
+  be switched off and destroyed, and is copied with its set: removing a declaration never makes a row unreadable or a
+  set impossible to copy. `PermissionSetCustomPermission.undeclared` lists the orphans, and the
+  [security audit](security-audit.md) reports them as `undeclared_custom_permissions` (Low when one is active on a
+  granting set, else Info).
+
+Every create, update and destroy is an [audit event](audit-log.md) (`permission_set_custom_permission.created`,
+`.updated`, `.destroyed`) naming the set, and invalidates the cached permissions of the set's holders. Destroying a set
+destroys its rows (an event each), and copying a set (`set.deep_clone`) copies them, orphans and switched-off rows
+included. `PermissionForge::Admin::EditableLock` counts the rows of a set with `is_editable: false` as locked, like
+the set's resources; as for every lock, the models themselves do not refuse a write.
+
+Code deployed before the migration has run works without the table: destroying or copying a set, erasing a person and
+the security audit skip it. Ask before reading it yourself:
+
+```ruby run
+PermissionForge::PermissionSetCustomPermission.table? # => true
+```
+
+With a current tenant, even building `set.custom_permissions` reads the table's columns, so a missing table raises
+there.
 
 ## Labels and translations
 
