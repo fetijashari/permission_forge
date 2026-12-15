@@ -13,7 +13,9 @@ bin/rails db:migrate
 
 1. The generator adds `permission_forge_add_custom_permissions` and any earlier upgrade migration you do not have
    yet. `--skip` leaves the ones you already have alone (without it, an earlier upgrade migration that is not
-   byte-identical stops the generator with a conflict).
+   byte-identical stops the generator with a conflict). Never roll back a `permission_forge_add_admin_ui_columns`
+   migration it adds: on an install that never ran the upgrade generator before, its `down` drops columns the
+   install created itself (`sensitive_acknowledged_at` among them).
 2. The migration is guarded and can be re-run: it creates the table only when it is not there, then adds the tenant
    column, the indexes and the foreign key each only when missing. Its keys take the types of your existing columns:
    `permission_set_id` the type of `resources.permission_set_id`, `created_by_id` / `updated_by_id` the type of

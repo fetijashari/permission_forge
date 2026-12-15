@@ -15,7 +15,9 @@ module PermissionForge
     #   runtime's). On PostgreSQL inside a transaction it runs in a
     #   savepoint, as a failed statement would abort the caller's
     #   transaction.
-    # - A row whose key nobody declares (an orphan) is left out.
+    # - A row whose key nobody declares (an orphan) is left out, and so is
+    #   one whose tenant is not its set's (written past the model: it
+    #   never grants another tenant's holders anything).
     # - The rows cannot be read (their table is missing, the query raises):
     #   Holdings#unread?, and a warning in the log. The caller denies every
     #   custom permission; nothing raises.
@@ -104,8 +106,22 @@ module PermissionForge
       end
 
       def pluck(model)
-        rows = model.where(permission_set_id: @permission_sets.map(&:id), is_active: true).pluck(:permission_set_id, :key, :id)
+        column = tenant_column(model)
+        relation = model.where(permission_set_id: @permission_sets.map(&:id), is_active: true)
+        rows = column ? own_tenant(relation.pluck(:permission_set_id, :key, :id, column), column) : relation.pluck(:permission_set_id, :key, :id)
         rows.group_by(&:first).transform_values { |set_rows| set_rows.map { |_set_id, key, id| [key, id] } }
+      end
+
+      # The tenant column when tenancy is on and both tables have it.
+      def tenant_column(model)
+        column = model.tenant_column
+        column if column && PermissionForge::SchemaRead.column?(model, column, ignored: false)
+      end
+
+      # The rows whose tenant is their set's, without the tenant.
+      def own_tenant(rows, column)
+        sets = @permission_sets.index_by(&:id)
+        rows.filter_map { |set_id, key, id, tenant| [set_id, key, id] if sets[set_id] && sets[set_id][column] == tenant }
       end
 
       def unread(cause)

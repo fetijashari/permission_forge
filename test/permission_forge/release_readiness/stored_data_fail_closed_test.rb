@@ -431,13 +431,20 @@ module PermissionForge
 
       def poison(record, attrs)
         original = record.attributes.slice(*attrs.keys)
-        record.update_columns(attrs)
+        write_columns(record, attrs)
         yield
       rescue ActiveRecord::StatementInvalid, ActiveModel::RangeError, RangeError
         # a value the database refuses: nothing to read
         nil
       ensure
-        record.update_columns(original)
+        write_columns(record, original)
+      end
+
+      # As SQL would: past the validations and past attr_readonly (the key
+      # and set of a custom permission row).
+      def write_columns(record, attrs)
+        record.class.unscoped.where(id: record.id).update_all(attrs)
+        record.reload
       end
 
       def changed?(results)

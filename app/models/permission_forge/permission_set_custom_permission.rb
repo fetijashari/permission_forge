@@ -49,12 +49,26 @@ module PermissionForge
     # A key is checked when the row is created only: it cannot change
     # afterwards, and a stored key nobody declares any more (an orphan) must
     # stay editable and removable. A copy of a Permission Set keeps its
-    # original's keys (KeepsCopiedValues), an orphan's too: the copy holds
-    # what the original holds, and the audit lists both rows.
+    # original's keys (KeepsCopiedValues: only a copy the copy services make
+    # of a stored row), an orphan's too: the copy holds what the original
+    # holds, and the audit lists both rows.
     keeps_copied :key
     validate :key_well_formed_and_declared, on: :create, unless: -> { copied_unchanged?(:key) }
     validate :permission_set_exists_in_tenant, on: :create
     validate :fixed_attributes_unchanged, on: :update
+
+    # The same checks again where no `validate: false` skips them: a row
+    # saved past the validations is still never created with an undeclared
+    # key or for another tenant's set.
+    before_create :creatable_or_abort
+
+    # Past the validations too, the key and the set never change:
+    # `update_attribute`, `update_columns` and an assignment raise
+    # (ActiveRecord::ReadonlyAttributeError or ActiveRecordError; with
+    # `raise_on_assign_to_attr_readonly` off a save silently leaves them
+    # out). The tenant column joins them once tenancy is applied
+    # (.apply_tenant_scoping!).
+    attr_readonly :key, :permission_set_id
 
     # One row per (Permission Set, key); the unique index
     # idx_pf_pset_custom_perms_unique backs it (a race is answered as this
@@ -63,6 +77,16 @@ module PermissionForge
     validates :key, uniqueness: { scope: :permission_set_id,
                                   message: ->(*) { I18n.t('permission_forge.validations.permission_set_custom_permission.taken') } },
                     on: :create, if: -> { key.present? && permission_set_id.present? }
+
+    # HasTenantScoping's, then the tenant column readonly like the key and
+    # the set.
+    #
+    # @api private
+    # @return [void]
+    def self.apply_tenant_scoping!
+      super
+      attr_readonly(PermissionForge.configuration.resolved_tenant_column.to_s) if tenant_scoping_applied?
+    end
 
     apply_tenant_scoping! # from the configuration, as the class loads (HasTenantScoping)
 
@@ -90,12 +114,13 @@ module PermissionForge
     end
 
     # The rows whose key no `config.custom_permission` declares (orphans),
-    # by id. Read in Ruby: the registry is code, not a table.
+    # by id: one query, the declared keys excluded (every row when nothing
+    # is declared). Chains on a relation (`includes(:permission_set)`).
     #
     # @return [Array<PermissionSetCustomPermission>]
     def self.undeclared
-      registry = PermissionForge.custom_permissions
-      order(:id).reject { |row| registry.declared?(row.key) }
+      keys = PermissionForge.custom_permissions.keys
+      (keys.empty? ? all : where.not(key: keys)).order(:id).to_a
     end
 
     # Whether the key is declared now.
@@ -106,6 +131,13 @@ module PermissionForge
     end
 
     private
+
+    # before_create: what the create validations check, once more.
+    def creatable_or_abort
+      declared = copied_unchanged?(:key) || (PermissionForge::CustomPermissions.key?(key) && declared?)
+      set = permission_set_id && parent_set
+      throw :abort unless declared && set && same_tenant?(set)
+    end
 
     def key_well_formed_and_declared
       # nil: ValidatesRequiredColumns says can't be blank; longer than the

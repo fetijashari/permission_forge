@@ -57,8 +57,12 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   `permission_set_custom_permissions` (prefixed; `uuid`, `permission_set_id`, `key`, `is_active`, the tenant column,
   `created_by_id` / `updated_by_id`), and its model `PermissionForge::PermissionSetCustomPermission`, read through
   `set.custom_permissions`. One row per set and key (unique index `idx_pf_pset_custom_perms_unique`); the key must be
-  declared when the row is created; the key, the set and the tenant never change afterwards; the row's tenant is its
-  set's. A row whose key is no longer declared stays loadable, can be switched off, destroyed and copied, and the
+  declared when the row is created; the key, the set and the tenant never change afterwards (read-only attributes:
+  `update_attribute`, `update_columns` and assignments raise); the row's tenant is its set's, and a create past the
+  validations (`save(validate: false)`) is still refused for an undeclared key or another tenant's set. A row of
+  another tenant than its set, written by SQL, grants nothing and the security audit reports it
+  (`custom_permission_tenant_mismatch`, Medium); declaring a removed key again brings its orphan rows back, so the
+  docs say to delete them first. A row whose key is no longer declared stays loadable, can be switched off, destroyed and copied, and the
   security audit reports it (`undeclared_custom_permissions`, Low or Info). Every change is an audit event
   (`permission_set_custom_permission.created` / `.updated` / `.destroyed`, sentences in en, sq and mk) and
   invalidates the set's holders; destroying a set destroys its rows, copying a set copies them, and the editable lock
@@ -74,6 +78,15 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#the tenant column is fixed with the row -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a row of another tenant than its set is refused -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a duplicate written past the validation hits the unique index, answered as the validation -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#update_attribute cannot change the key -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#update_attribute cannot move a row into another set, a locked one included -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#update_columns raises for the key, the set and the tenant column -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#save(validate: false) never creates a row with a key nobody declared -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#save(validate: false) never creates a row for another tenant's set -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#update_attribute cannot move a row to another tenant's set -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a row of another tenant than its set, written past the model, grants nobody and the audit reports it -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a dup of an orphan is checked like a new row: it cannot carry the undeclared key into a set -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#undeclared is one query, the declared keys excluded, and chains with includes -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#destroying a Permission Set destroys its custom permissions, an event each -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a row of a locked Permission Set is locked: no add, edit or delete is offered -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a change invalidates the cached permissions of the holders after the commit -->
@@ -123,6 +136,15 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ### Changed
 
+- **A bare `dup` of a stored row is checked like a new row.** Copying a Permission Set (`deep_clone`, the admin's
+  Duplicate, a group copy) still keeps each row's stored values unchecked (an operator, mask strategy, IP list or
+  custom permission key a later check refuses), so a copy never fails on a row stored before that check. A plain
+  `record.dup` of a rule, field, set or custom permission row, or a dup of a row that was never saved, no longer
+  inherits that exemption: it gets the checks of any new row. **No opt-out:** the exemption let a dup carry a value
+  the checks refuse (a custom permission key nobody declares) into another set; copy sets with `deep_clone`.
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a dup of an unsaved row is checked: it cannot carry a malformed key -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#the copy services keep an orphan: a copied set holds what its original holds -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a dup of a stored rule with an operator stored past the checks is refused; the copy services keep it -->
 - **The permission hash has a new section, `permissions[:custom_permissions]`, and the cache a new namespace, `v3:`.**
   The section is always present (`{}` when the person holds none): each declared key a set of theirs holds, `true`
   granted or `false` muted (Symbol keys once cached, like the rest of the hash). Code that reads `resources` is

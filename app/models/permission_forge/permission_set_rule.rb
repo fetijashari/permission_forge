@@ -114,19 +114,20 @@ module PermissionForge
     # A copy keeps these unchecked while they hold its original's values (KeepsCopiedValues).
     keeps_copied :operator, :join_type, :field_name, :field_accessor_path, :field_value
 
+    private
+
     # A copy (Services::Clonable) names what its original names. A rule
     # written before its column was checked is copied as it is: it matches
     # nothing, as the original does — leaving it out would widen the copy's
     # access, refusing it would fail the clone. `rake permission_forge:audit`
     # reports both. So is one whose operator, join type, field name or value
     # a check made since refuses (KeepsCopiedValues).
-    def initialize_dup(other)
-      super
+    #
+    # The column and value the copy names as its original did (#pf_copy_of).
+    def pf_copied_from(_original)
       @copied_column = column_parts
       @copied_value = value_parts
     end
-
-    private
 
     # What the rule names a column by: the name, its path, the join type (nil,
     # blank and 'filter' are one filter: the admin writes nil) and the model

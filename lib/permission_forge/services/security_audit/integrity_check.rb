@@ -20,7 +20,7 @@ module PermissionForge
 
         def call
           [duplicate_fields, duplicate_actions, dependency_violations, unknown_models, unknown_fields,
-           unknown_mask_strategies, undeclared_custom_permissions].compact
+           unknown_mask_strategies, undeclared_custom_permissions, custom_permissions_of_another_tenant].compact
         end
 
         private
@@ -181,6 +181,37 @@ module PermissionForge
                   'checked. Declaring the key again brings them back as stored: remove the rows, or declare the key ' \
                   'again if they are still meant.',
                   items: rows.map { |row| undeclared_custom_permission_item(row) })
+        end
+
+        # Custom permission rows whose tenant is not their set's: written
+        # past the model (which refuses them on create and never lets the
+        # set or the tenant change). The permission hash ignores them, so
+        # they grant nobody anything, but something wrote a grant for
+        # another tenant's set. Rows of the current tenant (all rows
+        # without one); their sets whatever their tenant.
+        def custom_permissions_of_another_tenant
+          model = PermissionForge::PermissionSetCustomPermission
+          column = model.table? && model.tenant_column
+          return unless column && PermissionForge::SchemaRead.column?(model, column, ignored: false)
+
+          rows = foreign_tenant_rows(model, column)
+          return if rows.empty?
+
+          finding(:medium, :custom_permission_tenant_mismatch, 'Custom permissions of another tenant than their set',
+                  'These rows name a Permission Set of another tenant. The models never create such a row, so it was ' \
+                  'written past them. No permission hash takes them; remove them.',
+                  items: rows.map { |id, key, set_id| "row #{id} › #{key} · set #{set_id}" })
+        end
+
+        def foreign_tenant_rows(model, column)
+          connection = model.connection
+          sets = connection.quote_table_name(PermissionForge::PermissionSet.table_name)
+          rows = connection.quote_table_name(model.table_name)
+          set_tenant = "#{sets}.#{connection.quote_column_name(column)}"
+          row_tenant = "#{rows}.#{connection.quote_column_name(column)}"
+          model.joins("INNER JOIN #{sets} ON #{sets}.#{connection.quote_column_name('id')} = #{rows}.permission_set_id")
+               .where("#{set_tenant} <> #{row_tenant} OR (#{set_tenant} IS NULL) <> (#{row_tenant} IS NULL)")
+               .order(:id).pluck(:id, :key, :permission_set_id)
         end
 
         def granting_custom_permission?(row)

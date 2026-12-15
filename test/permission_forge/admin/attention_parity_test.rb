@@ -81,6 +81,8 @@ module PermissionForge
       }.freeze
 
       NOT_ON_HOME = {
+        custom_permission_tenant_mismatch: 'written by SQL past the models, which refuse it; the permission hash already ' \
+                                           'ignores the row, and the audit report names it for removal',
         missing_users: 'the person no longer exists: there is no page to open for them',
         inactive_users: "judged by the host's user_active_check for every assigned person — a call per person the " \
                         "admin must not make on every page (the navigation counts Home's items)",

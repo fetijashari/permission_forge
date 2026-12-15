@@ -23,6 +23,11 @@ module PermissionForge
 
     def error_text(key) = I18n.t("#{MESSAGES}.#{key}")
 
+    # What an assignment does on a host with raise_on_assign_to_attr_readonly off.
+    def write_past_readonly(record, name, value)
+      record.instance_variable_get(:@attributes).write_from_user(name, value)
+    end
+
     test 'the table is named by a method, with the configured prefix' do
       PermissionForge.configuration.table_name_prefix = 'acl_'
       assert_equal 'acl_permission_set_custom_permissions', PermissionSetCustomPermission.table_name
@@ -84,10 +89,14 @@ module PermissionForge
       end
     end
 
+    # The key, the set and the tenant are readonly (attr_readonly): an
+    # assignment raises. A host with raise_on_assign_to_attr_readonly off
+    # can assign them; the validation then refuses the save.
     test 'the key cannot change once stored' do
       stored = @set.custom_permissions.create!(key: KEY)
 
-      stored.key = 'reports.monthly.export'
+      assert_raises(ActiveRecord::ReadonlyAttributeError) { stored.key = 'reports.monthly.export' }
+      write_past_readonly(stored, 'key', 'reports.monthly.export')
       assert_not stored.valid?
       assert_equal [error_text(:immutable)], stored.errors[:key]
       assert_raises(ActiveRecord::RecordInvalid) { stored.save! }
@@ -96,8 +105,10 @@ module PermissionForge
 
     test 'the Permission Set cannot change once stored' do
       stored = @set.custom_permissions.create!(key: KEY)
+      other = create_permission_set(name: 'Other')
 
-      stored.permission_set = create_permission_set(name: 'Other')
+      assert_raises(ActiveRecord::ReadonlyAttributeError) { stored.permission_set = other }
+      write_past_readonly(stored, 'permission_set_id', other.id)
       assert_not stored.valid?
       assert_equal [error_text(:immutable)], stored.errors[:permission_set]
     end
@@ -106,8 +117,8 @@ module PermissionForge
       stored = @set.custom_permissions.create!(key: KEY)
       other = Account.create!(name: 'Other tenant')
 
-      assert_raises(ActsAsTenant::Errors::TenantIsImmutable) { stored.account_id = other.id }
-      stored.send(:write_attribute, :account_id, other.id) # past acts_as_tenant's writer
+      assert_raises(ActiveRecord::ReadonlyAttributeError, ActsAsTenant::Errors::TenantIsImmutable) { stored.account_id = other.id }
+      write_past_readonly(stored, 'account_id', other.id)
       assert_not stored.valid?
       assert_includes stored.errors[:account_id], error_text(:immutable)
     end

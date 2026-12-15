@@ -138,13 +138,21 @@ What a row may be:
   the unique index `idx_pf_pset_custom_perms_unique` backs it when two requests race.
 - **Its key is declared when the row is created**: a malformed key is `:invalid`, a key nobody declared
   `:undeclared`.
-- **The key, the set and the tenant never change** once the row exists (`:immutable`): to move a permission, destroy
-  the row and create another. Only `is_active` changes.
+- **The key, the set and the tenant never change** once the row exists: they are read-only attributes (an assignment
+  raises `ActiveRecord::ReadonlyAttributeError`, `update_attribute` and `update_columns` raise
+  `ActiveRecord::ActiveRecordError`), and a save that changes one anyway is refused (`:immutable`). To move a
+  permission, destroy the row and create another. Only `is_active` changes.
+- **Past the validations too**: a create with `save(validate: false)` is still refused (the save answers `false`)
+  when the key is not declared or the set belongs to another tenant. A row of another tenant than its set, written by
+  SQL past the model, grants nothing (the permission hash leaves it out), and the [security audit](security-audit.md)
+  reports it as `custom_permission_tenant_mismatch` (Medium).
 - **A key that is no longer declared** (its declaration was removed) leaves an *orphan* row. An orphan still loads, can
   be switched off and destroyed, and is copied with its set: removing a declaration never makes a row unreadable or a
   set impossible to copy. `PermissionSetCustomPermission.undeclared` lists the orphans, and the
   [security audit](security-audit.md) reports them as `undeclared_custom_permissions` (Low when one is active on a
-  granting set, else Info).
+  granting set, else Info). **Declaring the key again brings the orphans back as they are stored**: every active
+  orphan on a granting set grants again, at once. If those grants are no longer meant, delete the orphan rows (the
+  audit lists them) before you declare the key again.
 
 Every create, update and destroy is an [audit event](audit-log.md) (`permission_set_custom_permission.created`,
 `.updated`, `.destroyed`) naming the set, and invalidates the cached permissions of the set's holders. Destroying a set
