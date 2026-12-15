@@ -98,7 +98,8 @@ and `category`, plus `declared_label` and `declared_description` (the texts give
 locale, not the declared texts. Every text is a plain frozen String: a label given as an `html_safe` String (or
 translated as one) comes back without the flag, so a view escapes it like any other text.
 
-A declaration builds a new registry; nothing changes one in place. A registry read before a declaration keeps the
+Entries and registries are built only from declarations: neither can be marshaled (`Marshal.dump` raises
+`TypeError`). A declaration builds a new registry; nothing changes one in place. A registry read before a declaration keeps the
 entries it had.
 
 ## Labels and translations
@@ -127,7 +128,10 @@ PermissionForge.custom_permissions.fetch('exports.customers_csv.run').label # =>
 
 A blank translation counts as none. The label of a permission with neither a translation nor a declared label is its
 key. A missing translation never raises, whatever your application's missing-translation setting (the lookup gives
-I18n a default). A locale I18n does not have raises `I18n::InvalidLocale`, as `I18n.t` does.
+I18n a default). Only a String counts as a translation: a Symbol (an I18n link) or a Proc stored at the key is not
+followed, and a text that uses a key I18n reserves (`%{scope}`, `%{default}`) is refused by I18n; each counts as no
+translation, so the declared text is shown. A locale I18n does not have raises `I18n::InvalidLocale`, as `I18n.t`
+does.
 
 ## The unknown-key option
 

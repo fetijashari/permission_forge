@@ -33,13 +33,19 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   `category`). `fetch` raises the new `PermissionForge::UnknownCustomPermissionError` (an `ArgumentError`) for a key
   nobody declared. `label` and `description` read the application's translation first
   (`permission_forge.custom_permissions.<key>.label` / `.description`), then the declared text; a label falls back to
-  the key. Every text is a plain frozen String, never `html_safe`; `to_h` answers the resolved label and description.
+  the key; only a String counts as a translation, and a missing one never raises. Every text is a plain frozen String,
+  never `html_safe`; `to_h` answers the resolved label and description. Neither an entry nor a registry can be
+  marshaled.
   <!-- pin: test/permission_forge/custom_permissions_test.rb#the registry and its entries are frozen and read-only -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#by_category groups in the order each category was first declared, nil for none -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#fetch of a key nobody declared raises UnknownCustomPermissionError, an ArgumentError -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#the host's translation wins over the declared label and description, per locale -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#an html_safe label, description or category comes back a plain String, never html_safe -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#to_h answers the label and description as resolved for the locale -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a Symbol, a Proc or a reserved-key text in the locale is no translation and never raises -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a registry refuses an unbuilt, subclassed or non-Entry element -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#an entry or a registry cannot be marshaled -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#any object asked about answers, a BasicObject included -->
 - **`config.unknown_custom_permission_strategy`** (`:raise`, the default, or `:deny`), validated like the other
   strategy options. It is stored only: nothing reads it in this release (it is for the checks a later release adds).
   <!-- pin: test/permission_forge/custom_permissions_test.rb#unknown_custom_permission_strategy is :raise by default, takes :deny and refuses anything else -->
