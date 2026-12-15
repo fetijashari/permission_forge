@@ -120,8 +120,13 @@ module PermissionForge
 
       # The rows whose tenant is their set's, without the tenant.
       def own_tenant(rows, column)
-        sets = @permission_sets.index_by(&:id)
-        rows.filter_map { |set_id, key, id, tenant| [set_id, key, id] if sets[set_id] && sets[set_id][column] == tenant }
+        @set_tenants = @permission_sets.to_h { |set| [set.id, set[column]] }
+        rows.filter_map { |set_id, key, id, tenant| [set_id, key, id] if set_tenant?(set_id, tenant) }
+      end
+
+      # Whether `tenant` is the tenant of the set `set_id` (one of the sets read).
+      def set_tenant?(set_id, tenant)
+        @set_tenants.key?(set_id) && @set_tenants[set_id] == tenant
       end
 
       def unread(cause)
