@@ -2,7 +2,8 @@
 
 module PermissionForge
   # Raised by `PermissionForge.custom_permissions.fetch` for a key no
-  # `config.custom_permission` declared.
+  # `config.custom_permission` declared. The gem has no common error base
+  # class, so this is an ArgumentError (as Audit::EventCatalog::UnknownEventError).
   #
   # @api public
   class UnknownCustomPermissionError < ArgumentError
@@ -12,13 +13,17 @@ module PermissionForge
     # @param key [Object] the key that was asked for
     def initialize(key)
       @key = key.to_s
-      super("Unknown custom permission #{key.inspect}: declare it with config.custom_permission in the PermissionForge initializer")
+      super("Unknown custom permission #{CustomPermissions.shown(key)}: declare it with config.custom_permission in an initializer")
     end
   end
 
   # Custom permissions: permissions that belong to no model ("may view the
-  # sales dashboard"), declared in the initializer with
+  # sales dashboard"), declared in an initializer with
   # `config.custom_permission` and read through `PermissionForge.custom_permissions`.
+  #
+  # Declarations are code, not settings: they live here, outside the
+  # Configuration, so `PermissionForge.reset!` keeps them;
+  # `PermissionForge.reset_custom_permissions!` forgets them (tests).
   #
   # This release declares them only: no Permission Set grants one yet and
   # nothing checks one (docs/custom-permissions.md).
@@ -38,6 +43,12 @@ module PermissionForge
     # The longest key, in characters.
     MAX_KEY_LENGTH = 100
 
+    # Segment names a key may not use after its first segment: the
+    # translation of a key is looked up at `<key>.label` / `<key>.description`,
+    # so a key ending in (or passing through) one of them would take another
+    # key's translation.
+    RESERVED_SEGMENTS = %w[label description].freeze
+
     # Where a host translates a key's label and description:
     # `permission_forge.custom_permissions.<key>.label` / `.description`,
     # each dot of the key a level of the locale file.
@@ -46,29 +57,39 @@ module PermissionForge
     # What I18n answers when the host has no translation: never shown.
     MISSING = Object.new.freeze
 
+    # How many characters of a key or value an error message quotes.
+    SHOWN_LENGTH = 120
+
+    # Guards the registry swap.
+    MUTEX = Mutex.new
+
     class << self
-      # Whether `value` is a well-formed key (a String or a Symbol).
+      # Whether `value` is a well-formed key: a String or a Symbol, valid
+      # ASCII, at most MAX_KEY_LENGTH characters, in KEY_FORMAT, with no
+      # reserved segment after the first. Never raises.
       #
       # @param value [Object]
       # @return [Boolean]
       def key?(value)
         text = as_key(value) or return false
+        return false unless text.valid_encoding? && text.ascii_only? && text.length <= MAX_KEY_LENGTH
+        return false unless KEY_FORMAT.match?(text)
 
-        text.length <= MAX_KEY_LENGTH && KEY_FORMAT.match?(text)
+        text.split('.').drop(1).none? { |segment| RESERVED_SEGMENTS.include?(segment) }
       end
 
-      # The key as stored: a frozen String.
+      # The key as stored: a plain frozen String.
       #
       # @param value [String, Symbol]
       # @return [String]
       # @raise [PermissionForge::ConfigurationError] for a malformed key
       def key!(value)
-        return -value.to_s if key?(value)
+        return String.new(value.to_s).freeze if key?(value)
 
         raise PermissionForge::ConfigurationError,
-              "custom permission key #{value.inspect} is malformed: it must be two or more dot-separated segments of " \
+              "custom permission key #{shown(value)} is malformed: it must be two or more dot-separated segments of " \
               'lower-case letters, digits and underscores, each starting with a letter (reports.sales_dashboard.view), ' \
-              "at most #{MAX_KEY_LENGTH} characters"
+              "at most #{MAX_KEY_LENGTH} characters, with no #{RESERVED_SEGMENTS.join(' or ')} segment after the first"
       end
 
       # A key asked for, as the String it is stored under; nil for anything
@@ -81,7 +102,8 @@ module PermissionForge
         value.to_s if value.is_a?(String) || value.is_a?(Symbol)
       end
 
-      # A declared text: a frozen String, or nil for none (nil or blank).
+      # A declared text: a plain frozen String (never an html_safe buffer),
+      # or nil for none (nil or blank).
       #
       # @return [String, nil]
       # @raise [PermissionForge::ConfigurationError] for anything but a String or nil
@@ -90,92 +112,196 @@ module PermissionForge
         return nil if value.nil?
         unless value.is_a?(String)
           raise PermissionForge::ConfigurationError,
-                "custom permission #{key.inspect}: #{name} must be a String or nil; got #{value.inspect}"
+                "custom permission #{shown(key)}: #{name} must be a String or nil; got #{shown(value)}"
         end
 
-        present_text(-value)
+        plain_text(value)
       end
 
-      # `value` when it is a String with something in it, else nil.
+      # `value` as a plain frozen String when it is a String with something
+      # in it (an html_safe buffer loses its flag), else nil.
       #
       # @return [String, nil]
       # @api private
-      def present_text(value)
-        value if value.is_a?(String) && !value.strip.empty?
+      def plain_text(value)
+        String.new(value).freeze if value.is_a?(String) && !value.strip.empty?
+      end
+
+      # `value` quoted for an error message, cut to SHOWN_LENGTH characters.
+      #
+      # @return [String]
+      # @api private
+      def shown(value)
+        text = value.is_a?(String) || value.is_a?(Symbol) ? value.to_s : value.inspect
+        return text.inspect if text.length <= SHOWN_LENGTH
+
+        "#{text[0, SHOWN_LENGTH].inspect}…"
+      end
+
+      # The registry; read it through `PermissionForge.custom_permissions`.
+      #
+      # @return [Registry]
+      # @api private
+      def registry
+        @registry || Registry::EMPTY
+      end
+
+      # Adds `entry`: a new registry, swapped in under MUTEX. An identical
+      # entry for a declared key is no change.
+      #
+      # @param entry [Entry]
+      # @return [Entry] the entry the registry holds for the key
+      # @raise [PermissionForge::ConfigurationError] when the key is declared with other arguments
+      # @api private
+      def add(entry)
+        MUTEX.synchronize do
+          current = registry
+          return current.fetch(entry.key) if current.declared?(entry.key) && current.fetch(entry.key) == entry
+
+          @registry = current.with(entry)
+          entry
+        end
+      end
+
+      # Forgets every declaration (tests).
+      #
+      # @return [void]
+      # @api private
+      def reset!
+        MUTEX.synchronize { @registry = nil }
       end
     end
 
-    # One declared custom permission: a frozen value object (key, label,
-    # description, category). `label` and `description` answer the host's
-    # translation for the locale first, else the text given to
-    # `config.custom_permission` (`declared_label`, `declared_description`);
-    # the label of a key with neither is the key itself.
+    # One declared custom permission: a frozen value object. `label` and
+    # `description` answer the host's translation for the locale first, else
+    # the text given to `config.custom_permission` (`declared_label`,
+    # `declared_description`); the label of a key with neither is the key.
     #
-    # @!attribute [r] key
-    #   @return [String] the key, frozen
-    # @!attribute [r] declared_label
-    #   @return [String, nil] the label given to `config.custom_permission`
-    # @!attribute [r] declared_description
-    #   @return [String, nil] the description given to `config.custom_permission`
-    # @!attribute [r] category
-    #   @return [String, nil] the category given to `config.custom_permission`
+    # A plain class rather than `Data`: every way to build one goes through
+    # `initialize`, which checks every argument (on Ruby 3.2 `Data#with`
+    # builds a copy without calling `initialize`, Ruby bug #19259), a later optional member is one keyword with
+    # a default, and `to_h` answers what `label` and `description` answer.
     #
     # @api public
-    Entry = Data.define(:key, :declared_label, :declared_description, :category) do
-      # Builds an entry from a declaration, checking every argument.
-      #
+    class Entry
+      # @return [String] the key, frozen
+      attr_reader :key
+      # @return [String, nil] the label given to `config.custom_permission`
+      attr_reader :declared_label
+      # @return [String, nil] the description given to `config.custom_permission`
+      attr_reader :declared_description
+      # @return [String, nil] the category given to `config.custom_permission`
+      attr_reader :category
+
       # @param key [String, Symbol]
-      # @param texts [Hash] label:, description:, category: (each a String or nil)
-      # @return [Entry]
+      # @param label [String, nil]
+      # @param description [String, nil]
+      # @param category [String, nil]
       # @raise [PermissionForge::ConfigurationError] for a malformed key or a text that is not a String
-      def self.declare(key, **texts)
-        key = CustomPermissions.key!(key)
-        label, description, category = %i[label description category].map { |name| CustomPermissions.text!(key, name, texts[name]) }
-        new(key: key, declared_label: label, declared_description: description, category: category)
+      # @api private
+      def initialize(key:, label: nil, description: nil, category: nil)
+        @key = CustomPermissions.key!(key)
+        @declared_label = CustomPermissions.text!(@key, :label, label)
+        @declared_description = CustomPermissions.text!(@key, :description, description)
+        @category = CustomPermissions.text!(@key, :category, category)
+        freeze
       end
 
       # @param locale [Symbol, String, nil] the locale to translate into (default: I18n.locale)
       # @return [String] the host's translation, else the declared label, else the key
+      # @raise [I18n::InvalidLocale] for a locale I18n does not have (as I18n.t does)
       def label(locale: nil)
         translated(:label, locale) || declared_label || key
       end
 
       # @param locale [Symbol, String, nil] the locale to translate into (default: I18n.locale)
       # @return [String, nil] the host's translation, else the declared description
+      # @raise [I18n::InvalidLocale] for a locale I18n does not have (as I18n.t does)
       def description(locale: nil)
         translated(:description, locale) || declared_description
       end
 
+      # @param locale [Symbol, String, nil] the locale to translate into (default: I18n.locale)
+      # @return [Hash{Symbol => String, nil}] key, label and description as resolved for the locale, category
+      def to_h(locale: nil)
+        { key: key, label: label(locale: locale), description: description(locale: locale), category: category }
+      end
+
+      # Two entries are equal when they were declared with the same arguments.
+      #
+      # @return [Boolean]
+      def ==(other)
+        other.is_a?(Entry) && declaration == other.declaration
+      end
+      alias eql? ==
+
+      # @return [Integer]
+      def hash = declaration.hash
+
+      # @return [String]
+      def inspect = "#<#{self.class.name} #{key}>"
+
+      protected
+
+      # What was declared, for equality.
+      def declaration = [key, declared_label, declared_description, category]
+
       private
 
-      # A String the host's locale holds for the key, nil for none (a
-      # missing key, a blank text, or a key that names a subtree).
+      # A plain frozen String the host's locale holds for the key; nil for
+      # none (a missing key, a blank text, or a key that names a subtree).
       def translated(attribute, locale)
-        CustomPermissions.present_text(
+        CustomPermissions.plain_text(
           I18n.t(attribute, scope: [*I18N_SCOPE, *key.split('.')], locale: locale || I18n.locale, default: MISSING)
         )
       end
     end
 
     # The declared custom permissions, in declaration order: a frozen,
-    # read-only object. A declaration returns a new registry
-    # (`Configuration#custom_permission`); nothing changes one in place.
+    # read-only object. Only the gem builds one (`new` is private); a
+    # declaration swaps in a new registry, nothing changes one in place.
     #
     # @api public
     class Registry
       include Enumerable
 
-      # @param entries [Array<Entry>]
-      # @raise [PermissionForge::ConfigurationError] for a key declared twice
-      def initialize(entries = [])
-        @entries = entries.dup.freeze
-        @index = @entries.each_with_object({}) do |entry, index|
-          raise PermissionForge::ConfigurationError, "custom permission #{entry.key.inspect} is declared twice" if index.key?(entry.key)
+      private_class_method :new
 
-          index[entry.key] = entry
-        end.freeze
+      # @param entries [Array<Entry>]
+      # @raise [ArgumentError] for anything but an Entry
+      # @raise [PermissionForge::ConfigurationError] for a key declared twice
+      # @api private
+      def initialize(entries)
+        @entries = Registry.checked(entries).freeze
+        @index = Registry.index_of(@entries)
         @by_category = @entries.group_by(&:category).transform_values(&:freeze).freeze
         freeze
+      end
+
+      # `entries` as a new Array, when every one is an Entry.
+      #
+      # @return [Array<Entry>]
+      # @raise [ArgumentError] for anything but an Entry
+      # @api private
+      def self.checked(entries)
+        bad = entries.grep_v(Entry)
+        raise ArgumentError, "a custom permission registry holds Entry objects only; got #{CustomPermissions.shown(bad.first)}" if bad.any?
+
+        entries.dup
+      end
+
+      # The entries by key, frozen.
+      #
+      # @return [Hash{String => Entry}]
+      # @raise [PermissionForge::ConfigurationError] for a key declared twice
+      # @api private
+      def self.index_of(entries)
+        entries.each_with_object({}) do |entry, index|
+          key = entry.key
+          raise PermissionForge::ConfigurationError, "custom permission #{CustomPermissions.shown(key)} is declared twice" if index.key?(key)
+
+          index[key] = entry
+        end.freeze
       end
 
       # This registry and `entry`, as a new registry.
@@ -185,7 +311,7 @@ module PermissionForge
       # @raise [PermissionForge::ConfigurationError] when the key is declared already
       # @api private
       def with(entry)
-        self.class.new([*@entries, entry])
+        self.class.__send__(:new, [*@entries, entry])
       end
 
       # @param key [String, Symbol]
@@ -233,8 +359,8 @@ module PermissionForge
       # @return [String]
       def inspect = "#<#{self.class.name} #{keys.inspect}>"
 
-      # No custom permission declared: what a new Configuration starts with.
-      EMPTY = new
+      # No custom permission declared.
+      EMPTY = new([])
     end
   end
 end

@@ -114,14 +114,32 @@ module PermissionForge
 
     # -- duplicates --------------------------------------------------------
 
-    test 'a key declared twice is refused and the first declaration stays' do
+    test 'a key declared again with other arguments is refused and the first declaration stays' do
       first = declare('reports.view', label: 'First')
 
       error = assert_raises(PermissionForge::ConfigurationError) { declare('reports.view', label: 'Second') }
       assert_match(/"reports.view" is declared twice/, error.message)
       assert_raises(PermissionForge::ConfigurationError) { declare(:'reports.view') }
+      assert_raises(PermissionForge::ConfigurationError) { declare('reports.view', label: 'First', category: 'Reports') }
       assert_same first, PermissionForge.custom_permissions.fetch('reports.view')
       assert_equal 1, PermissionForge.custom_permissions.size
+    end
+
+    test 'an identical declaration is no change, as a to_prepare block that runs again' do
+      first = declare('reports.view', label: 'View', description: 'Opens it', category: 'Reports')
+      registry = PermissionForge.custom_permissions
+
+      again = declare(:'reports.view', label: +'View', description: 'Opens it', category: 'Reports')
+      assert_same first, again, 'the entry already declared'
+      assert_same registry, PermissionForge.custom_permissions, 'the registry is not replaced'
+      assert_equal 1, PermissionForge.custom_permissions.size
+    end
+
+    test 'concurrent declarations of different keys are all kept' do
+      threads = Array.new(8) { |index| Thread.new { 25.times { |n| declare("thread#{index}.key#{n}") } } }
+      threads.each(&:join)
+
+      assert_equal 200, PermissionForge.custom_permissions.size
     end
 
     test 'declarations accumulate across configure blocks, as an engine and the app each declare theirs' do
@@ -130,7 +148,7 @@ module PermissionForge
 
       assert_equal %w[engine_reports.export.run reports.view], PermissionForge.custom_permissions.keys
       assert_raises(PermissionForge::ConfigurationError) do
-        PermissionForge.configure { |config| config.custom_permission 'engine_reports.export.run' }
+        PermissionForge.configure { |config| config.custom_permission 'engine_reports.export.run', label: 'Other' }
       end
     end
 
@@ -148,6 +166,8 @@ module PermissionForge
       assert_predicate registry.by_category.fetch('Reports'), :frozen?
       assert_raises(FrozenError) { registry.instance_variable_set(:@entries, []) }
       assert_raises(NoMethodError) { registry.add(entry) }
+      assert_raises(NoMethodError) { CustomPermissions::Registry.new([entry]) }
+      assert_raises(NoMethodError) { entry.with(key: 'x.y') }
       assert_raises(NoMethodError) { entry.public_send(:key=, 'x.y') }
       assert_raises(FrozenError) { entry.instance_variable_set(:@key, 'x.y') }
       registry.to_a.clear
@@ -198,7 +218,7 @@ module PermissionForge
     end
 
     test 'nothing is declared by default' do
-      registry = Configuration.new.custom_permission_registry
+      registry = PermissionForge.custom_permissions
 
       assert_empty registry
       assert_equal 0, registry.size
@@ -238,15 +258,104 @@ module PermissionForge
 
     test 'a blank translation, or one that names a subtree, is no translation' do
       outer = declare('reports.view', label: 'Outer')
-      declare('reports.view.label', label: 'Inner')
-      I18n.backend.store_translations(:en, permission_forge: { custom_permissions: { reports: { view: { label: { label: 'Inner, translated' } } } } })
+      I18n.backend.store_translations(:en, permission_forge: { custom_permissions: { reports: { view: { label: { other: 'Nested' } } } } })
       I18n.backend.store_translations(:mk, permission_forge: { custom_permissions: { reports: { view: { label: '  ' } } } })
 
-      assert_equal 'Outer', outer.label, 'the key of another permission is no label'
-      assert_equal 'Inner, translated', PermissionForge.custom_permissions.fetch('reports.view.label').label
+      assert_equal 'Outer', outer.label, 'a subtree is no label'
       assert_equal 'Outer', outer.label(locale: :mk)
     ensure
       forget_translations
+    end
+
+    test 'a label or description segment after the first is refused: it would take another key\'s translation' do
+      %w[reports.view.label reports.view.description reports.label reports.label.view a.description.b].each do |key|
+        assert_refused(key, /no label or description segment after the first/)
+      end
+      %w[label.view description.view reports.labels reports.view_label reports.description_text].each do |key|
+        declare(key)
+        assert PermissionForge.custom_permissions.declared?(key), key
+      end
+      declare('reports.view')
+      declare('reports.view.export')
+      assert PermissionForge.custom_permissions.declared?('reports.view.export'), 'a dotted prefix of another key is allowed'
+    end
+
+    test 'a translated label is a plain frozen String' do
+      entry = declare('reports.view')
+      I18n.backend.store_translations(:en, permission_forge: { custom_permissions: { reports: { view: { label: 'View', description: 'D' } } } })
+
+      [entry.label, entry.description].each do |text|
+        assert_predicate text, :frozen?
+        assert_equal String, text.class
+      end
+    ensure
+      forget_translations
+    end
+
+    test 'an html_safe label, description or category comes back a plain String, never html_safe' do
+      safe = ->(text) { ActiveSupport::SafeBuffer.new(text) }
+      entry = declare('reports.view', label: safe.call('<b>View</b>'), description: safe.call('Opens'), category: safe.call('Reports'))
+
+      [entry.label, entry.description, entry.category, entry.declared_label].each do |text|
+        assert_equal String, text.class
+        assert_not text.html_safe?
+        assert_predicate text, :frozen?
+      end
+      assert_equal '<b>View</b>', entry.label
+      I18n.backend.store_translations(:en, permission_forge: { custom_permissions: { reports: { view: { label: safe.call('<i>T</i>') } } } })
+      assert_equal String, entry.label.class
+      assert_not entry.label.html_safe?
+    ensure
+      forget_translations
+    end
+
+    test 'to_h answers the label and description as resolved for the locale' do
+      entry = declare('reports.view', label: 'View', description: 'Opens it', category: 'Reports')
+      I18n.backend.store_translations(:sq, permission_forge: { custom_permissions: { reports: { view: { label: 'Shiko' } } } })
+
+      assert_equal({ key: 'reports.view', label: 'View', description: 'Opens it', category: 'Reports' }, entry.to_h)
+      assert_equal({ key: 'reports.view', label: 'Shiko', description: 'Opens it', category: 'Reports' }, entry.to_h(locale: :sq))
+    ensure
+      forget_translations
+    end
+
+    test 'every way to build an entry checks its arguments' do
+      assert_raises(PermissionForge::ConfigurationError) { CustomPermissions::Entry.new(key: 'reports') }
+      assert_raises(PermissionForge::ConfigurationError) { CustomPermissions::Entry.new(key: 'reports.view', label: 1) }
+      assert_raises(ArgumentError) { CustomPermissions::Entry.new(key: 'reports.view', colour: 'red') }
+      assert_raises(ArgumentError) { CustomPermissions::Entry.new }
+      assert_equal 'reports.view', CustomPermissions::Entry.new(key: :'reports.view').key
+      assert_not CustomPermissions::Entry.respond_to?(:declare)
+    end
+
+    test 'a registry holds Entry objects only' do
+      error = assert_raises(ArgumentError) { CustomPermissions::Registry::EMPTY.with('reports.view') }
+      assert_match(/Entry objects only/, error.message)
+      assert_empty PermissionForge.custom_permissions
+    end
+
+    test 'key? answers false, never raises, for invalid or non-ASCII encodings' do
+      [(+"reports.view\xFF").force_encoding('UTF-8'), 'reports.vïew', 'reports.view'.encode('UTF-16LE'),
+       'reports.view'.encode('UTF-32BE'), (+"reports.\xE9").force_encoding('BINARY')].each do |key|
+        assert_not CustomPermissions.key?(key), key.inspect
+        assert_raises(PermissionForge::ConfigurationError) { declare(key) }
+        assert_not PermissionForge.custom_permissions.declared?(key)
+      end
+      assert CustomPermissions.key?((+'reports.view').force_encoding('BINARY')), 'ASCII bytes in another encoding are a key'
+    end
+
+    test 'an error message quotes at most 120 characters of a key or value' do
+      huge = "Reports.#{'x' * 10_000}"
+      error = assert_raises(PermissionForge::ConfigurationError) { declare(huge) }
+      assert_operator error.message.length, :<, 500
+      assert_includes error.message, '…'
+
+      error = assert_raises(PermissionForge::ConfigurationError) { declare('reports.view', label: ['y' * 10_000]) }
+      assert_operator error.message.length, :<, 500
+
+      error = assert_raises(PermissionForge::UnknownCustomPermissionError) { PermissionForge.custom_permissions.fetch("a.#{'z' * 10_000}") }
+      assert_operator error.message.length, :<, 500
+      assert_equal "a.#{'z' * 10_000}", error.key, 'the error keeps the whole key'
     end
 
     test 'a missing translation never raises, whatever the missing-translation handler' do
@@ -262,15 +371,24 @@ module PermissionForge
 
     # -- reset -------------------------------------------------------------
 
-    test 'PermissionForge.reset! forgets every declaration' do
-      declare('reports.view')
-      PermissionForge.reset!
+    test 'an unknown locale raises as I18n does' do
+      entry = declare('reports.view', label: 'View')
 
-      assert_empty PermissionForge.custom_permissions
+      assert_raises(I18n::InvalidLocale) { entry.label(locale: :zz) }
     end
 
-    # The suite's configuration snapshot puts the empty registry back after
-    # every test: these two declare the same key and both pass, in any order.
+    test 'PermissionForge.reset! keeps the declarations; reset_custom_permissions! forgets them' do
+      declare('reports.view')
+      PermissionForge.reset!
+      assert PermissionForge.custom_permissions.declared?('reports.view'), 'declarations are code, not settings'
+
+      PermissionForge.reset_custom_permissions!
+      assert_empty PermissionForge.custom_permissions
+      assert_same CustomPermissions::Registry::EMPTY, PermissionForge.custom_permissions
+    end
+
+    # test_helper forgets the declarations before every test: these two
+    # declare the same key and both pass, in any order.
     2.times do |round|
       test "a declaration does not reach the next test (#{round + 1})" do
         assert_empty PermissionForge.custom_permissions

@@ -128,6 +128,7 @@ module ActiveSupport
       PermissionForge::Cache::WithheldNotice.reset! # the "rebuilt inside a transaction" notice
       PermissionForge::Audit.reset! # the audit table check, context and runtime memory
       PermissionForge::ExecutionState.reset! # every ExecutionState slot (without_permission_scope included)
+      PermissionForge.reset_custom_permissions! # config.custom_permission declarations (kept outside the configuration)
       I18n.locale = I18n.default_locale
       Current.reset if defined?(Current)
       ActsAsTenant.test_tenant = DEFAULT_TEST_ACCOUNT if defined?(ActsAsTenant)

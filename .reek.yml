@@ -53,6 +53,8 @@ detectors:
   # the parts ApplicationHelper includes)
   FeatureEnvy:
     exclude:
+      # Value equality compares the other entry's declaration with its own
+      - PermissionForge::CustomPermissions::Entry#==
       - PermissionForge::Api::BaseController
       # Describes the record a copy refused, as the helpers describe theirs
       - PermissionForge::CopyRefusal#pf_copy_refused_record
@@ -145,6 +147,9 @@ detectors:
   UtilityFunction:
     public_methods_only: true
     exclude:
+      # The declaration DSL is called on the configuration, but declarations are code
+      # kept outside it (CustomPermissions), so PermissionForge.reset! keeps them
+      - PermissionForge::Configuration::CustomPermissionSettings#custom_permission
       - PermissionForge::ApplicationHelper
       # Modules included into ApplicationHelper (same rationale)
       - PermissionForge::AuditHelper

@@ -125,6 +125,7 @@ module PermissionForge
 
     # The custom permissions declared with `config.custom_permission`, in
     # declaration order (a frozen registry; empty until one is declared).
+    # `reset!` keeps them; `reset_custom_permissions!` forgets them.
     #
     # @example
     #   PermissionForge.custom_permissions.declared?('reports.sales_dashboard.view') # => true
@@ -132,7 +133,16 @@ module PermissionForge
     #
     # @return [CustomPermissions::Registry]
     def custom_permissions
-      configuration.custom_permission_registry
+      CustomPermissions.registry
+    end
+
+    # Forgets every `config.custom_permission` declaration. For test suites
+    # that declare keys in a test: the application's own declarations are
+    # made once, at boot, and `reset!` keeps them.
+    #
+    # @return [void]
+    def reset_custom_permissions!
+      CustomPermissions.reset!
     end
 
     # Replaces the configuration with a fresh default one (tests and console).
