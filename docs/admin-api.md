@@ -945,6 +945,10 @@ config.api_assignment_authorization = ->(controller, _target, _user_ids) {
 
 `target` is the `PermissionSet`, or the `PermissionSetGroup` on the group-member endpoints. `user_ids` is an Array cast to the user model's key type (Integers for integer keys) on every endpoint. A falsy answer denies (403). This protects single assignments (`POST .../users`), single revokes (`DELETE .../users/:uuid`), bulk operations (`POST .../users/bulk`), and group membership changes (`POST`/`DELETE .../permission_set_groups/:uuid/users`). `config.admin_assignment_authorization`, when set, is asked after it (see [configuration.md](configuration.md#admin_assignment_authorization)).
 
+### Change Authorization
+
+`config.admin_change_authorization`, when set, is asked after `api_action_authorization` and the editable lock by every endpoint that changes what a Permission Set or group contains: create, update, delete and clone of sets and groups, create, update and delete of Resources, fields, actions and rules, and `generate_fields`. It is the same hook the admin screens ask, called with `(controller, action, record)`: `action` is the one `api_action_authorization` gets (`:create`, `:update`, `:destroy`, `:clone`, `:generate_fields`), and `record` the record changed (for a create, the new record, not saved). A `PATCH` of a Permission Set that changes `is_muting` also asks `:switch_mode`, and one that sends a different activation condition `:change_conditions`, before anything is saved. A falsy answer is a 403 in the error envelope (`change_not_authorized`, recorded as `api.auth_failed` with `hook: admin_change_authorization`); nothing changes. The assignment and group-member endpoints never ask it. See [configuration.md](configuration.md#admin_change_authorization).
+
 ### Requiring Authorization Lambdas
 
 `api_auth` proves identity, not admin rights. So by default the API refuses changes until both lambdas are set:

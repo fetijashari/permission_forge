@@ -6,8 +6,34 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ## [Unreleased]
 
+### Added
+
+- **`config.admin_change_authorization`: who may change what a Permission Set or group contains.** A lambda
+  `(controller, action, record)` asked before every change of a set's or group's contents — its header, mode and
+  activation conditions, its Resources, fields, actions and record rules, a copy, a deletion, a set added to or removed
+  from a group — in the admin screens and in the JSON API (there after `api_action_authorization` and the editable
+  lock). `action` is one of `PermissionForge::ChangeAuthorization::ACTIONS`; `record` is the record changed, for
+  `:create` the new record, not saved. A refusal changes nothing, writes no change event and is recorded as
+  `admin.auth_failed` / `api.auth_failed` (reason `change_not_authorized`); the screens go back with a message, the API
+  answers its 403 envelope. An API update of a Permission Set that changes `is_muting` also asks `:switch_mode`, one
+  that changes a condition `:change_conditions`. Not set, everything is allowed, as before. Who holds a set stays with
+  `admin_assignment_authorization`.
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#every mutating admin route either asks admin_change_authorization or says why not -->
+  <!-- pin: test/permission_forge/api/change_authorization_api_test.rb#every mutating API route either asks admin_change_authorization or says why not -->
+  <!-- pin: test/permission_forge/api/change_authorization_api_test.rb#an update that switches the mode also asks :switch_mode; a refusal changes nothing -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#without the hook every change goes through as before -->
+- **`bin/rails permission_forge:audit` reports `set_changes_unrestricted` (low)** while `admin_change_authorization` is
+  not set.
+  <!-- pin: test/permission_forge/services/security_audit_test.rb#set_changes_unrestricted: admin_change_authorization unset is a low recommendation; set, it is gone -->
+
 ### Security
 
+- **Anyone who passed the admin authentication could change any Permission Set, one they hold included**: widen it,
+  switch a Muting Permission Set to granting (which inverts every row), drop its conditions. No host hook was asked
+  before such a change (`admin_assignment_authorization` covers only who holds a set). Set
+  `admin_change_authorization` to close it; the security audit recommends it.
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#switching a set between granting and muting is refused by the hook -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#permission_sets#switch_mode asks admin_change_authorization :switch_mode; a refusal changes nothing -->
 - **The "New Permission Set" form reads the group id the same way for the lock check and for the write.** A group
   value that is not a group's id, or names no group, is refused with the form again instead of creating the set
   outside any group.

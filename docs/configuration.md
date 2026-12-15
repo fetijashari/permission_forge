@@ -189,6 +189,14 @@ PermissionForge.configure do |config|
   #   !user_ids.include?(PermissionForge.current_user&.id) # nobody assigns themselves
   # }
 
+  # Who may change what a Permission Set or group contains (Resources, fields,
+  # actions, rules, mode, conditions, copies, deletions), in the admin UI and
+  # the API (asked after api_action_authorization). 3 arguments: controller,
+  # action (PermissionForge::ChangeAuthorization::ACTIONS), record (for :create
+  # the new record, not saved). A refusal changes nothing and is an event.
+  # nil: no extra check.
+  config.admin_change_authorization = nil
+
   # Fields to skip when auto-generating resource fields
   config.ignored_fields = %w[id uuid password encrypted_password ...]  # add created_at updated_at to give them no row
 
@@ -697,7 +705,7 @@ Users who relied on old defaults can restore them in their initializer.
 What `:strict` leaves open:
 
 - Masking with nobody signed in outside web requests: `:strict` sets `masked_attributes_nil_user_strategy = :hide_in_requests`, so jobs, rake, the runner and the console keep reading stored values (`bin/rails permission_forge:audit` notes it as `masked_nil_user_outside_requests`, info). `:hide` closes that too, at the cost of hidden values in jobs and mailers that read masked models with no user; it counts as closed, not as a looser override.
-- The rows of the hardening checklist that need your code: an authenticated `base_controller_class` (and `api_base_controller_class`), `admin_assignment_authorization`, `audit_log_authorization`, a `request_context_resolver` for conditional Permission Sets, and `user_active_check`.
+- The rows of the hardening checklist that need your code: an authenticated `base_controller_class` (and `api_base_controller_class`), `admin_assignment_authorization`, `admin_change_authorization`, `audit_log_authorization`, a `request_context_resolver` for conditional Permission Sets, and `user_active_check`.
 
 So `:strict` is not "every finding closed": run the audit after setting it.
 
@@ -720,7 +728,7 @@ The preset takes `:strict`, `:compat` or their String; anything else raises `Per
 
 | Hook | Allows on |
 |---|---|
-| `api_auth`, `api_action_authorization`, `api_assignment_authorization`, `admin_assignment_authorization` | any truthy value |
+| `api_auth`, `api_action_authorization`, `api_assignment_authorization`, `admin_assignment_authorization`, `admin_change_authorization` | any truthy value |
 | `audit_log_authorization`, `action_guard_bypass` | exactly `true` (anything else does not allow: the audit log is refused, the action guard is not bypassed and the Permission Sets decide) |
 
 Return a real boolean from every hook (`current_user&.admin? == true`, `.exists?`), never a relation.
@@ -782,6 +790,32 @@ One entry per option, in the order the admin **Settings** page shows them (its "
 **Default:** `nil`
 
 **Who may change assignments.** Code that decides whether a request may change who holds a Permission Set or belongs to a Permission Set Group, in these screens and in the API. It is called with `(controller, target, user_ids, action)`: `target` is the `PermissionSet` or `PermissionSetGroup`, `user_ids` the people concerned, `action` one of `:grant`, `:revoke`, `:change_expiry`, `:review`, `:add_member`, `:remove_member`. A truthy answer allows, a falsy one refuses (the request changes nothing, the screens show a message, the API answers 403, and the refusal is recorded as `admin.auth_failed` / `api.auth_failed`); an exception fails the request. Multi-set actions ask once per set and refuse everything if any set is refused. In the API it runs after `api_assignment_authorization`. It is asked by the admin screens and the API before a grant, expiry change, review, revocation or membership change; consent withdrawal, erasure, the expired-assignment clean-up, assignments removed with a deleted Permission Set or group, and Ruby/console calls are not gated by it. Not set means no extra check.
+
+#### admin_change_authorization
+
+**Default:** `nil`
+
+**Who may change Permission Sets.** Code that decides whether a request may change what a Permission Set or Permission Set Group contains (its Resources, fields, actions, record rules, mode and conditions, a copy or a deletion), in these screens and in the API. It is called with `(controller, action, record)`:
+
+- `action` is one of `:create`, `:update`, `:destroy`, `:clone`, `:switch_mode`, `:change_conditions`, `:sync`, `:generate_fields`, `:acknowledge`, `:apply_recommendation`, `:toggle`, `:add_set`, `:remove_set` (`PermissionForge::ChangeAuthorization::ACTIONS`).
+- `record` is the record changed: a `PermissionSet`, `PermissionSetGroup`, `Resource`, `ResourceField`, `ResourceAction` or `PermissionSetRule`. For `:create` it is the new record, not saved (`record.new_record?` is true; its parent's key is set, so `record.permission_set` or `record.resource` reads the container, and `controller.params` holds what was posted); the gem never saves that object. Saving a field that has no row yet is a `:create` of that `ResourceField`. For `:add_set` and `:remove_set` it is the group whose list of sets changes.
+
+A truthy answer allows, a falsy one refuses: the request changes nothing and writes no change event, the screens go back with a message, the API answers 403, and the refusal is recorded as `admin.auth_failed` / `api.auth_failed` (data `reason` `change_not_authorized`, `hook`, `action`); an exception fails the request and nothing changes. In the API it is asked after `api_action_authorization` and the editable lock; an update of a Permission Set that changes `is_muting` also asks `:switch_mode`, and one that sends a different activation condition `:change_conditions`. "Review and save" asks `:update` on the review and again on the save. Who holds a set or belongs to a group is `admin_assignment_authorization`'s, never this hook's; Ruby and console calls are not gated by it. Not set means no extra check (everything is allowed, as before the option existed); `bin/rails permission_forge:audit` reports `set_changes_unrestricted` (low) until it is set.
+
+```ruby fragment
+config.admin_change_authorization = lambda { |_controller, _action, record|
+  admin = PermissionForge.current_user
+  next false unless admin&.admin?
+
+  set = case record
+        when PermissionForge::PermissionSet then record
+        when PermissionForge::Resource, PermissionForge::PermissionSetRule then record.permission_set
+        when PermissionForge::ResourceField, PermissionForge::ResourceAction then record.resource&.permission_set
+        end
+  # Nobody changes a Permission Set they hold themselves.
+  !(set&.persisted? && set.permission_set_users.exists?(user_id: admin.id))
+}
+```
 
 ### People
 
