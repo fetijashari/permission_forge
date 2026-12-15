@@ -38,7 +38,7 @@ module PermissionForge
       @muting = params[:type] == 'muting'
       @name = pf_text_param(:name)
       load_new_form
-      @error = name_error(@name)
+      @error = name_error(@name) || group_error
       return render(:new, status: :unprocessable_entity) if @error
 
       set = build_set
@@ -146,6 +146,8 @@ module PermissionForge
 
     # A set created in, or moved into or out of, a locked Permission Set
     # Group changes that group's list of sets: refused, as on the group page.
+    # The lock reads the id with RecordId, as the create (#requested_group)
+    # and the set editor (ChangeSet::SetAttrs) write it.
     def reject_locked_group_move
       requested = @permission_set ? pf_hash_param(:pf)[:set] : params
       return unless requested.respond_to?(:key?) && requested.key?(:permission_set_group_id)
@@ -181,8 +183,32 @@ module PermissionForge
       nil
     end
 
+    # A group that is chosen but not one id of an existing group ("1abc",
+    # which the database would read as 1 while the lock reads it as no
+    # group; an id that names nothing) is refused, never read as no group.
+    def group_error
+      return if requested_group_id.nil? || requested_group
+
+      PermissionForge::Admin::ErrorSentence.sentence(:permission_set_group,
+                                                     t('permission_forge.validations.permission_set.group_missing'))
+    end
+
+    # The posted group id, cast once with RecordId (as the lock casts it):
+    # nil when blank, false when it is not an id.
+    def requested_group_id
+      return @requested_group_id if defined?(@requested_group_id)
+
+      value = params[:permission_set_group_id]
+      @requested_group_id = value.blank? ? nil : (PermissionForge::Admin::RecordId.cast(value) || false)
+    end
+
+    # The group the id the lock judged names, or nil.
+    def requested_group
+      @requested_group ||= requested_group_id && PermissionForge::PermissionSetGroup.find_by(id: requested_group_id)
+    end
+
     def build_set
-      group = PermissionForge::PermissionSetGroup.find_by(id: @group_id)
+      group = requested_group
       source = @sources.find { |ps| ps.id.to_s == @start_from && ps.is_muting == @muting }
       PermissionForge::Admin::PermissionSetFactory.create({ name: @name, is_muting: @muting, permission_set_group: group },
                                                           source: source)
