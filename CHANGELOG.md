@@ -16,8 +16,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   asked the same way on both surfaces: first its base action (`:create`, `:update`, `:destroy`, `:clone`,
   `:generate_fields`), then every specific action that applies (`:switch_mode`, `:change_conditions`, `:toggle`,
   `:add_set`, `:remove_set`, `:clone`, `:acknowledge`); the first falsy answer refuses. `record` is the stored record,
-  for `:create` a read-only, frozen copy of the record built from the request, and for `:add_set` / `:remove_set` the
-  group the set enters or leaves. A refusal changes nothing, writes no change event and is recorded as
+  for `:create` a read-only, frozen copy of the very record the request then saves, and for `:add_set` / `:remove_set`
+  the group the set enters or leaves. A refusal changes nothing, writes no change event and is recorded as
   `admin.auth_failed` / `api.auth_failed` (reason `change_not_authorized`); the screens go back with a message, the API
   answers its 403 envelope. Not set, everything is allowed, as before, and nothing extra is built or queried. Who
   holds a set stays with `admin_assignment_authorization`.
@@ -31,6 +31,7 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#without the hook nothing is built or queried to ask it -->
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a group's is_active: every spelling the save reads asks :toggle exactly when it switches -->
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a group value that is not a group id is refused with 422 and asks no :add_set -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#a new Resource names its Permission Set: the hook can tell whose set it joins -->
 - **`bin/rails permission_forge:audit` reports `set_changes_unrestricted` (low)** while `admin_change_authorization` is
   not set, **and `assignments_unrestricted` (low)** while `admin_assignment_authorization` is not set.
   <!-- pin: test/permission_forge/services/security_audit_test.rb#set_changes_unrestricted: admin_change_authorization unset is a low recommendation; set, it is gone -->
@@ -38,6 +39,15 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ### Changed
 
+- **A field row added from the field drawer is created with its label, description and mask strategy in one insert**:
+  one `resource_field.created` event that holds them, instead of a `resource_field.created` followed by a
+  `resource_field.updated`. **No opt-out:** the second write is what let the saved row differ from the one the change
+  hook was asked about.
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#a field row from the drawer: the hook is asked about exactly the record the create saves -->
+- **Adding a Resource needs the model's exact name** (`Customer`): a name that only resolves to it (`::Customer`) is
+  refused with the form again (422). **No opt-out:** the form only ever posts the exact name; any other is checked as
+  one name and saved as another.
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#a model posted by any name but its own is refused with the form again, and nothing is saved -->
 - **A Resource page's "Review and save" changes only that Resource**, its fields and actions. It used to apply the
   whole form it was sent, so a crafted request from one Resource page could also change the set's header or another
   Resource of the set. **No opt-out:** the page offers no control for anything else; the set editor still saves the
