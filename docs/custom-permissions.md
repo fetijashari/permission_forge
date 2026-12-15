@@ -37,7 +37,9 @@ end
 ### Keys
 
 A key is two or more segments joined by dots. Each segment starts with a lower-case letter, followed by lower-case
-letters, digits or underscores. A key is at most 100 characters.
+letters, digits or underscores. A key is at most 100 characters, plain ASCII. No segment after the first may be
+`label` or `description`: those are the names the translations are looked up under (below), so such a key would take
+another key's translation.
 
 | Key | |
 |---|---|
@@ -48,15 +50,23 @@ letters, digits or underscores. A key is at most 100 characters.
 | `reports.sales dashboard` | refused: a space |
 | `reports..view`, `reports.`, `.reports` | refused: an empty segment |
 | `reports.2fa` | refused: a segment starts with a digit |
+| `reports.view.label`, `reports.description` | refused: `label` or `description` after the first segment |
+| `reports.view` and `reports.view.export` | both accepted: one key may be a dotted prefix of another |
 
-A malformed key, or a key declared twice, raises `PermissionForge::ConfigurationError` when the initializer runs, so
-the application does not boot with it.
+A malformed key raises `PermissionForge::ConfigurationError` when the initializer runs, so the application does not
+boot with it. The error message quotes at most 120 characters of the key.
+
+### Where to declare
+
+Declare in an initializer, which runs once per boot. Declaring a key again with exactly the same arguments is no
+change, so a `Rails.application.config.to_prepare` block that runs again after a code reload is tolerated; declaring it
+again with any other argument (another label, a category added) raises `PermissionForge::ConfigurationError`.
 
 ### Declaring from an engine
 
 Declarations accumulate, in the order they run, across every `PermissionForge.configure` block: an engine or plugin
-declares its own in its initializer, and the application declares the rest. Two declarations of the same key raise,
-whoever made them, so give an engine's keys their own first segment (`my_engine.reports.view`).
+declares its own in its initializer, and the application declares the rest. Two different declarations of the same
+key raise, whoever made them, so give an engine's keys their own first segment (`my_engine.reports.view`).
 
 ## Reading what was declared
 
@@ -84,6 +94,9 @@ entry.category # => "Reports"
 
 Each entry is a frozen value object (`PermissionForge::CustomPermissions::Entry`) with `key`, `label`, `description`
 and `category`, plus `declared_label` and `declared_description` (the texts given to `config.custom_permission`).
+`to_h` (or `to_h(locale: :sq)`) answers `key`, `category` and the `label` and `description` as resolved for the
+locale, not the declared texts. Every text is a plain frozen String: a label given as an `html_safe` String (or
+translated as one) comes back without the flag, so a view escapes it like any other text.
 
 A declaration builds a new registry; nothing changes one in place. A registry read before a declaration keeps the
 entries it had.
@@ -113,7 +126,8 @@ PermissionForge.custom_permissions.fetch('exports.customers_csv.run').label # =>
 ```
 
 A blank translation counts as none. The label of a permission with neither a translation nor a declared label is its
-key. A missing translation never raises, whatever your application's missing-translation setting.
+key. A missing translation never raises, whatever your application's missing-translation setting (the lookup gives
+I18n a default). A locale I18n does not have raises `I18n::InvalidLocale`, as `I18n.t` does.
 
 ## The unknown-key option
 
@@ -123,5 +137,15 @@ already holds a valid value. See the [option reference](configuration.md#unknown
 
 ## In tests
 
-The declarations are part of `PermissionForge.configuration`. `PermissionForge.reset!`, which replaces the whole
-configuration with the defaults, forgets them with every other setting.
+Declarations are code, not settings: they are kept outside `PermissionForge.configuration`, so
+`PermissionForge.reset!` (which puts every setting back to its default) keeps the ones your initializers made. A test
+that declares a key of its own forgets it afterwards with `PermissionForge.reset_custom_permissions!`, which forgets
+every declaration, your initializers' too; declare those again (for example from a helper your initializer and your
+test both call) if later tests need them.
+
+```ruby fragment
+teardown do
+  PermissionForge.reset_custom_permissions!
+  MyApp::CustomPermissions.declare_all # the method your initializer calls
+end
+```

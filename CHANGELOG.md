@@ -10,14 +10,22 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 - **Custom permissions can be declared: permissions that belong to no model.** `config.custom_permission
   'reports.sales_dashboard.view', label:, description:, category:` in the initializer (an engine's too: declarations
-  accumulate). A key is two or more dot-separated lower-case segments, at most 100 characters; a malformed key, a key
-  declared twice, or a label, description or category that is not a String raises `PermissionForge::ConfigurationError`
-  at boot. **Declaration only:** no Permission Set grants a custom permission and nothing checks one yet; that arrives
+  accumulate; an identical re-declaration is no change). A key is two or more dot-separated lower-case ASCII segments,
+  at most 100 characters, with no `label` or `description` segment after the first; a malformed key, a key declared
+  again with other arguments, or a label, description or category that is not a String raises
+  `PermissionForge::ConfigurationError` at boot. Declarations are code, not settings: `PermissionForge.reset!` keeps
+  them and `PermissionForge.reset_custom_permissions!` forgets them. **Declaration only:** no Permission Set grants a custom permission and nothing checks one yet; that arrives
   in a later release ([Custom Permissions](docs/custom-permissions.md)).
   <!-- pin: test/permission_forge/custom_permissions_test.rb#a dotted lower-case key is declared and returned as an entry -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#a key of 100 characters is declared, one of 101 is refused -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#a single segment is refused: the namespace is required -->
-  <!-- pin: test/permission_forge/custom_permissions_test.rb#a key declared twice is refused and the first declaration stays -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a key declared again with other arguments is refused and the first declaration stays -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#an identical declaration is no change, as a to_prepare block that runs again -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a label or description segment after the first is refused: it would take another key's translation -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#key? answers false, never raises, for invalid or non-ASCII encodings -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a label, description or category that is not a String is refused at declaration -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#PermissionForge.reset! keeps the declarations; reset_custom_permissions! forgets them -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#concurrent declarations of different keys are all kept -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#declarations accumulate across configure blocks, as an engine and the app each declare theirs -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#declaring and reading need no model: the gem alone, outside a Rails application -->
 - **`PermissionForge.custom_permissions` reads what was declared**: a frozen, read-only registry in declaration order
@@ -25,11 +33,13 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   `category`). `fetch` raises the new `PermissionForge::UnknownCustomPermissionError` (an `ArgumentError`) for a key
   nobody declared. `label` and `description` read the application's translation first
   (`permission_forge.custom_permissions.<key>.label` / `.description`), then the declared text; a label falls back to
-  the key.
+  the key. Every text is a plain frozen String, never `html_safe`; `to_h` answers the resolved label and description.
   <!-- pin: test/permission_forge/custom_permissions_test.rb#the registry and its entries are frozen and read-only -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#by_category groups in the order each category was first declared, nil for none -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#fetch of a key nobody declared raises UnknownCustomPermissionError, an ArgumentError -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#the host's translation wins over the declared label and description, per locale -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#an html_safe label, description or category comes back a plain String, never html_safe -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#to_h answers the label and description as resolved for the locale -->
 - **`config.unknown_custom_permission_strategy`** (`:raise`, the default, or `:deny`), validated like the other
   strategy options. It is stored only: nothing reads it in this release (it is for the checks a later release adds).
   <!-- pin: test/permission_forge/custom_permissions_test.rb#unknown_custom_permission_strategy is :raise by default, takes :deny and refuses anything else -->
