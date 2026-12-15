@@ -721,7 +721,7 @@ The preset takes `:strict`, `:compat` or their String; anything else raises `Per
 | Hook | Allows on |
 |---|---|
 | `api_auth`, `api_action_authorization`, `api_assignment_authorization`, `admin_assignment_authorization` | any truthy value |
-| `audit_log_authorization`, `action_guard_bypass` | exactly `true` (anything else does not allow: the audit log is refused, the action guard is not bypassed and the Permission Sets decide) |
+| `audit_log_authorization`, `action_guard_bypass`, `custom_permission_guard_bypass` | exactly `true` (anything else does not allow: the audit log is refused, the guard is not bypassed and the Permission Sets decide) |
 
 Return a real boolean from every hook (`current_user&.admin? == true`, `.exists?`), never a relation.
 
@@ -1058,6 +1058,12 @@ See [controller-actions.md](controller-actions.md).
 **Default:** `:raise` Takes `:raise` or `:deny` (or its String).
 
 **A check of a custom permission nobody declared.** What `user.custom_permission?(key)` and `PermissionForge.custom_permission?(user, key)` do with a key no `config.custom_permission` declared ([Checking](custom-permissions.md#checking)): `:raise` raises `PermissionForge::UnknownCustomPermissionError` (a typo fails loudly, in development and in your tests); `:deny` answers `false` and logs a warning (`unknown_custom_permission`). Either way the check grants nothing, so neither value fails open and no preset decides it. It applies to a check for nobody (a nil user) too. Reading the registry directly is unaffected: `PermissionForge.custom_permissions.fetch` raises for an unknown key whatever this option says.
+
+#### custom_permission_guard_bypass
+
+**Default:** `nil`
+
+**Who skips the custom permission check.** A lambda `(user, controller, key)` that lets a request past `require_custom_permission` without the custom permission, for example `->(user, _controller, _key) { user.admin? }` ([Guarding a controller](custom-permissions.md#guarding-a-controller)). Only exactly `true` lets the request through; a lambda that raises counts as no bypass. It is asked only when someone is signed in, and only by the guard and the `custom_permission?` view helper: `user.custom_permission?(key)` never asks it. `action_guard_bypass` does not reach custom permissions, so an administrator the action guard lets through still needs this option, or a Permission Set that holds the key.
 
 ### Activation conditions
 

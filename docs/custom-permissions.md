@@ -1,8 +1,8 @@
 # Custom Permissions
 
-> **Status: declaration, storage and checks.** This release lets you declare custom permissions, store them on a
-> Permission Set ([Storage](#storage)) and check them ([Checking](#checking)). The admin screens arrive in a later
-> release.
+> **Status: declaration, storage, checks and the controller guard.** This release lets you declare custom
+> permissions, store them on a Permission Set ([Storage](#storage)), check them ([Checking](#checking)) and require
+> them in a controller ([Guarding a controller](#guarding-a-controller)). The admin screens arrive in a later release.
 
 A custom permission is a permission that belongs to no model: "may view the sales dashboard", "may export the
 monthly report". Resources, fields and actions all hang off a model; a custom permission has a key of its own.
@@ -220,6 +220,64 @@ Changing a row, a set or an assignment invalidates the cached permissions of the
 grant. The hash keeps the answers under `permissions[:custom_permissions]` (see
 [architecture.md](architecture.md#cache-structure)); read them through `custom_permission?`, which grants only on an
 exact `true`.
+
+## Guarding a controller
+
+A controller with no model behind it (a dashboard, a report, an export) requires a custom permission with
+`require_custom_permission`:
+
+```ruby fragment
+class SalesDashboardsController < ApplicationController
+  include PermissionForge::Concerns::CustomPermissionGuard
+
+  require_custom_permission 'reports.sales_dashboard.view'
+  require_custom_permission 'reports.monthly.export', only: :export
+
+  def show; end
+  def export; end
+end
+```
+
+`require_custom_permission(key, only: nil, except: nil)` covers every action of the controller, the actions named by
+`only:`, or every action but those named by `except:` (a name or a list of names). Every declaration that covers an
+action must be held: `export` above needs both keys.
+
+- **The key is checked when the controller loads.** A malformed key raises `ArgumentError`; a key nobody declared
+  raises `PermissionForge::UnknownCustomPermissionError` under `unknown_custom_permission_strategy = :raise` (the
+  default), so a typo stops the application from booting (or the test from loading the controller). Under `:deny` the
+  controller loads and every request to it is refused, with the `unknown_custom_permission` warning. `only:` together
+  with `except:`, or a list that names no action, raises `ArgumentError`.
+- **A refusal raises `PermissionForge::ActionNotAuthorizedError`**, the error of the
+  [action guard](controller-actions.md), with `reason` `:custom_permission_denied`, the key in `custom_permission`,
+  `user` (nil when nobody is signed in) and `controller_path`; `resource` and `action` are `nil`. The guard never
+  renders: unrescued, Rails answers 403; your handler for the action guard handles it too
+  ([Handling denials](row-level-rules.md#handling-denials)).
+- **Nobody signed in is refused**, whatever `nil_user_strategy` and `action_guard_nil_user_strategy` say: a `nil`
+  user holds no custom permission.
+- **Every refusal is an `action.denied` audit event** (group `denied`) with `data.reason` `custom_permission_denied`,
+  `data.custom_permission` (the key), `controller`, `action_name` and `via: custom_permission_guard`, and no model
+  ([audit log](audit-log.md#runtime-access-events-10)).
+- **`action_guard_bypass` does not reach it.** Letting administrators past the action guard does not give them custom
+  permissions. Its own opt-in is [`custom_permission_guard_bypass`](configuration.md#custom_permission_guard_bypass),
+  `nil` (off) by default: a lambda `(user, controller, key)` whose exact `true` lets a signed-in person through,
+  published as `rule.bypassed` (`guard_bypass`, `via: custom_permission_guard`).
+- **Subclasses inherit the declarations** and may add their own; `skip_before_action :pf_require_custom_permissions!`
+  removes the check, as for any callback.
+
+### In views
+
+A controller that includes the guard gets the view helper `custom_permission?(key)`; add it to every view with
+`helper PermissionForge::CustomPermissionHelper` in `ApplicationController`. It answers what the guard would decide
+for the current user (`user:` to ask for another), the bypass included, so a link shows exactly when the page opens:
+
+```erb fragment
+<% if custom_permission?('reports.sales_dashboard.view') %>
+  <%= link_to 'Sales dashboard', sales_dashboard_path %>
+<% end %>
+```
+
+`PermissionForge::CustomPermissions::Guard.call(key:, user:, controller:)` answers the full decision (`allowed?`,
+`reason`: `:granted`, `:guard_bypassed` or `:custom_permission_denied`).
 
 ## Labels and translations
 

@@ -313,7 +313,7 @@ Two errors refuse access. This section is the one place for both; [Controller Ac
 | Error | Raised by | Readers |
 |-------|-----------|---------|
 | `PermissionForge::Concerns::PermissionScopedFindable::NotAuthorizedError` | `find_by` / `find_by!` when a row-level rule denies a record that exists; `find_by` / `find_by!` / `permission_scoped` with nobody signed in under `nil_user_strategy = :raise` | `failure_messages`, `message`, `details`, `user`, `record_id`, `record` |
-| `PermissionForge::ActionNotAuthorizedError` | `ControllerActionGuard`, before the action runs | `resource`, `action`, `controller_path`, `reason`, `user`, `record` |
+| `PermissionForge::ActionNotAuthorizedError` | `ControllerActionGuard` and `CustomPermissionGuard`, before the action runs | `resource`, `action`, `controller_path`, `reason`, `user`, `record`, `custom_permission` (the key, for a refusal of `require_custom_permission`, with `reason` `:custom_permission_denied` and `resource` / `action` `nil`) |
 
 ### The default: 403 Forbidden
 

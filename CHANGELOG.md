@@ -133,6 +133,36 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#effective access says what the hash holds, with the sets that grant and block -->
   <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#with nothing declared the build reads no custom permission row -->
   <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a declared key costs one query per rebuild, whatever the number of rows -->
+- **`require_custom_permission` guards a controller with no model behind it.** `include
+  PermissionForge::Concerns::CustomPermissionGuard` and declare `require_custom_permission 'reports.sales_dashboard.view',
+  only: / except:`; every declaration that covers an action must be held. The key is checked when the controller
+  loads: a malformed key raises `ArgumentError`, a key nobody declared raises `UnknownCustomPermissionError` under
+  `unknown_custom_permission_strategy = :raise` (under `:deny` each request is refused with a warning). A refusal raises
+  the existing `ActionNotAuthorizedError` with `reason: :custom_permission_denied` and the new reader
+  `custom_permission` (the key), and is stored as `action.denied` (`via: custom_permission_guard`,
+  `data.custom_permission`, no model); nobody signed in is refused whatever `nil_user_strategy` says. Subclasses
+  inherit the declarations. The view helper `custom_permission?(key)` (`PermissionForge::CustomPermissionHelper`)
+  answers the same decision, and `PermissionForge::CustomPermissions::Guard.call` the full one
+  ([Guarding a controller](docs/custom-permissions.md#guarding-a-controller)).
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a holder of the key runs the action -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a person without the key is refused with :custom_permission_denied and the key -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#nobody signed in is refused, whatever nil_user_strategy and action_guard_nil_user_strategy say -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#every declaration that covers the action must be held -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a key nobody declared raises when the controller loads, under :raise -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a malformed key raises ArgumentError when the controller loads, under either strategy -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#only: covers the named actions alone -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#except: covers every action but the named ones -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a subclass inherits the declarations and adds its own, for itself only -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a refusal is stored as action.denied (custom_permission_denied) naming the key -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#the refusal reads as a sentence naming the key in every locale -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#the view helper answers what the guard would, the bypass included -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a request is refused (403) without the key and answered with it; a skipped action runs -->
+- **`config.custom_permission_guard_bypass`**, `nil` (off) by default: a lambda `(user, controller, key)` whose exact
+  `true` lets a signed-in person past `require_custom_permission` (published as `rule.bypassed`, `guard_bypass`). The
+  action guard's `action_guard_bypass` is not asked for custom permissions. It has a row in the admin's Settings page.
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#action_guard_bypass does not reach the custom permission guard -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#custom_permission_guard_bypass is off by default and lets the chosen people through when set -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a bypass that raises counts as no bypass and is logged -->
 
 ### Changed
 
@@ -158,6 +188,12 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a cached hash without the custom permission section denies -->
   <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#an entry of the previous namespace (v2, 0.15) is never read: the hash is built again -->
   <!-- pin: test/permission_forge/cache/user_keys_test.rb#the entries live under v3, the v2 entries of 0.15 are the previous namespace -->
+
+### Documentation
+
+- **`docs/controller-actions.md` no longer says a controller without a model can only borrow a model's Resource**: its
+  Limits point such a controller to `require_custom_permission`.
+  <!-- pin: docs/controller-actions.md#limits -->
 
 ## [0.15.1] - 2026-11-17
 

@@ -175,6 +175,10 @@ Composition concern that includes 4 focused sub-concerns:
 - Decision order: unmapped → allow; nil user → `nil_user_strategy`; `action_guard_bypass`; a grant (`user.can?`) → allow; then one `ManagedIndex` lookup: unmanaged → `unconfigured_action_strategy`, managed → deny
 - Anything unexpected fails closed: resolver typos and wrong-shape answers raise `ConfigurationError`, a model that fails to load raises, a raising bypass counts as no bypass, only an exact `true` grants
 
+### CustomPermissionGuard (include on host controllers)
+- `require_custom_permission 'x.y', only:/except:` (class macro; `CustomPermissions::Requirement`, checked at class load: a malformed key raises `ArgumentError`, an undeclared one `UnknownCustomPermissionError` under `unknown_custom_permission_strategy = :raise`) → one `before_action :pf_require_custom_permissions!` → `CustomPermissions::Guard` (key check → nil user denied → `custom_permission_guard_bypass` → `user.custom_permission?`) → `ActionNotAuthorizedError` (`reason: :custom_permission_denied`, `custom_permission:` the key, `resource`/`action` nil) and `action.denied` (`via: custom_permission_guard`, no model, `data.custom_permission`)
+- `action_guard_bypass` is never asked; `custom_permission_guard_bypass` (nil by default) is its own opt-in. The view helper `PermissionForge::CustomPermissionHelper#custom_permission?` answers the guard's decision (added to the views of a controller that includes the concern)
+
 ### InvalidatesManagedActions (included on PermissionSet, Resource, ResourceAction)
 - Drops `ManagedIndex` when a row that counts is created, destroyed, renamed, or switched on/off. The change is noted in `after_save` and consumed in `after_commit` — `after_commit` alone only sees the last save of a transaction
 
