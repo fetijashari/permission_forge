@@ -68,6 +68,7 @@ module PermissionForge
       hook = pf_change_hook
       return unless hook
 
+      pf_preload_change_views(requests)
       requests.find do |action, record|
         raise ArgumentError, "unknown change action #{action.inspect}" unless ACTIONS.include?(action)
 
@@ -82,11 +83,34 @@ module PermissionForge
     # it receives can reach the save. A create's record is already a frozen
     # copy (#pf_change_copy).
     def pf_change_view(record)
-      return record unless record.is_a?(ActiveRecord::Base) && record.persisted?
+      model, id = pf_change_view_key(record)
+      return record unless model
 
+      pf_change_views[[model, id]] ||= model.find(id).tap(&:readonly!).freeze
+    end
+
+    # Reads the stored records of `requests` the way #pf_change_view does,
+    # one query per class instead of one per record. A record that is not
+    # found is left out: #pf_change_view then reads it alone and raises
+    # RecordNotFound when it is reached, as without the preload.
+    def pf_preload_change_views(requests)
+      keys = requests.filter_map { |_, record| pf_change_view_key(record) }.uniq - pf_change_views.keys
+      keys.group_by(&:first).each { |model, pairs| pf_cache_change_views(model, pairs.map(&:last)) }
+    end
+
+    def pf_cache_change_views(model, ids)
+      views = model.where(id: ids).to_a.each(&:readonly!).each(&:freeze)
+      pf_change_views.merge!(views.index_by { |view| [model, view.id] })
+    end
+
+    # The per-request cache of #pf_change_view, by [class, stored id].
+    def pf_change_views
       @pf_change_views ||= {}
-      @pf_change_views[[record.class, record.id_in_database]] ||=
-        record.class.find(record.id_in_database).tap(&:readonly!).freeze
+    end
+
+    # [class, stored id] of a stored record, nil for anything else.
+    def pf_change_view_key(record)
+      [record.class, record.id_in_database] if record.is_a?(ActiveRecord::Base) && record.persisted?
     end
 
     # HTML admin: the before_action of pf_authorize_changes. A refusal goes

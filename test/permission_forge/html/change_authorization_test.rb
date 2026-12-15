@@ -566,6 +566,19 @@ module PermissionForge
         assert_empty queries
       end
 
+      # The hook's views of a batch of stored records are read one query per
+      # class, not one per record.
+      test 'a set-editor apply switching 20 field rows off asks the hook at a constant query cost' do
+        no_hook = apply_switching_off(toggle_set('Without hook'))
+        allow_all
+        with_hook = apply_switching_off(toggle_set('With hook'))
+
+        assert_equal 21, @calls.size, ':update of the set, then :toggle of each row'
+        # +1 query per distinct class read for the hook (PermissionSet,
+        # ResourceField), +3 for the request's own change-set copy.
+        assert_operator with_hook, :<=, no_hook + 2 + 3, "#{no_hook} queries without the hook, #{with_hook} with it"
+      end
+
       test 'a raising hook raises and nothing changes' do
         PermissionForge.configuration.admin_change_authorization = ->(*) { raise ArgumentError, 'policy down' }
         before = rows
@@ -626,6 +639,29 @@ module PermissionForge
             assert_equal [want.class, want.id], [got.class, got.id]
           end
         end
+      end
+
+      def toggle_set(name)
+        set = create_permission_set(name: name)
+        resource = create_resource(permission_set: set, name: 'Customer', read_access: true)
+        fields = Array.new(20) { |i| create_resource_field(resource: resource, name: "column_#{i}", read_access: true) }
+        [set, fields]
+      end
+
+      # The queries of the request alone.
+      def apply_switching_off((set, fields))
+        params = { pf: { fields: fields.to_h { |f| [f.id, { is_active: '0' }] } } }
+        count = count_queries { patch pf("/permission_sets/#{set.id}/apply"), params: params }
+
+        assert_equal [false], fields.map { |f| f.reload.is_active }.uniq
+        count
+      end
+
+      def count_queries(&)
+        count = 0
+        counter = ->(*, payload) { count += 1 unless payload[:name] == 'SCHEMA' || payload[:cached] }
+        ActiveSupport::Notifications.subscribed(counter, 'sql.active_record', &)
+        count
       end
 
       def rows
