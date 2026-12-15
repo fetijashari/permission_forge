@@ -9,7 +9,7 @@ module PermissionForge
     before_action :set_resource
     before_action :set_action, only: %i[show update destroy confirm_destroy]
     before_action :reject_locked, only: %i[new create update destroy confirm_destroy]
-    pf_authorize_changes create: :create, update: :update, destroy: :destroy
+    pf_authorize_changes create: :create, update: :update, destroy: :destroy, confirm_destroy: :destroy
 
     # `?key=export` opens the form for a discovered controller action.
     def new
@@ -68,11 +68,16 @@ module PermissionForge
       pf_reject_locked!(@action_record || @resource, resource_path)
     end
 
-    # admin_change_authorization: the action, or for a create the new one.
-    def pf_change_record(action)
-      return @action_record unless action == :create
-
-      PermissionForge::ResourceAction.new(resource_id: @resource.id)
+    # admin_change_authorization (ChangeAuthorization): a new action as
+    # posted; a switch of is_active also asks :toggle.
+    def pf_change_requests(action)
+      case action_name
+      when 'create'
+        posted = PermissionForge::ResourceAction.new(action_params.merge(resource_id: @resource.id)).tap { |record| normalize_name!(record) }
+        [[:create, pf_change_copy(posted)]]
+      when 'update' then [[:update, @action_record], *pf_toggle_requests(@action_record, action_params.to_h.stringify_keys)]
+      else [[action, @action_record]]
+      end
     end
 
     def pf_change_refused_path = resource_path

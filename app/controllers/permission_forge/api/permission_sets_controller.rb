@@ -16,7 +16,7 @@ module PermissionForge
 
       def create
         ps = PermissionForge::PermissionSet.new(permission_set_params)
-        guard_mutation!(:create, ps)
+        guard_mutation!(:create, ps) { pf_group_move_requests(nil, ps.permission_set_group_id) }
         return if performed?
 
         save_set(ps) { render_created(ps, serializer_for(:permission_set)) }
@@ -24,16 +24,14 @@ module PermissionForge
 
       # The lock is checked on the stored set, before the request's
       # attributes (is_editable among them) are assigned.
-      # A change of mode or of a condition also asks admin_change_authorization
-      # :switch_mode / :change_conditions.
+      # A change of mode, a condition, is_active or the group also asks
+      # admin_change_authorization :switch_mode, :change_conditions,
+      # :toggle, :add_set / :remove_set (ChangeAuthorization).
       def update
-        guard_mutation!(:update, @permission_set)
+        guard_mutation!(:update, @permission_set) { pf_set_update_requests(@permission_set, permission_set_params) }
         return if performed?
 
-        attrs = permission_set_params
-        return if pf_change_refused_api?(pf_set_update_actions(@permission_set, attrs), @permission_set)
-
-        @permission_set.assign_attributes(attrs)
+        @permission_set.assign_attributes(permission_set_params)
         save_set(@permission_set) { render_record(@permission_set, serializer_for(:permission_set)) }
       end
 
@@ -47,7 +45,7 @@ module PermissionForge
 
       def clone
         authorize_action!(:clone, @permission_set)
-        return if performed? || pf_change_refused_api?(:clone, @permission_set)
+        return if performed? || pf_change_refused_api?([[:clone, @permission_set], *pf_copy_group_requests(@permission_set)])
 
         # As the admin's Duplicate: an editable copy, outside a locked group.
         # Names are unique per tenant: the default one is the admin's

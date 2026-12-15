@@ -56,6 +56,12 @@ detectors:
       - PermissionForge::Api::BaseController
       # Describes the record a copy refused, as the helpers describe theirs
       - PermissionForge::CopyRefusal#pf_copy_refused_record
+      # Reads the request's attributes (or a change-set row) to tell which
+      # specific actions a change asks the change hook
+      - PermissionForge::ChangeAuthorization#pf_toggle_requests
+      - PermissionForge::ChangeAuthorization#pf_set_update_requests
+      - PermissionForge::ChangeAuthorization#pf_group_move_requests
+      - PermissionForge::ChangeAuthorization#pf_change_requests_of
       - PermissionForge::ApplicationHelper
       - PermissionForge::AuditHelper
       - PermissionForge::AuditRecordsHelper
@@ -195,9 +201,6 @@ detectors:
       - PermissionForge::Configuration
       # A screen with one small action per tab / drawer / bulk step
       - PermissionForge::AssignmentsController
-      # One small action per tab and drawer, plus the two answers the change
-      # hook asks of every screen (ChangeAuthorization)
-      - PermissionForge::ResourcesController
       # One small query-and-count method per attention card
       - PermissionForge::Admin::AttentionItems
       # One small SQL-builder method per operator/branch (strategy registry)

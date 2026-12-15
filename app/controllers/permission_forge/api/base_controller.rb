@@ -294,13 +294,19 @@ module PermissionForge
       # so every mutation path is guarded consistently.
       # A destroy also asks the record's container (EditableLock.container_of):
       # a set in a locked group is not deleted.
-      # Then config.admin_change_authorization (ChangeAuthorization).
+      # Then config.admin_change_authorization (ChangeAuthorization): the
+      # base action (a create hands over a read-only copy of the record),
+      # then the specific actions the block returns — evaluated only when
+      # the hook is set, after the lock.
       def guard_mutation!(action, record)
         authorize_action!(action, record)
         return if performed?
 
         enforce_editable!(record, (PermissionForge::Admin::EditableLock.container_of(record) if action == :destroy))
-        pf_change_refused_api?(action, record) unless performed?
+        return if performed? || !pf_change_hook
+
+        subject = record.new_record? ? pf_change_copy(record) : record
+        pf_change_refused_api?([[action, subject], *(block_given? ? yield : [])])
       end
 
       # Blocks a change when a record, or what it belongs to (its Resource,

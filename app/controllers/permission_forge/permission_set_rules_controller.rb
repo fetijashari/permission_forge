@@ -6,7 +6,7 @@ module PermissionForge
     before_action :set_resource
     before_action :set_rule, only: %i[edit update destroy confirm_destroy toggle]
     before_action :reject_locked
-    pf_authorize_changes create: :create, update: :update, toggle: :toggle, destroy: :destroy
+    pf_authorize_changes create: :create, update: :update, toggle: :update, destroy: :destroy, confirm_destroy: :destroy
     helper_method :rule_builder
 
     def new
@@ -81,11 +81,20 @@ module PermissionForge
       pf_reject_locked!(@rule || @resource, rules_path)
     end
 
-    # admin_change_authorization: the rule, or for a create the new one.
-    def pf_change_record(action)
-      return @rule unless action == :create
+    # admin_change_authorization (ChangeAuthorization): a new rule as the
+    # form would save it; a switch of is_active also asks :toggle.
+    def pf_change_requests(action)
+      case action_name
+      when 'create' then [[:create, pf_change_new(PermissionForge::PermissionSetRule, posted_rule_attributes)]]
+      when 'toggle' then [[:update, @rule], [:toggle, @rule]]
+      when 'update' then [[:update, @rule], *pf_toggle_requests(@rule, posted_rule_attributes.stringify_keys)]
+      else [[action, @rule]]
+      end
+    end
 
-      PermissionForge::PermissionSetRule.new(resource_id: @resource.id, permission_set_id: @permission_set.id)
+    def posted_rule_attributes
+      PermissionForge::Admin::RuleForm.new(resource: @resource, params: rule_params, rule: @rule).attributes
+                                      .merge(resource_id: @resource.id, permission_set_id: @permission_set.id)
     end
 
     def pf_change_refused_path = rules_path

@@ -17,7 +17,7 @@ module PermissionForge
     before_action :reject_locked, only: %i[review apply destroy confirm_destroy switch_mode confirm_switch_mode conditions]
     before_action :reject_locked_group_move, only: %i[create review apply]
     pf_authorize_changes create: :create, review: :update, apply: :update, duplicate: :clone, destroy: :destroy,
-                         switch_mode: :switch_mode, conditions: :change_conditions
+                         confirm_destroy: :destroy, switch_mode: :update, confirm_switch_mode: :update, conditions: :update
 
     def index
       @list = PermissionForge::Admin::PermissionSetList.new(query: pf_text_param(:q), filter: pf_text_param(:filter))
@@ -161,12 +161,29 @@ module PermissionForge
       pf_reject_locked!(locked, back) if locked
     end
 
-    # admin_change_authorization: the set, or for a create the new one.
-    def pf_change_record(action)
-      return @permission_set unless action == :create
+    # admin_change_authorization (ChangeAuthorization): the base action on
+    # the set, then what the change implies. Review and save passes the set;
+    # the per-row detail is in the change set (controller.params[:pf]).
+    def pf_change_requests(action)
+      case action_name
+      when 'create' then pf_create_requests
+      when 'review', 'apply' then [[:update, @permission_set], *pf_change_set_requests(@permission_set, pf_hash_param(:pf))]
+      when 'duplicate' then [[:clone, @permission_set], *pf_copy_group_requests(@permission_set)]
+      when 'switch_mode', 'confirm_switch_mode' then [[:update, @permission_set], [:switch_mode, @permission_set]]
+      when 'conditions' then [[:update, @permission_set], [:change_conditions, @permission_set]]
+      else [[action, @permission_set]]
+      end
+    end
 
-      PermissionForge::PermissionSet.new(name: pf_text_param(:name), is_muting: params[:type] == 'muting',
-                                         permission_set_group_id: PermissionForge::Admin::RecordId.cast(params[:permission_set_group_id]))
+    # A new set (in a group: :add_set; started from another: :clone of it).
+    def pf_create_requests
+      muting = params[:type] == 'muting'
+      group_id = PermissionForge::Admin::RecordId.cast(params[:permission_set_group_id])
+      new_set = pf_change_new(PermissionForge::PermissionSet, name: pf_text_param(:name), is_muting: muting,
+                                                              permission_set_group_id: group_id)
+      source_id = PermissionForge::Admin::RecordId.cast(params[muting ? :start_from_muting : :start_from_granting])
+      source = PermissionForge::PermissionSet.find_by(id: source_id, is_muting: muting) if source_id
+      [[:create, new_set], *pf_group_move_requests(nil, group_id), *([[:clone, source]] if source)]
     end
 
     def pf_change_refused_path

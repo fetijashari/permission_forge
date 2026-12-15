@@ -10,7 +10,7 @@ module PermissionForge
 
     before_action :load_field
     before_action :reject_locked, only: %i[update acknowledge apply_recommendation]
-    pf_authorize_changes update: :update, acknowledge: :acknowledge, apply_recommendation: :apply_recommendation
+    pf_authorize_changes update: :update, acknowledge: :update, apply_recommendation: :update
 
     def show
       row = @rows.row(@key)
@@ -53,8 +53,7 @@ module PermissionForge
       match = PermissionForge::SensitiveColumns.new.match(@key)
       return redirect_to(field_path) unless match
 
-      level = @permission_set.is_muting ? 'mask' : 'masked'
-      applied = apply_field_changes('level' => level, 'mask_strategy' => match.strategy)
+      applied = apply_field_changes('level' => new_field_level, 'mask_strategy' => match.strategy)
       redirect_to pf_back_or(field_path),
                   **pf_save_flash(applied.changes.any?) { t('permission_forge.flash.fields.recommendation_applied', field: @key) }
     end
@@ -82,7 +81,7 @@ module PermissionForge
       change_params = if @field
                         { fields: { @field.id.to_s => attrs } }
                       else
-                        { new_fields: { @resource.id.to_s => { @key => { 'level' => attrs['level'] } } } }
+                        new_field_params(attrs['level'])
                       end
       PermissionForge::Admin::ChangeSet.new(permission_set: @permission_set, params: change_params).tap(&:apply!)
     end
@@ -97,14 +96,37 @@ module PermissionForge
       pf_reject_locked!(@field || @resource, field_path)
     end
 
-    # A column with no row: its save creates the row.
-    def pf_change_action(action)
-      @field || action != :update ? action : :create
+    # admin_change_authorization (ChangeAuthorization). A column with no row:
+    # its save creates the row (:create of the new field, at the posted
+    # level). "This is intended" is an :update, then :acknowledge.
+    def pf_change_requests(_action)
+      return pf_new_field_requests unless @field
+      return [[:update, @field], [:acknowledge, @field]] if action_name == 'acknowledge'
+      return [[:update, @field]] unless action_name == 'update'
+
+      [[:update, @field], *pf_toggle_requests(@field, pf_hash_param(:field).slice(:is_active).to_unsafe_h)]
     end
 
-    # admin_change_authorization: the field, or the row a save would create.
-    def pf_change_record(_action)
-      @field || PermissionForge::ResourceField.new(resource_id: @resource.id, name: @key)
+    # The row the save would create, as the change set builds it (privacy
+    # defaults included): nothing when the level makes no row.
+    def pf_new_field_requests
+      return [] if action_name == 'acknowledge' # nothing to acknowledge, nothing changes
+
+      copy = PermissionForge::PermissionSet.find(@permission_set.id)
+      changes = PermissionForge::Admin::ChangeSet.new(permission_set: copy, params: new_field_params(new_field_level)).changes
+      changes.select { |change| change.kind == :new_field }.map { |change| [:create, pf_change_copy(change.record)] }
+    end
+
+    # The level the request saves: the posted one (update), or the
+    # recommended mask (apply_recommendation).
+    def new_field_level
+      return pf_hash_param(:field)[:level].to_s if action_name == 'update'
+
+      @permission_set.is_muting ? 'mask' : 'masked'
+    end
+
+    def new_field_params(level)
+      { new_fields: { @resource.id.to_s => { @key => { 'level' => level } } } }
     end
 
     def pf_change_refused_path = field_path

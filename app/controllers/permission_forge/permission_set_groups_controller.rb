@@ -8,8 +8,8 @@ module PermissionForge
 
     before_action :set_group, except: %i[index create]
     before_action :reject_locked, only: %i[update destroy confirm_destroy add_set remove_set]
-    pf_authorize_changes create: :create, update: :update, duplicate: :clone, destroy: :destroy, add_set: :add_set,
-                         remove_set: :remove_set
+    pf_authorize_changes create: :create, update: :update, duplicate: :clone, destroy: :destroy, confirm_destroy: :destroy,
+                         add_set: :update, remove_set: :update
 
     def index
       load_index
@@ -90,10 +90,27 @@ module PermissionForge
 
     def group_page = permission_forge.group_path(@group)
 
-    # admin_change_authorization: the group (for add_set / remove_set the
-    # one whose list changes), or for a create the new one.
-    def pf_change_record(action)
-      action == :create ? PermissionForge::PermissionSetGroup.new(name: pf_text_param(:name)) : @group
+    # admin_change_authorization (ChangeAuthorization). Moving a set is an
+    # :update of the set, then :add_set / :remove_set of the groups; a copy
+    # also copies every set; deleting a group is one :destroy.
+    def pf_change_requests(action)
+      case action_name
+      when 'create' then [[:create, pf_change_new(PermissionForge::PermissionSetGroup, name: pf_text_param(:name), is_active: true)]]
+      when 'update' then [[:update, @group], *pf_toggle_requests(@group, pf_hash_param(:group))]
+      when 'duplicate' then pf_group_clone_requests(@group)
+      when 'add_set', 'remove_set' then pf_set_move_requests
+      else [[action, @group]]
+      end
+    end
+
+    def pf_set_move_requests
+      if action_name == 'add_set'
+        set = PermissionForge::PermissionSet.find(params[:permission_set_id])
+        [[:update, set], *pf_group_move_requests(set.permission_set_group_id, @group.id)]
+      else
+        set = @group.permission_sets.find(params[:permission_set_id])
+        [[:update, set], [:remove_set, @group]]
+      end
     end
 
     def pf_change_refused_path

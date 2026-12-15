@@ -17,55 +17,69 @@ module PermissionForge
       SET = -> { "/permission_sets/#{id_of(@set)}" }
       RES = -> { "#{instance_exec(&SET)}/resources/#{id_of(@resource)}" }
 
-      # site => [verb, path, params, action the hook is asked, the record it gets]
+      NONE = -> { {} }
+
+      # site => [verb, path, params, [[action, record], ...] asked in order]
+      # (a Class stands for a create's new record of that class).
       CASES = {
         'permission_sets#create' => [:post, -> { '/permission_sets' }, -> { { permission_set: { name: 'API set' } } },
-                                     :create, -> { PermissionForge::PermissionSet }],
-        'permission_sets#update' => [:patch, SET, -> { { permission_set: { description: 'wider' } } }, :update, -> { @set }],
-        'permission_sets#destroy' => [:delete, SET, -> { {} }, :destroy, -> { @set }],
-        'permission_sets#clone' => [:post, -> { "#{instance_exec(&SET)}/clone" }, -> { {} }, :clone, -> { @set }],
+                                     -> { [[:create, PermissionForge::PermissionSet]] }],
+        'permission_sets#update' => [:patch, SET, -> { { permission_set: { description: 'wider' } } }, -> { [[:update, @set]] }],
+        'permission_sets#destroy' => [:delete, SET, NONE, -> { [[:destroy, @set]] }],
+        'permission_sets#clone' => [:post, -> { "#{instance_exec(&SET)}/clone" }, NONE, -> { [[:clone, @set]] }],
         'resources#create' => [:post, -> { "#{instance_exec(&SET)}/resources" }, -> { { resource: { name: 'Supplier' } } },
-                               :create, -> { PermissionForge::Resource }],
-        'resources#update' => [:patch, RES, -> { { resource: { delete_access: true } } }, :update, -> { @resource }],
-        'resources#destroy' => [:delete, RES, -> { {} }, :destroy, -> { @resource }],
+                               -> { [[:create, PermissionForge::Resource]] }],
+        'resources#update' => [:patch, RES, -> { { resource: { delete_access: true } } }, -> { [[:update, @resource]] }],
+        'resources#destroy' => [:delete, RES, NONE, -> { [[:destroy, @resource]] }],
         'resources#generate_fields' => [:post, -> { "#{instance_exec(&RES)}/generate_fields" }, -> { { grant_all: true } },
-                                        :generate_fields, -> { @resource }],
+                                        -> { [[:generate_fields, @resource]] }],
         'resource_fields#create' => [:post, -> { "#{instance_exec(&RES)}/fields" }, -> { { resource_field: { name: 'phone' } } },
-                                     :create, -> { PermissionForge::ResourceField }],
+                                     -> { [[:create, PermissionForge::ResourceField]] }],
         'resource_fields#update' => [:patch, -> { "#{instance_exec(&RES)}/fields/#{id_of(@email)}" },
-                                     -> { { resource_field: { label: 'Wider' } } }, :update, -> { @email }],
-        'resource_fields#destroy' => [:delete, -> { "#{instance_exec(&RES)}/fields/#{id_of(@email)}" }, -> { {} },
-                                      :destroy, -> { @email }],
+                                     -> { { resource_field: { label: 'Wider' } } }, -> { [[:update, @email]] }],
+        'resource_fields#destroy' => [:delete, -> { "#{instance_exec(&RES)}/fields/#{id_of(@email)}" }, NONE,
+                                      -> { [[:destroy, @email]] }],
         'resource_actions#create' => [:post, -> { "#{instance_exec(&RES)}/actions" }, -> { { resource_action: { name: 'archive' } } },
-                                      :create, -> { PermissionForge::ResourceAction }],
+                                      -> { [[:create, PermissionForge::ResourceAction]] }],
         'resource_actions#update' => [:patch, -> { "#{instance_exec(&RES)}/actions/#{id_of(@action)}" },
-                                      -> { { resource_action: { label: 'Wider' } } }, :update, -> { @action }],
-        'resource_actions#destroy' => [:delete, -> { "#{instance_exec(&RES)}/actions/#{id_of(@action)}" }, -> { {} },
-                                       :destroy, -> { @action }],
+                                      -> { { resource_action: { label: 'Wider' } } }, -> { [[:update, @action]] }],
+        'resource_actions#destroy' => [:delete, -> { "#{instance_exec(&RES)}/actions/#{id_of(@action)}" }, NONE,
+                                       -> { [[:destroy, @action]] }],
         'permission_set_rules#create' => [:post, -> { "#{instance_exec(&RES)}/rules" },
                                           -> { { permission_set_rule: { name: 'Mine', field_name: 'name', operator: 'equal', field_value: 'x' } } },
-                                          :create, -> { PermissionForge::PermissionSetRule }],
+                                          -> { [[:create, PermissionForge::PermissionSetRule]] }],
         'permission_set_rules#update' => [:patch, -> { "#{instance_exec(&RES)}/rules/#{id_of(@rule)}" },
-                                          -> { { permission_set_rule: { field_value: 'y' } } }, :update, -> { @rule }],
-        'permission_set_rules#destroy' => [:delete, -> { "#{instance_exec(&RES)}/rules/#{id_of(@rule)}" }, -> { {} },
-                                           :destroy, -> { @rule }],
+                                          -> { { permission_set_rule: { field_value: 'y' } } }, -> { [[:update, @rule]] }],
+        'permission_set_rules#destroy' => [:delete, -> { "#{instance_exec(&RES)}/rules/#{id_of(@rule)}" }, NONE,
+                                           -> { [[:destroy, @rule]] }],
         'permission_set_groups#create' => [:post, -> { '/permission_set_groups' }, -> { { permission_set_group: { name: 'G' } } },
-                                           :create, -> { PermissionForge::PermissionSetGroup }],
+                                           -> { [[:create, PermissionForge::PermissionSetGroup]] }],
         'permission_set_groups#update' => [:patch, -> { "/permission_set_groups/#{id_of(@group)}" },
-                                           -> { { permission_set_group: { name: 'Renamed' } } }, :update, -> { @group }],
-        'permission_set_groups#destroy' => [:delete, -> { "/permission_set_groups/#{id_of(@group)}" }, -> { {} },
-                                            :destroy, -> { @group }],
-        'permission_set_groups#clone' => [:post, -> { "/permission_set_groups/#{id_of(@group)}/clone" }, -> { {} },
-                                          :clone, -> { @group }]
+                                           -> { { permission_set_group: { name: 'Renamed' } } }, -> { [[:update, @group]] }],
+        'permission_set_groups#destroy' => [:delete, -> { "/permission_set_groups/#{id_of(@group)}" }, NONE,
+                                            -> { [[:destroy, @group]] }],
+        'permission_set_groups#clone' => [:post, -> { "/permission_set_groups/#{id_of(@group)}/clone" }, NONE,
+                                          -> { [[:clone, @group], [:clone, @grouped]] }]
       }.freeze
 
+      # Why a mutating endpoint does not ask the hook — one of these, nothing else.
+      REASONS = {
+        assignment: 'who holds a set or belongs to a group: api_assignment_authorization, then admin_assignment_authorization',
+        no_write: 'answers without writing a row'
+      }.freeze
+
+      # site => [reason, verb, path, params] — each is called with every
+      # change refused, and must still succeed without asking.
       NOT_ASKED = {
-        'permission_set_users#create' => 'api_assignment_authorization, then admin_assignment_authorization',
-        'permission_set_users#destroy' => 'api_assignment_authorization, then admin_assignment_authorization',
-        'permission_set_users#bulk' => 'api_assignment_authorization, then admin_assignment_authorization',
-        'permission_set_group_users#create' => 'api_assignment_authorization, then admin_assignment_authorization',
-        'permission_set_group_users#destroy' => 'api_assignment_authorization, then admin_assignment_authorization',
-        'unmatched_routes#show' => 'the JSON 404 envelope; changes nothing'
+        'permission_set_users#create' => [:assignment, :post, -> { "#{instance_exec(&SET)}/users" }, -> { { user_id: create_user.id } }],
+        'permission_set_users#destroy' => [:assignment, :delete, -> { "#{instance_exec(&SET)}/users/#{id_of(@holding)}" }, NONE],
+        'permission_set_users#bulk' => [:assignment, :post, -> { "#{instance_exec(&SET)}/users/bulk" },
+                                        -> { { user_ids: [create_user.id], bulk_action: 'assign' } }],
+        'permission_set_group_users#create' => [:assignment, :post, -> { "/permission_set_groups/#{id_of(@group)}/users" },
+                                                -> { { user_id: create_user.id } }],
+        'permission_set_group_users#destroy' => [:assignment, :delete,
+                                                 -> { "/permission_set_groups/#{id_of(@group)}/users/#{id_of(@membership)}" }, NONE],
+        'unmatched_routes#show' => [:no_write, :post, -> { '/nothing_here' }, NONE]
       }.freeze
 
       setup do
@@ -76,10 +90,15 @@ module PermissionForge
         @rule = create_permission_set_rule(permission_set: @set, resource: @resource, field_name: 'name', operator: 'equal',
                                            field_value: 'a')
         @group = create_permission_set_group(name: 'Ops')
+        @grouped = create_permission_set(name: 'Grouped', permission_set_group: @group)
+        @holder = create_user
+        @holding = PermissionForge::PermissionSetUser.create!(user_id: @holder.id, permission_set: @set)
+        @member = create_user
+        @membership = PermissionForge::PermissionSetGroupUser.create!(user_id: @member.id, permission_set_group: @group)
         @calls = []
       end
 
-      test 'every mutating API route either asks admin_change_authorization or says why not' do
+      test 'every mutating API route either asks admin_change_authorization or names a reason it does not' do
         sites = PermissionForge::Engine.routes.routes.filter_map do |route|
           controller = route.defaults[:controller].to_s
           next if route.verb.blank? || route.verb == 'GET' || !controller.start_with?('permission_forge/api/')
@@ -89,15 +108,17 @@ module PermissionForge
 
         assert_empty sites - CASES.keys - NOT_ASKED.keys, 'classify the route in CASES (and ask the hook) or NOT_ASKED'
         assert_empty (CASES.keys + NOT_ASKED.keys) - sites, 'a stale entry'
+        assert_empty NOT_ASKED.values.map(&:first) - REASONS.keys, 'a reason outside REASONS'
       end
 
-      CASES.each do |site, (verb, path, params, action, record)|
-        test "#{site} asks admin_change_authorization #{action.inspect} after api_action_authorization; a refusal is a 403" do
+      CASES.each do |site, (verb, path, params, requests)|
+        test "#{site} asks admin_change_authorization its base action after api_action_authorization; a refusal is a 403" do
           order = []
           PermissionForge.configuration.api_action_authorization = ->(*) { order << :api_action_authorization }
           refuse_all(order)
           before = rows
           events = PermissionForge::AuditEvent.unscoped.count
+          action, = instance_exec(&requests).first
 
           public_send(verb, "#{ROOT}#{instance_exec(&path)}", params: instance_exec(&params), as: :json)
 
@@ -106,39 +127,138 @@ module PermissionForge
                        response.parsed_body['error'])
           assert_equal %i[api_action_authorization admin_change_authorization], order
           assert_equal [action], @calls.map(&:first)
-          expected = instance_exec(&record)
-          expected.is_a?(Class) ? assert_instance_of(expected, @calls.first.last) : assert_equal(expected, @calls.first.last)
           assert_equal before, rows, 'no row changed'
           assert_equal events + 1, PermissionForge::AuditEvent.unscoped.count, 'one event: the refusal'
           event = PermissionForge::AuditEvent.unscoped.order(:id).last
           assert_equal ['api.auth_failed', 'change_not_authorized', 'admin_change_authorization', action.to_s],
                        [event.event, *event.data.values_at('reason', 'hook', 'action')]
         end
+
+        test "#{site} asks every action of the change, in order, when each is allowed" do
+          allow_all
+
+          public_send(verb, "#{ROOT}#{instance_exec(&path)}", params: instance_exec(&params), as: :json)
+
+          assert_includes [200, 201, 204], response.status, response.body
+          assert_requests instance_exec(&requests)
+        end
+      end
+
+      NOT_ASKED.each do |site, (reason, verb, path, params)|
+        test "#{site} never asks admin_change_authorization (#{reason})" do
+          refuse_all
+
+          public_send(verb, "#{ROOT}#{instance_exec(&path)}", params: instance_exec(&params), as: :json)
+
+          assert_equal (reason == :no_write ? 404 : 2), (reason == :no_write ? response.status : response.status / 100),
+                       response.body
+          assert_empty @calls
+        end
+      end
+
+      # --- parameters inside an endpoint ------------------------------------
+
+      test 'a set created in a group asks :add_set of it; a set moved between groups :add_set and :remove_set' do
+        other = create_permission_set_group(name: 'Sales')
+        allow_all
+
+        post "#{ROOT}/permission_sets", params: { permission_set: { name: 'Grouped too', permission_set_group_id: @group.id } },
+                                        as: :json
+        assert_response :created
+        assert_requests [[:create, PermissionForge::PermissionSet], [:add_set, @group]]
+
+        @calls.clear
+        patch "#{ROOT}/permission_sets/#{id_of(@grouped)}", params: { permission_set: { permission_set_group_id: other.id } },
+                                                            as: :json
+        assert_response :ok
+        assert_requests [[:update, @grouped], [:add_set, other], [:remove_set, @group]]
+      end
+
+      test 'a refused :remove_set keeps the set in its group' do
+        refuse(:remove_set)
+
+        patch "#{ROOT}/permission_sets/#{id_of(@grouped)}", params: { permission_set: { permission_set_group_id: nil } },
+                                                            as: :json
+
+        assert_response :forbidden
+        assert_equal @group.id, @grouped.reload.permission_set_group_id
+      end
+
+      test 'switching is_active on any record asks :toggle after :update' do
+        allow_all
+        patch "#{ROOT}#{instance_exec(&SET)}", params: { permission_set: { is_active: false } }, as: :json
+        patch "/permission_forge/api/permission_set_groups/#{id_of(@group)}", params: { permission_set_group: { is_active: false } },
+                                                                              as: :json
+        patch "#{ROOT}#{instance_exec(&RES)}", params: { resource: { is_active: false } }, as: :json
+        patch "#{ROOT}#{instance_exec(&RES)}/fields/#{id_of(@email)}", params: { resource_field: { is_active: false } }, as: :json
+        patch "#{ROOT}#{instance_exec(&RES)}/actions/#{id_of(@action)}", params: { resource_action: { is_active: false } }, as: :json
+        patch "#{ROOT}#{instance_exec(&RES)}/rules/#{id_of(@rule)}", params: { permission_set_rule: { is_active: false } }, as: :json
+
+        toggled = @calls.filter_map { |action, record| record if action == :toggle }
+        expected = [@set, @group, @resource, @email, @action, @rule]
+        assert_equal(expected.map { |r| [r.class, r.id] }, toggled.map { |r| [r.class, r.id] })
+      end
+
+      test 'an unchanged is_active asks no :toggle' do
+        allow_all
+        patch "#{ROOT}#{instance_exec(&RES)}/fields/#{id_of(@email)}", params: { resource_field: { is_active: true } }, as: :json
+
+        assert_equal [:update], @calls.map(&:first)
+      end
+
+      test 'a refused :toggle leaves the record switched on' do
+        refuse(:toggle)
+
+        patch "#{ROOT}#{instance_exec(&RES)}/rules/#{id_of(@rule)}", params: { permission_set_rule: { is_active: false } }, as: :json
+
+        assert_response :forbidden
+        assert @rule.reload.is_active
+      end
+
+      test 'a create hands the hook a frozen copy: a hook that writes to it cannot change the stored row' do
+        PermissionForge.configuration.admin_change_authorization = lambda { |_controller, _action, record|
+          begin
+            record.is_permitted = true
+          rescue FrozenError
+            nil
+          end
+          @calls << record
+          true
+        }
+
+        post "#{ROOT}#{instance_exec(&RES)}/actions", params: { resource_action: { name: 'archive', is_permitted: false } }, as: :json
+
+        assert_response :created
+        assert @calls.first.frozen? && @calls.first.readonly?
+        assert_not PermissionForge::ResourceAction.find_by!(resource: @resource, name: 'archive').is_permitted
+      end
+
+      test 'generate_fields: a raising hook raises' do
+        PermissionForge.configuration.admin_change_authorization = ->(*) { raise ArgumentError, 'policy down' }
+
+        assert_raises(ArgumentError) { post "#{ROOT}#{instance_exec(&RES)}/generate_fields", as: :json }
       end
 
       test 'an update that switches the mode also asks :switch_mode; a refusal changes nothing' do
-        PermissionForge.configuration.admin_change_authorization = lambda { |_controller, action, _record|
-          @calls << action
-          action != :switch_mode
-        }
+        refuse(:switch_mode)
 
         patch "#{ROOT}#{instance_exec(&SET)}", params: { permission_set: { is_muting: true, name: 'Renamed' } }, as: :json
 
         assert_response :forbidden
-        assert_equal %i[update switch_mode], @calls
+        assert_equal %i[update switch_mode], @calls.map(&:first)
         assert_equal [false, 'Sales rep'], [@set.reload.is_muting, @set.name]
         assert_audit_event('api.auth_failed', permission_set_id: @set.id, data: { 'action' => 'switch_mode' })
       end
 
       test 'an update that changes a condition also asks :change_conditions; an unchanged one does not' do
-        PermissionForge.configuration.admin_change_authorization = ->(_c, action, _r) { @calls << action }
+        allow_all
 
         patch "#{ROOT}#{instance_exec(&SET)}", params: { permission_set: { allowed_hours_start: 9, allowed_hours_end: 17 } }, as: :json
         assert_response :ok
         patch "#{ROOT}#{instance_exec(&SET)}", params: { permission_set: { allowed_hours_start: 9, is_muting: false } }, as: :json
         assert_response :ok
 
-        assert_equal %i[update change_conditions update], @calls
+        assert_equal %i[update change_conditions update], @calls.map(&:first)
       end
 
       test 'a refusal by api_action_authorization never reaches the hook' do
@@ -188,13 +308,32 @@ module PermissionForge
         record.public_send(PermissionForge.configuration.api_record_identifier)
       end
 
-      def refuse_all(order = [])
+      def refuse_all(order = []) = refuse(*PermissionForge::ChangeAuthorization::ACTIONS, order:)
+
+      def allow_all = refuse
+
+      # Records every question; answers no to the actions listed.
+      def refuse(*refused, order: [])
         calls = @calls
         PermissionForge.configuration.admin_change_authorization = lambda { |_controller, action, record|
           order << :admin_change_authorization
           calls << [action, record]
-          false
+          !refused.include?(action)
         }
+      end
+
+      # Each asked [action, record] matches: a Class stands for a new
+      # (unsaved, read-only) record of that class.
+      def assert_requests(expected)
+        assert_equal expected.map(&:first), @calls.map(&:first)
+        expected.zip(@calls).each do |(_, want), (_, got)|
+          if want.is_a?(Class)
+            assert_instance_of want, got
+            assert got.new_record? && got.readonly?, 'a create hands over a read-only copy of the new record'
+          else
+            assert_equal [want.class, want.id], [got.class, got.id]
+          end
+        end
       end
 
       def rows

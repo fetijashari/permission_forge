@@ -22,7 +22,8 @@ module PermissionForge
     before_action :set_resource, except: %i[new create]
     before_action :reject_locked_set, only: %i[new create review apply sync destroy confirm_destroy]
     before_action :reject_locked_resource, only: %i[review apply sync destroy confirm_destroy]
-    pf_authorize_changes create: :create, review: :update, apply: :update, sync: :sync, destroy: :destroy
+    pf_authorize_changes create: :create, review: :update, apply: :update, sync: :generate_fields, destroy: :destroy,
+                         confirm_destroy: :destroy
 
     def new
       load_new_form
@@ -35,7 +36,8 @@ module PermissionForge
       return render(:new, status: :unprocessable_entity) if @error
 
       resource = build_resource(model, @preset)
-      redirect_to permission_forge.permission_set_resource_path(@permission_set, resource.name), notice: added_notice(resource)
+      redirect_to permission_forge.permission_set_resource_path(@permission_set, resource.name),
+                  notice: helpers.pf_added_resource_notice(resource, muting: @permission_set.is_muting)
     end
 
     def show
@@ -97,15 +99,22 @@ module PermissionForge
       permission_forge.permission_set_resource_path(@permission_set, @resource.name, tab: pf_tab_param(TABS))
     end
 
-    # admin_change_authorization: the Resource, or for a create the new one.
-    def pf_change_record(action)
-      return @resource unless action == :create
+    # admin_change_authorization (ChangeAuthorization). Review and save on a
+    # Resource page changes that Resource only (change_set). Sync fields adds
+    # rows for new columns (:generate_fields) or removes the rows of columns
+    # that are gone (:destroy of each).
+    def pf_change_requests(action)
+      case action_name
+      when 'create'
+        [[:create, pf_change_new(PermissionForge::Resource, resource_attributes(pf_text_param(:model_name), preset_param))]]
+      when 'review', 'apply'
+        [[:update, @resource], *pf_change_set_requests(@permission_set, pf_hash_param(:pf), resource: @resource)]
+      when 'sync'
+        return [[:generate_fields, @resource]] unless params[:op] == 'remove_missing'
 
-      PermissionForge::Resource.new(permission_set_id: @permission_set.id, name: pf_text_param(:model_name))
-    end
-
-    def pf_change_refused_path
-      @resource ? resource_path : permission_forge.permission_set_path(@permission_set)
+        PermissionForge::Admin::FieldRows.new(@resource).missing_fields.map { |row| [:destroy, row.field] }
+      else [[action, @resource]]
+      end
     end
 
     def reject_locked_set
@@ -116,8 +125,10 @@ module PermissionForge
       pf_reject_locked!(@resource, resource_path)
     end
 
+    # Only this Resource, its fields and actions: a Resource page never
+    # changes the set header or another Resource.
     def change_set
-      PermissionForge::Admin::ChangeSet.new(permission_set: @permission_set, params: pf_hash_param(:pf))
+      PermissionForge::Admin::ChangeSet.new(permission_set: @permission_set, params: pf_hash_param(:pf), resource: @resource)
     end
 
     def load_page
@@ -126,17 +137,12 @@ module PermissionForge
       @impact_people = []
       @lost = []
       @query = params[:q].to_s.strip
-      @filter = filter_param(@rows.filters)
+      @filter = params[:filter].presence_in(@rows.filters) || 'all'
       @rules = @resource.permission_set_rules.sort_by(&:created_at)
       @action_rows = PermissionForge::Admin::ActionRows.new(@resource)
     end
 
     # --- add resource ---------------------------------------------------------
-
-    def filter_param(filters)
-      filter = params[:filter]
-      filters.include?(filter) ? filter : 'all'
-    end
 
     def remove_missing_fields(rows)
       names = rows.missing_fields.map(&:name)
@@ -154,8 +160,7 @@ module PermissionForge
       @sensitive = PermissionForge::SensitiveColumns.new
       @existing = @permission_set.resources.pluck(:name)
       @presets = @permission_set.is_muting ? MUTING_PRESETS : GRANTING_PRESETS
-      preset = params[:preset]
-      @preset = @presets.include?(preset) ? preset : @presets.first
+      @preset = preset_param
       @selected = params[:model_name].to_s
     end
 
@@ -173,13 +178,9 @@ module PermissionForge
       t('permission_forge.errors.admin.resource_taken') if @existing.include?(params[:model_name])
     end
 
-    def added_notice(resource)
-      helpers.pf_added_resource_notice(resource, muting: @permission_set.is_muting)
-    end
-
     def build_resource(model, preset)
       ActiveRecord::Base.transaction do
-        resource = @permission_set.resources.create!(resource_attributes(model, preset))
+        resource = @permission_set.resources.create!(resource_attributes(model.name, preset))
         # Virtual fields get a row too, so a preset decides them like columns
         # instead of leaving them on the implicit grant.
         create_fields(model.managed_field_names, PRESET_LEVELS[preset], resource: resource)
@@ -188,8 +189,14 @@ module PermissionForge
       end
     end
 
-    def resource_attributes(model, preset)
-      { name: model.name, label: nil, is_active: true, is_editable: true }.merge(PRESET_FLAGS.fetch(preset, {}))
+    # The preset posted, if this set's direction offers it, else its first.
+    def preset_param
+      presets = @permission_set.is_muting ? MUTING_PRESETS : GRANTING_PRESETS
+      presets.include?(params[:preset]) ? params[:preset] : presets.first
+    end
+
+    def resource_attributes(name, preset)
+      { name: name, label: nil, is_active: true, is_editable: true }.merge(PRESET_FLAGS.fetch(preset, {}))
     end
 
     # Creates ResourceFields for columns and virtual fields at a level, applying
