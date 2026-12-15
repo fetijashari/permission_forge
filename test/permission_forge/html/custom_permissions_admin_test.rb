@@ -213,6 +213,7 @@ module PermissionForge
         get pf("/permission_sets/#{@set.id}"), params: { tab: 'custom_permissions' }
         assert_response :success
         assert_includes CGI.unescapeHTML(response.body), I18n.t('permission_forge.permission_sets.custom_permissions_tab.missing_table')
+        assert_select '#pf-set-savebar.pf-savebar--quiet', 1, 'no switch to save: the bar serves the header alone'
 
         post pf("/permission_sets/#{@set.id}/review"), params: { pf: { custom_permissions: { KEY => '1' } } }
         assert_response :redirect

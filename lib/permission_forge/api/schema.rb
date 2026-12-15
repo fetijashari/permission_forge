@@ -128,12 +128,12 @@ module PermissionForge
           permission_sets_count: :integer, active_sets_count: :integer, resources_count: :integer,
           rules_count: :integer, groups_count: :integer, users_count: :integer
         },
-        # Services::BulkPermissionSetAssignment's counts, its Cache::Outcome
-        # and the ids that named nobody. `invalidated` is null inside a
-        # caller's transaction.
         # A key the application declares (CustomPermissions::Entry): label
         # and description in the request's locale.
         custom_permission_key: { key: :string, label: :string, description: :string?, category: :string? },
+        # Services::BulkPermissionSetAssignment's counts, its Cache::Outcome
+        # and the ids that named nobody. `invalidated` is null inside a
+        # caller's transaction.
         bulk_assignment: {
           assigned: :integer, revoked: :integer, invalidated: :integer?,
           cache: CACHE,
