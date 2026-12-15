@@ -302,6 +302,10 @@ sq:
           created: "%{actor} krijoi Grupin e lejeve %{record}."
           destroyed: "%{actor} fshiu Grupin e lejeve %{record}."
           updated: "%{actor} ndryshoi Grupin e lejeve %{record}."
+        permission_set_custom_permission:
+          created: "%{actor} shtoi lejen e personalizuar %{record} te %{set}."
+          destroyed: "%{actor} hoqi lejen e personalizuar %{record} nga %{set}."
+          updated: "%{actor} ndryshoi lejen e personalizuar %{record} te %{set}."
         permission_set_group:
           cloned: "%{actor} krijoi grupimin %{record} si kopje."
           created: "%{actor} krijoi grupimin %{record}."
@@ -2622,12 +2626,14 @@ sq:
         is_muting: Heshtës
         is_permitted: I lejuar
         join_type: Bashkimi
+        key: Çelësi
         label: Etiketa
         mask_access: Maskim
         mask_strategy: Strategjia e maskimit
         modify_all: Ndrysho të gjitha
         name: Emri
         operator: Kushti
+        permission_set: Grupi i lejeve
         permission_set_group: Permission Set Group
         read_access: Lexim
         requires_session_flag: Flamuri i sesionit
@@ -2651,6 +2657,17 @@ sq:
         invalid_ip_entry: përmban “%{entry}”, që nuk është adresë IP ose diapazon
           CIDR
         name_taken: përdoret tashmë nga një Grup lejesh tjetër
+      permission_set_custom_permission:
+        immutable: 'nuk mund të ndryshohet pasi leja e personalizuar është ruajtur:
+          hiqeni dhe shtoni një tjetër'
+        invalid_key: nuk është çelës leje e personalizuar (dy ose më shumë segmente
+          të ndara me pika, me shkronja të vogla, shifra dhe nënvija, secili që fillon
+          me shkronjë)
+        set_missing: duhet të jetë një Grup lejesh ekzistues
+        taken: e ka tashmë ky Grup lejesh
+        tenant_mismatch: i përket një qiramarrësi tjetër nga leja e personalizuar
+        undeclared_key: 'nuk është deklaruar: deklarojeni me config.custom_permission
+          në një inicializues'
       permission_set_group_user:
         taken: është tashmë anëtar i këtij grupi
       permission_set_rule:

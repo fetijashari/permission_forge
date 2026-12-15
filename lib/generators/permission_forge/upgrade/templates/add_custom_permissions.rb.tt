@@ -1,0 +1,90 @@
+class PermissionForgeAddCustomPermissions < ActiveRecord::Migration<%= migration_version %>
+  # Creates the table of the custom permissions a Permission Set holds
+  # (docs/custom-permissions.md). Every step is guarded, so running it
+  # against an install that already has the table (one made by the 0.16
+  # install generator) changes nothing. Key columns take the types the
+  # install already uses (a UUID or string key must not be truncated by a
+  # bigint column).
+  def up
+    create_custom_permissions unless table_exists?(:<%= table_prefix %>permission_set_custom_permissions)
+    add_tenant_column
+    add_custom_permission_indexes
+    add_foreign_key_once
+  end
+
+  # `up` may have changed nothing because the install already owned the
+  # table, and the rows are grants: a rollback must never drop them.
+  def down
+    raise ActiveRecord::IrreversibleMigration,
+          'permission_forge_add_custom_permissions does not drop the permission_set_custom_permissions table on ' \
+          'rollback: its rows are grants. Remove it deliberately, by hand, if you really mean to.'
+  end
+
+  private
+
+  def create_custom_permissions
+    create_table :<%= table_prefix %>permission_set_custom_permissions do |t|
+      t.string   :uuid, null: false
+      t.column   :permission_set_id, permission_set_key_type, null: false
+      t.string   :key, limit: 100, null: false
+      t.boolean  :is_active, null: false, default: true
+<% if tenant_column %>      t.column   :<%= tenant_column %>, tenant_key_type
+<% end %>      t.column   :created_by_id, user_key_type
+      t.column   :updated_by_id, user_key_type
+      t.timestamps
+
+      # In the CREATE TABLE, so the foreign key finds its index there (MySQL).
+      t.index %i[permission_set_id key], unique: true, name: 'idx_pf_pset_custom_perms_unique'
+      t.foreign_key :<%= table_prefix %>permission_sets, column: :permission_set_id
+    end
+  end
+
+  # A table made by an earlier run without tenancy gets the column before its index.
+  def add_tenant_column
+<% if tenant_column %>    add_column_once :<%= table_prefix %>permission_set_custom_permissions, :<%= tenant_column %>, tenant_key_type
+<% end %>  end
+
+  # The unique index leads with permission_set_id, so the foreign key needs
+  # no index of its own.
+  def add_custom_permission_indexes
+    table = :<%= table_prefix %>permission_set_custom_permissions
+    add_index_once table, :uuid, unique: true, name: 'idx_pf_pset_custom_perms_uuid'
+    add_index_once table, %i[permission_set_id key], unique: true, name: 'idx_pf_pset_custom_perms_unique'
+<% if tenant_column %>    add_index_once table, :<%= tenant_column %>, name: 'idx_pf_pset_custom_perms_tenant'
+<% end %>  end
+
+  # A table that is there without the foreign key (made by hand) gets it.
+  def add_foreign_key_once
+    table = :<%= table_prefix %>permission_set_custom_permissions
+    return if foreign_key_exists?(table, column: :permission_set_id)
+
+    add_foreign_key table, :<%= table_prefix %>permission_sets, column: :permission_set_id
+  end
+
+  # The type of the install's other references to a Permission Set.
+  def permission_set_key_type
+    key_type_of(:<%= table_prefix %>resources, :permission_set_id)
+  end
+
+  def user_key_type
+    key_type_of(:<%= table_prefix %>permission_sets, :created_by_id)
+  end
+
+  def tenant_key_type
+<% if tenant_column %>    key_type_of(:<%= table_prefix %>permission_sets, :<%= tenant_column %>)
+<% else %>    :bigint
+<% end %>  end
+
+  def key_type_of(table, column)
+    existing = table_exists?(table) && connection.columns(table).find { |c| c.name == column.to_s }
+    existing ? existing.sql_type : :bigint
+  end
+
+  def add_column_once(table, column, type)
+    add_column table, column, type unless column_exists?(table, column)
+  end
+
+  def add_index_once(table, columns, **options)
+    add_index table, columns, **options unless index_name_exists?(table, options[:name])
+  end
+end

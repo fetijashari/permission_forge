@@ -44,6 +44,7 @@ module PermissionForge
         'PermissionForge::ResourceField' => %i[resource],
         'PermissionForge::ResourceAction' => %i[resource],
         'PermissionForge::PermissionSetRule' => %i[resource permission_set],
+        'PermissionForge::PermissionSetCustomPermission' => %i[permission_set],
         'PermissionForge::PermissionSetUser' => %i[permission_set],
         'PermissionForge::PermissionSetGroupUser' => %i[permission_set_group]
       }.freeze

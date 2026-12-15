@@ -20,7 +20,7 @@ module PermissionForge
 
         def call
           [duplicate_fields, duplicate_actions, dependency_violations, unknown_models, unknown_fields,
-           unknown_mask_strategies].compact
+           unknown_mask_strategies, undeclared_custom_permissions].compact
         end
 
         private
@@ -160,6 +160,38 @@ module PermissionForge
           resource = field.resource
           "#{resource.permission_set.name} › #{resource.name}.#{field.name}: #{field.mask_strategy.inspect} · " \
             "#{people(resource.permission_set_id)}"
+        end
+
+        # Custom permission rows whose key no `config.custom_permission`
+        # declares (the declaration was removed or renamed). They are
+        # stored, editable and removable, and no check reads them in this
+        # release. Low when one is active in a granting set (it grants again
+        # as soon as the key is declared again), otherwise Info. Nothing
+        # while the table is not there (the upgrade not run yet).
+        def undeclared_custom_permissions
+          model = PermissionForge::PermissionSetCustomPermission
+          return unless model.table?
+
+          rows = model.includes(:permission_set).undeclared
+          return if rows.empty?
+
+          severity = rows.any? { |row| granting_custom_permission?(row) } ? :low : :info
+          finding(severity, :undeclared_custom_permissions, 'Custom permissions nobody declares',
+                  'No config.custom_permission declares these keys any more, so the rows grant or mute nothing that is ' \
+                  'checked. Declaring the key again brings them back as stored: remove the rows, or declare the key ' \
+                  'again if they are still meant.',
+                  items: rows.map { |row| undeclared_custom_permission_item(row) })
+        end
+
+        def granting_custom_permission?(row)
+          set = row.permission_set
+          row.is_active && set && !set.is_muting
+        end
+
+        def undeclared_custom_permission_item(row)
+          set = row.permission_set
+          state = row.is_active ? '' : ' (inactive)'
+          "#{set&.name}#{' (muting)' if set&.is_muting} › #{row.key}#{state} · #{people(row.permission_set_id)}"
         end
 
         # The one definition of "a model with a table" (PermissionForge::ModelLookup).

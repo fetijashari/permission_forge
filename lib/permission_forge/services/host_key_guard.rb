@@ -69,8 +69,9 @@ module PermissionForge
           columns + tenant_scoped_models.map { |model| [model, tenant_column, config.tenant_model] }
         end
 
-        # The audit log is tenant-scoped as well (a truncated tenant id would
-        # show one tenant another's events); it is checked only once its table
+        # The custom permission rows and the audit log are tenant-scoped as
+        # well (a truncated tenant id would hand one tenant another's grants,
+        # or show it another's events); each is checked only once its table
         # exists, so an install that has not run the upgrade yet keeps the
         # rest of the check. Asked of the model itself, not of DatabaseReach:
         # a check that cannot look raises to verify!'s rescue, which passes
@@ -81,7 +82,7 @@ module PermissionForge
                     PermissionForge::PermissionSetGroup, PermissionForge::PermissionSetGroupUser,
                     PermissionForge::Resource, PermissionForge::ResourceField,
                     PermissionForge::ResourceAction, PermissionForge::PermissionSetRule]
-          PermissionForge::AuditEvent.table_exists? ? models + [PermissionForge::AuditEvent] : models
+          models + [PermissionForge::PermissionSetCustomPermission, PermissionForge::AuditEvent].select(&:table_exists?)
         end
 
         def mismatch(model, column, host_name)

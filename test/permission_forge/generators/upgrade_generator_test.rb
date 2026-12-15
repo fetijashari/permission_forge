@@ -102,11 +102,53 @@ module PermissionForge
         end
       end
 
-      test 'generated migrations are valid Ruby' do
+      test 'custom permissions migration honours the prefix and the configured tenant column' do
+        PermissionForge.configuration.table_name_prefix = 'acl_'
+
+        run_generator ['--tenant-column=account_id']
+
+        assert_migration 'db/migrate/permission_forge_add_custom_permissions.rb' do |content|
+          assert_match 'unless table_exists?(:acl_permission_set_custom_permissions)', content
+          assert_match 't.foreign_key :acl_permission_sets, column: :permission_set_id', content
+          assert_match 'key_type_of(:acl_resources, :permission_set_id)', content
+          assert_match 'key_type_of(:acl_permission_sets, :created_by_id)', content
+          assert_match(/t\.column\s+:account_id, tenant_key_type/, content)
+          assert_match 'add_column_once :acl_permission_set_custom_permissions, :account_id, tenant_key_type', content
+          assert_match "add_index_once table, :account_id, name: 'idx_pf_pset_custom_perms_tenant'", content
+          assert_match 'key_type_of(:acl_permission_sets, :account_id)', content
+        end
+      end
+
+      test 'custom permissions migration follows the configured tenant model, and has no tenant column without tenancy' do
         PermissionForge.configuration.table_name_prefix = ''
         run_generator
+        assert_migration 'db/migrate/permission_forge_add_custom_permissions.rb' do |content|
+          assert_no_match(/account_id|idx_pf_pset_custom_perms_tenant/, content)
+          assert_match 'create_table :permission_set_custom_permissions', content
+        end
 
-        %w[add_resource_fields_unique_index add_admin_ui_columns add_audit_events].each do |name|
+        prepare_destination
+        PermissionForge.configuration.tenant_model = 'Billing::Org'
+        run_generator
+        assert_migration 'db/migrate/permission_forge_add_custom_permissions.rb', /t\.column\s+:org_id, tenant_key_type/
+      end
+
+      test 'run again with --skip, the generator keeps the migrations already there and adds none twice' do
+        PermissionForge.configuration.table_name_prefix = ''
+        run_generator
+        first = Dir[File.join(destination_root, 'db/migrate/*.rb')]
+
+        run_generator ['--skip']
+
+        assert_equal first, Dir[File.join(destination_root, 'db/migrate/*.rb')]
+        assert_equal 4, first.size
+      end
+
+      test 'generated migrations are valid Ruby' do
+        PermissionForge.configuration.table_name_prefix = ''
+        run_generator ['--tenant-column=account_id']
+
+        %w[add_resource_fields_unique_index add_admin_ui_columns add_audit_events add_custom_permissions].each do |name|
           assert_migration "db/migrate/permission_forge_#{name}.rb" do |content|
             assert RubyVM::InstructionSequence.compile(content)
           end

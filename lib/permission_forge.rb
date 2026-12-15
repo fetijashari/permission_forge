@@ -76,7 +76,7 @@ module PermissionForge
   # host's config/initializers have run, and there is nothing to rebind.
   MODEL_NAMES = %i[
     PermissionSet PermissionSetUser PermissionSetGroup PermissionSetGroupUser
-    Resource ResourceField ResourceAction PermissionSetRule AuditEvent
+    Resource ResourceField ResourceAction PermissionSetRule PermissionSetCustomPermission AuditEvent
   ].freeze
 
   # ExecutionState slot (fiber-local): when truthy, Level 1 auto-scoping and

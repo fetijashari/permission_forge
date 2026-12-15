@@ -5,14 +5,14 @@ require 'test_helper'
 module PermissionForge
   # UniqueConflict names the validation error a uniqueness race would have
   # shown, from the index the adapter's RecordNotUnique names. The first
-  # test enumerates: every unique index of the nine tables, but a table's
+  # test enumerates: every unique index of the ten tables, but a table's
   # uuid index, must be backed by a uniqueness validation it can name — a
   # new unique index without one (its race would be answered with the
   # generic message only) fails here by table and columns.
   class UniqueConflictTest < ActiveSupport::TestCase
     UUID_INDEX = %w[uuid].freeze
 
-    test 'every unique index of the nine tables, but the uuid indexes, is backed by a uniqueness validation' do
+    test 'every unique index of the ten tables, but the uuid indexes, is backed by a uniqueness validation' do
       missing = PermissionForge::TestModels.all.flat_map do |model|
         unique_indexes(model).reject { |index| Array(index.columns).map(&:to_s) == UUID_INDEX }
                              .reject { |index| UniqueConflict.conflict_for(model, index) }
@@ -31,12 +31,14 @@ module PermissionForge
       create_resource_field(resource: resource, name: 'email')
       create_permission_set_user(user: user, permission_set: set)
       PermissionForge::PermissionSetGroupUser.create!(permission_set_group: group, user: user)
+      create_permission_set_custom_permission(permission_set: set, key: 'reports.sales_dashboard.view')
 
       twins = [
         PermissionForge::Resource.new(permission_set: set, name: 'Customer'),
         PermissionForge::ResourceField.new(resource: resource, name: 'email', label: 'E'),
         PermissionForge::PermissionSetUser.new(permission_set: set, user: user),
-        PermissionForge::PermissionSetGroupUser.new(permission_set_group: group, user: user)
+        PermissionForge::PermissionSetGroupUser.new(permission_set_group: group, user: user),
+        PermissionForge::PermissionSetCustomPermission.new(permission_set: set, key: 'reports.sales_dashboard.view')
       ]
       twins.each do |twin|
         twin.validate

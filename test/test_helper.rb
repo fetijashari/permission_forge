@@ -268,6 +268,15 @@ module ActiveSupport
       }.merge(attrs))
     end
 
+    # Declares the key first when nobody has (test_helper's setup forgets
+    # every declaration).
+    def create_permission_set_custom_permission(permission_set:, key: 'reports.sales_dashboard.view', **attrs)
+      unless PermissionForge.custom_permissions.declared?(key) || !PermissionForge::CustomPermissions.key?(key)
+        PermissionForge.configure { |config| config.custom_permission key }
+      end
+      PermissionForge::PermissionSetCustomPermission.create!({ permission_set: permission_set, key: key }.merge(attrs))
+    end
+
     def create_permission_set_rule(permission_set:, resource:, **attrs)
       PermissionForge::PermissionSetRule.create!({
         uuid: SecureRandom.uuid,

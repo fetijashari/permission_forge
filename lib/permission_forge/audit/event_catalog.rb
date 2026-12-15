@@ -94,7 +94,8 @@ module PermissionForge
 
       # --- the catalogue of the first release ------------------------------------------
 
-      %w[permission_set resource resource_field resource_action permission_set_rule permission_set_group]
+      %w[permission_set resource resource_field resource_action permission_set_rule permission_set_group
+         permission_set_custom_permission]
         .product(%w[created updated destroyed]).each { |model, verb| register("#{model}.#{verb}", category: 'change') }
 
       %w[permission_set.cloned permission_set_group.cloned assignment.granted assignment.changed assignment.revoked assignment.reviewed

@@ -34,6 +34,16 @@ module PermissionForge
     has_many :resources, class_name: 'PermissionForge::Resource', dependent: :destroy, extend: Concerns::AuditedCollection
     has_many :permission_set_rules, class_name: 'PermissionForge::PermissionSetRule', dependent: :destroy,
                                     extend: Concerns::AuditedCollection
+    # The custom permissions the set holds (granted, or muted by a Muting
+    # Permission Set). Their table may not be there yet (code deployed
+    # before the migration), and with a current tenant even building this
+    # relation reads the table's columns: callers ask
+    # PermissionSetCustomPermission.table? first. Destroying a set does
+    # (the callback below, which runs before `dependent: :destroy`), so it
+    # never fails on a missing table.
+    before_destroy :no_custom_permissions_without_table
+    has_many :custom_permissions, class_name: 'PermissionForge::PermissionSetCustomPermission', dependent: :destroy,
+                                  inverse_of: :permission_set, extend: Concerns::AuditedCollection
     has_many :permission_set_users, class_name: 'PermissionForge::PermissionSetUser', dependent: :destroy,
                                     inverse_of: :permission_set, extend: Concerns::AuditedCollection
     has_many :users, through: :permission_set_users, dependent: :destroy, extend: Concerns::AuditedCollection
@@ -210,6 +220,14 @@ module PermissionForge
     end
 
     private
+
+    # Without the table there is nothing to destroy: the association is
+    # marked loaded and empty, so `dependent: :destroy` asks no query.
+    def no_custom_permissions_without_table
+      return if PermissionForge::PermissionSetCustomPermission.table?
+
+      association(:custom_permissions).target = []
+    end
 
     def normalize_allowed_ips
       self.allowed_ips = allowed_ip_list.join(',').presence

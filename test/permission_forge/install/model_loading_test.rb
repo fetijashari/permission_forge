@@ -90,9 +90,9 @@ module PermissionForge
         # A reload runs the prepare callbacks again (Rails runs them after the
         # reloader's run and once more from reload!), on the reloaded class.
         assert_operator result['to_prepare_runs_after_reload'], :>, 1, 'to_prepare ran again after the reload'
-        assert_equal 9, result['eager']['loaded'], 'eager loading loads every model'
+        assert_equal 10, result['eager']['loaded'], 'eager loading loads every model'
         %w[booted eager reloaded].each { |stage| assert_configured(result[stage], stage) }
-        assert_equal 9, result['reloaded']['loaded'], 'the models were loaded again after the reload'
+        assert_equal 10, result['reloaded']['loaded'], 'the models were loaded again after the reload'
         assert_empty result['booted']['object_ids'] & result['reloaded']['object_ids'], 'a reload gives new classes'
         assert result['permission_models_are_current'], 'the engine resolves the reloaded classes'
         assert_empty result['redefined'], "the gem redefined association methods:\n#{result['redefined'].join("\n")}"
@@ -122,7 +122,8 @@ module PermissionForge
       REQUIRED = {
         'PermissionSet' => %w[account], 'PermissionSetUser' => %w[account user], 'PermissionSetGroup' => %w[account],
         'PermissionSetGroupUser' => %w[account user], 'Resource' => %w[account], 'ResourceField' => %w[account],
-        'ResourceAction' => %w[account], 'PermissionSetRule' => %w[account], 'AuditEvent' => []
+        'ResourceAction' => %w[account], 'PermissionSetRule' => %w[account], 'PermissionSetCustomPermission' => %w[account],
+        'AuditEvent' => []
       }.freeze
       OPTIONAL = {
         'PermissionSet' => %w[created_by permission_set_group updated_by],
@@ -131,7 +132,8 @@ module PermissionForge
         'PermissionSetGroupUser' => %w[created_by permission_set_group updated_by],
         'Resource' => %w[created_by permission_set updated_by],
         'ResourceField' => %w[created_by resource updated_by], 'ResourceAction' => %w[created_by resource updated_by],
-        'PermissionSetRule' => %w[created_by permission_set resource updated_by], 'AuditEvent' => %w[account]
+        'PermissionSetRule' => %w[created_by permission_set resource updated_by],
+        'PermissionSetCustomPermission' => %w[created_by permission_set updated_by], 'AuditEvent' => %w[account]
       }.freeze
 
       test 'the models\' belongs_to validations do not follow the host\'s belongs_to_required_by_default' do
@@ -205,7 +207,7 @@ module PermissionForge
         assert_equal 'PfLoadMember', facts['user_class'], "#{stage}: PermissionSetUser#user"
         assert_equal 'PfLoadMember', facts['group_user_class'], "#{stage}: PermissionSetGroupUser#user"
         assert_equal ['PfLoadAuditor'], facts['created_by_classes'], "#{stage}: created_by"
-        assert_equal 9, facts['tenant_scoped'], "#{stage}: every model is tenant scoped"
+        assert_equal 10, facts['tenant_scoped'], "#{stage}: every model is tenant scoped"
         assert_equal [1], facts['default_scopes'], "#{stage}: once"
         assert facts['table_names'].all? { |name| name.start_with?('pfx_') }, "#{stage}: #{facts['table_names']}"
       end

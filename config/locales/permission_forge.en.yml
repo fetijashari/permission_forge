@@ -293,6 +293,10 @@ en:
           created: "%{actor} created the Permission Set %{record}."
           destroyed: "%{actor} deleted the Permission Set %{record}."
           updated: "%{actor} changed the Permission Set %{record}."
+        permission_set_custom_permission:
+          created: "%{actor} added the custom permission %{record} to %{set}."
+          destroyed: "%{actor} removed the custom permission %{record} from %{set}."
+          updated: "%{actor} changed the custom permission %{record} in %{set}."
         permission_set_group:
           cloned: "%{actor} created the Permission Set Group %{record} as a copy."
           created: "%{actor} created the Permission Set Group %{record}."
@@ -2556,12 +2560,14 @@ en:
         is_muting: Muting
         is_permitted: Permitted
         join_type: Join
+        key: Key
         label: Label
         mask_access: Mask
         mask_strategy: Mask strategy
         modify_all: Modify All
         name: Name
         operator: Condition
+        permission_set: Permission Set
         permission_set_group: Permission Set Group
         read_access: Read
         requires_session_flag: Session flag
@@ -2584,6 +2590,16 @@ en:
         invalid_ip_entry: contains “%{entry}”, which is not an IP address or CIDR
           range
         name_taken: is already used by another Permission Set
+      permission_set_custom_permission:
+        immutable: 'cannot change once the custom permission is stored: remove it
+          and add another'
+        invalid_key: is not a custom permission key (two or more dot-separated segments
+          of lower-case letters, digits and underscores, each starting with a letter)
+        set_missing: must be an existing Permission Set
+        taken: is already held by this Permission Set
+        tenant_mismatch: belongs to another tenant than the custom permission
+        undeclared_key: 'is not declared: declare it with config.custom_permission
+          in an initializer'
       permission_set_group_user:
         taken: is already a member of this group
       permission_set_rule:

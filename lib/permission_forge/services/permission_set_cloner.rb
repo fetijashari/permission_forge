@@ -1,7 +1,7 @@
 module PermissionForge
   module Services
     # Deep-copies a Permission Set: its resources with their fields, actions
-    # and rules — never its assignments. Every copied row is created by an
+    # and rules, and its custom permissions — never its assignments. Every copied row is created by an
     # audited save credited to whoever makes the copy (Clonable), and the copy
     # records `permission_set.cloned` naming its source; all of it shares one
     # correlation id (an enclosing Audit.correlate block's, if any).
@@ -36,6 +36,7 @@ module PermissionForge
           @permission_set.class.transaction do
             cloned = copy(@permission_set, **@attrs)
             clone_resources(cloned)
+            clone_custom_permissions(cloned)
             record_clone(cloned)
             cloned
           end
@@ -74,6 +75,15 @@ module PermissionForge
         copyable(resource.resource_actions).group_by(&:name).each_value do |rows|
           copy(rows.first, resource: cloned_resource, **combined_action_flags(rows))
         end
+      end
+
+      # Each row as stored, in id order: a key no longer declared is copied
+      # too (KeepsCopiedValues), so the copy holds what the original holds.
+      # Nothing to copy while the table is not there.
+      def clone_custom_permissions(target_set)
+        return unless PermissionForge::PermissionSetCustomPermission.table?
+
+        @permission_set.custom_permissions.order(:id).each { |row| copy(row, permission_set: target_set) }
       end
 
       def copyable(rows)

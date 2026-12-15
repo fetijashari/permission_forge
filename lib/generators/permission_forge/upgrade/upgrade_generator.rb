@@ -18,7 +18,10 @@ module PermissionForge
     # index that new installs get by default; adds the nullable
     # resource_fields.sensitive_acknowledged_at column used by the admin UI's
     # privacy audit ("This is intended"); creates the audit_events table and
-    # the review/reason columns (see add_audit_events.rb.tt).
+    # the review/reason columns (see add_audit_events.rb.tt); creates the
+    # permission_set_custom_permissions table (0.16, add_custom_permissions.rb.tt).
+    # Every migration is guarded: run it again with `--skip` after an
+    # upgrade to get only the migrations an install does not have yet.
     class UpgradeGenerator < Rails::Generators::Base
       include ActiveRecord::Generators::Migration
 
@@ -27,7 +30,7 @@ module PermissionForge
       class_option :table_prefix, type: :string, default: nil,
                                   desc: 'Table name prefix (default: the configured PermissionForge.table_name_prefix)'
       class_option :tenant_column, type: :string, default: nil,
-                                   desc: 'Tenant column of the audit table (default: the configured tenant column, if any)'
+                                   desc: 'Tenant column of the audit and custom permission tables (default: the configured tenant column, if any)'
 
       def copy_migration
         migration_template 'add_resource_fields_unique_index.rb.tt',
@@ -45,6 +48,12 @@ module PermissionForge
       def copy_audit_events_migration
         migration_template 'add_audit_events.rb.tt',
                            'db/migrate/permission_forge_add_audit_events.rb'
+      end
+
+      # The custom permissions a Permission Set holds (0.16). Guarded: safe to re-run.
+      def copy_custom_permissions_migration
+        migration_template 'add_custom_permissions.rb.tt',
+                           'db/migrate/permission_forge_add_custom_permissions.rb'
       end
 
       private

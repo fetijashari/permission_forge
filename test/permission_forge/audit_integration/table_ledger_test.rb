@@ -15,9 +15,9 @@ module PermissionForge
         @field = create_resource_field(resource: @resource, name: 'email')
       end
 
-      test 'the ledger covers the eight audited models' do
-        assert_equal %w[PermissionSet PermissionSetGroup PermissionSetGroupUser PermissionSetRule PermissionSetUser Resource
-                        ResourceAction ResourceField], TableLedger.models.map { |model| model.name.demodulize }.sort
+      test 'the ledger covers the nine audited models' do
+        assert_equal %w[PermissionSet PermissionSetCustomPermission PermissionSetGroup PermissionSetGroupUser PermissionSetRule
+                        PermissionSetUser Resource ResourceAction ResourceField], TableLedger.models.map { |model| model.name.demodulize }.sort
       end
 
       test 'audited writes are explained' do

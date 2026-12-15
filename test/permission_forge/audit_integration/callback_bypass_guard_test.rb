@@ -47,9 +47,9 @@ module PermissionForge
       GLOBS = %w[lib/**/*.rb lib/**/*.rake lib/**/*.tt app/**/*.rb app/**/*.erb].freeze
 
       COLLECTIONS = %w[permission_set_users permission_set_group_users permission_sets resources resource_fields resource_actions
-                       permission_set_rules].freeze
+                       permission_set_rules custom_permissions].freeze
       COLLECTION_IDS = %w[permission_set_user permission_set_group_user permission_set resource resource_field resource_action
-                          permission_set_rule].freeze
+                          permission_set_rule custom_permission].freeze
       NOT_A_DEFINITION = '(?<!def[ ])(?<!def[ ]self\.)'
       # A name as a call or a symbol, never a constant path's tail (Foo::touch).
       NAME_START = '(?<!::)(?<![\w-])'

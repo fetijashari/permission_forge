@@ -58,11 +58,12 @@ module PermissionForge
       SET_OF_RESOURCE = ->(record) { record.audit_associated(:resource)&.audit_permission_set }
       PERMISSION_SET = {
         'permission_set' => ->(record) { record },
-        'resource' => OWN_SET, 'permission_set_rule' => OWN_SET, 'permission_set_user' => OWN_SET,
+        'resource' => OWN_SET, 'permission_set_rule' => OWN_SET, 'permission_set_user' => OWN_SET, 'permission_set_custom_permission' => OWN_SET,
         'resource_field' => SET_OF_RESOURCE, 'resource_action' => SET_OF_RESOURCE
       }.freeze
 
-      # How the record is labelled, by model key; the default is its name.
+      # How the record is labelled, by model key; the default is its name (a
+      # custom permission row: its key).
       QUALIFIED_NAME = ->(record) { [record.audit_associated(:resource)&.name, record.name].compact.join('.') }
       PERSON_NAME = lambda { |record|
         user = record.audit_associated(:user)
@@ -70,6 +71,7 @@ module PermissionForge
       }
       LABELS = {
         'resource_field' => QUALIFIED_NAME, 'resource_action' => QUALIFIED_NAME,
+        'permission_set_custom_permission' => lambda(&:key),
         'permission_set_user' => PERSON_NAME, 'permission_set_group_user' => PERSON_NAME
       }.freeze
 

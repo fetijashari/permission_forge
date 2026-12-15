@@ -3,7 +3,7 @@ require_relative 'tenancy_test_helper'
 
 module PermissionForge
   module Tenancy
-    # Row isolation across all 8 permission models under acts_as_tenant: rows
+    # Row isolation across all 9 permission models under acts_as_tenant: rows
     # are stamped with the current tenant, invisible from every other tenant,
     # cannot reference another tenant's records, and copies stay in-tenant.
     # Services that read the permission tables inherit the same scope.
@@ -18,7 +18,8 @@ module PermissionForge
         action: PermissionForge::ResourceAction,
         rule: PermissionForge::PermissionSetRule,
         assignment: PermissionForge::PermissionSetUser,
-        membership: PermissionForge::PermissionSetGroupUser
+        membership: PermissionForge::PermissionSetGroupUser,
+        custom_permission: PermissionForge::PermissionSetCustomPermission
       }.freeze
 
       setup do
@@ -104,6 +105,35 @@ module PermissionForge
         end
       end
 
+      test 'a custom permission cannot be given to another tenant permission set' do
+        set_a = within(@tenant_a) { create_permission_set(name: 'A set') }
+
+        within(@tenant_b) do
+          row = PermissionForge::PermissionSetCustomPermission.new(permission_set: set_a, key: 'reports.sales_dashboard.view')
+          PermissionForge.configure { |config| config.custom_permission 'reports.sales_dashboard.view' }
+
+          assert_not row.valid?
+          assert_includes row.errors[:permission_set].join,
+                          I18n.t('permission_forge.validations.permission_set_custom_permission.tenant_mismatch')
+          assert_raises(ActiveRecord::RecordInvalid) { row.save! }
+        end
+      end
+
+      test 'with no tenant current, a custom permission row stamped with another tenant than its set is refused' do
+        set_a = within(@tenant_a) { create_permission_set(name: 'A set') }
+        PermissionForge.configure { |config| config.custom_permission 'reports.sales_dashboard.view' }
+        no_tenant!
+
+        row = PermissionForge::PermissionSetCustomPermission.new(permission_set: set_a, key: 'reports.sales_dashboard.view',
+                                                                 account_id: @tenant_b.id)
+
+        assert_not row.valid?
+        assert_includes row.errors[:permission_set].join,
+                        I18n.t('permission_forge.validations.permission_set_custom_permission.tenant_mismatch')
+        row.account_id = @tenant_a.id
+        assert row.valid?, row.errors.full_messages.inspect
+      end
+
       test 'a permission set cannot join another tenant group' do
         group_a = within(@tenant_a) { create_permission_set_group(name: 'A group') }
         set_b = within(@tenant_b) { create_permission_set(name: 'B set') }
@@ -144,6 +174,7 @@ module PermissionForge
           assert_equal [@tenant_a.id], resource.resource_fields.pluck(:account_id).uniq
           assert_equal [@tenant_a.id], resource.resource_actions.pluck(:account_id).uniq
           assert_equal [@tenant_a.id], copy.permission_set_rules.pluck(:account_id).uniq
+          assert_equal [@tenant_a.id], copy.custom_permissions.pluck(:account_id)
           assert_empty copy.permission_set_users
         end
       end
@@ -221,7 +252,8 @@ module PermissionForge
           rule: create_permission_set_rule(permission_set: set, resource: resource),
           assignment: create_permission_set_user(user: @user, permission_set: set),
           membership: PermissionForge::PermissionSetGroupUser.create!(uuid: SecureRandom.uuid, user: @user,
-                                                                      permission_set_group: group)
+                                                                      permission_set_group: group),
+          custom_permission: create_permission_set_custom_permission(permission_set: set)
         }
       end
     end

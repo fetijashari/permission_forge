@@ -295,6 +295,10 @@ mk:
           created: "%{actor} го креираше сетот на дозволи %{record}."
           destroyed: "%{actor} го избриша сетот на дозволи %{record}."
           updated: "%{actor} го промени сетот на дозволи %{record}."
+        permission_set_custom_permission:
+          created: "%{actor} ја додаде прилагодената дозвола %{record} во %{set}."
+          destroyed: "%{actor} ја отстрани прилагодената дозвола %{record} од %{set}."
+          updated: "%{actor} ја промени прилагодената дозвола %{record} во %{set}."
         permission_set_group:
           cloned: "%{actor} ја креираше групата %{record} како копија."
           created: "%{actor} ја креираше групата %{record}."
@@ -2618,12 +2622,14 @@ mk:
         is_muting: Пригушувачки
         is_permitted: Дозволено
         join_type: Спојување
+        key: Клуч
         label: Етикета
         mask_access: Маскирање
         mask_strategy: Стратегија за маскирање
         modify_all: Измени сè
         name: Име
         operator: Услов
+        permission_set: Сет на дозволи
         permission_set_group: Permission Set Group
         read_access: Читање
         requires_session_flag: Ознака на сесија
@@ -2646,6 +2652,16 @@ mk:
         hours_range: мора да биде помеѓу 0 и 23
         invalid_ip_entry: содржи „%{entry}“, што не е IP адреса или CIDR опсег
         name_taken: веќе се користи од друг сет на дозволи
+      permission_set_custom_permission:
+        immutable: 'не може да се промени откако прилагодената дозвола е зачувана:
+          отстранете ја и додајте друга'
+        invalid_key: не е клуч на прилагодена дозвола (два или повеќе сегменти одделени
+          со точки, од мали букви, цифри и долни црти, секој со буква на почетокот)
+        set_missing: мора да биде постоечки сет на дозволи
+        taken: овој сет на дозволи веќе ја има
+        tenant_mismatch: припаѓа на друг закупец од прилагодената дозвола
+        undeclared_key: 'не е декларирана: декларирајте ја со config.custom_permission
+          во иницијализатор'
       permission_set_group_user:
         taken: е веќе член на оваа група
       permission_set_rule:
