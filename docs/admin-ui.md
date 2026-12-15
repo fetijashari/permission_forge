@@ -168,8 +168,8 @@ each refusing with a message, nothing changed, and an `admin.auth_failed` event:
   a mode switch. It is called with `(controller, action, record)`: first the base action (`:create`, `:update`,
   `:destroy`, `:clone`, `:generate_fields`), then each specific action the change implies (`:switch_mode`,
   `:change_conditions`, `:toggle`, `:add_set`, `:remove_set`, `:clone`, `:acknowledge`), the same as in the API.
-  `record` is the stored record changed (for a create, a frozen copy of the new record, never saved). A Resource
-  page's "Review and save" changes that Resource only and asks `:update` of it. See
+  `record` is the stored record changed, read again and frozen (for a create, a frozen copy of the new record, never
+  saved). A Resource page's "Review and save" changes that Resource only and asks `:update` of it. See
   [configuration.md](configuration.md#admin_change_authorization) for the record each action gets.
 
 ```ruby fragment

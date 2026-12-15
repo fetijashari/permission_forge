@@ -15,9 +15,10 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   mode switch) and in the JSON API (there after `api_action_authorization` and the editable lock). One operation is
   asked the same way on both surfaces: first its base action (`:create`, `:update`, `:destroy`, `:clone`,
   `:generate_fields`), then every specific action that applies (`:switch_mode`, `:change_conditions`, `:toggle`,
-  `:add_set`, `:remove_set`, `:clone`, `:acknowledge`); the first falsy answer refuses. `record` is the stored record,
-  for `:create` a read-only, frozen copy of the very record the request then saves, and for `:add_set` / `:remove_set`
-  the group the set enters or leaves. A refusal changes nothing, writes no change event and is recorded as
+  `:add_set`, `:remove_set`, `:clone`, `:acknowledge`); the first falsy answer refuses. `record` is the stored record
+  (read again, read-only and frozen), for `:create` a read-only, frozen copy of the very record the request then saves,
+  and for `:add_set` / `:remove_set` the group the set enters or leaves; nothing the hook does to what it receives
+  reaches the save, and a copy is made from its source as stored. A refusal changes nothing, writes no change event and is recorded as
   `admin.auth_failed` / `api.auth_failed` (reason `change_not_authorized`); the screens go back with a message, the API
   answers its 403 envelope. Not set, everything is allowed, as before, and nothing extra is built or queried. Who
   holds a set stays with `admin_assignment_authorization`.
@@ -32,6 +33,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a group's is_active: every spelling the save reads asks :toggle exactly when it switches -->
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a group value that is not a group id is refused with 422 and asks no :add_set -->
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a new Resource names its Permission Set: the hook can tell whose set it joins -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#the hook gets a stored record read again, read-only: writing to it cannot reach the save -->
+  <!-- pin: test/permission_forge/services/permission_set_cloner_test.rb#copies the stored source, not changes made in memory to it or its loaded rows -->
 - **`bin/rails permission_forge:audit` reports `set_changes_unrestricted` (low)** while `admin_change_authorization` is
   not set, **and `assignments_unrestricted` (low)** while `admin_assignment_authorization` is not set.
   <!-- pin: test/permission_forge/services/security_audit_test.rb#set_changes_unrestricted: admin_change_authorization unset is a low recommendation; set, it is gone -->
