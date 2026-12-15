@@ -29,6 +29,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/api/change_authorization_api_test.rb#a set created in a group asks :add_set of it; a set moved between groups :add_set and :remove_set -->
   <!-- pin: test/permission_forge/api/change_authorization_api_test.rb#a create hands the hook a frozen copy: a hook that writes to it cannot change the stored row -->
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#without the hook nothing is built or queried to ask it -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#a group's is_active: every spelling the save reads asks :toggle exactly when it switches -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#a group value that is not a group id is refused with 422 and asks no :add_set -->
 - **`bin/rails permission_forge:audit` reports `set_changes_unrestricted` (low)** while `admin_change_authorization` is
   not set, **and `assignments_unrestricted` (low)** while `admin_assignment_authorization` is not set.
   <!-- pin: test/permission_forge/services/security_audit_test.rb#set_changes_unrestricted: admin_change_authorization unset is a low recommendation; set, it is gone -->
