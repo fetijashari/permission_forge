@@ -44,7 +44,7 @@ module PermissionForge
       def initialize(permission_set, attrs, unlock: false, copy: nil)
         @permission_set = permission_set
         @copy = copy
-        @attrs = attrs.key?(:name) || attrs.key?('name') ? attrs : attrs.merge(name: PermissionForge::PermissionSet.copy_name(permission_set.name))
+        @attrs = attrs
         @unlock = unlock
       end
 
@@ -52,7 +52,8 @@ module PermissionForge
       def call
         PermissionForge::Audit.correlate do
           @permission_set.class.transaction do
-            cloned = (@copy || build).tap(&:save!)
+            @source = fresh_from_database(@permission_set)
+            cloned = (@copy || build_from(@source)).tap(&:save!)
             clone_resources(cloned)
             record_clone(cloned)
             cloned
@@ -62,18 +63,25 @@ module PermissionForge
 
       # @return [PermissionSet] the copy of the set itself, not saved
       def build
-        build_duplicate(@permission_set, **unlocked(@permission_set, @attrs))
+        build_from(@permission_set)
       end
 
       private
+
+      # The copy of `source` itself. Without a name it is named
+      # "<name> (copy)", numbered when taken.
+      def build_from(source)
+        attrs = @attrs.key?(:name) || @attrs.key?('name') ? @attrs : @attrs.merge(name: PermissionForge::PermissionSet.copy_name(source.name))
+        build_duplicate(source, **unlocked(source, attrs))
+      end
 
       # The rows in the order the hash builder merges them
       # (PermissionHashBuilder.sort_rows, the one definition of row order).
       def clone_resources(target_set)
         @skipped = []
-        @permission_set.resources.includes(:resource_fields, :resource_actions, :permission_set_rules).load
-        PermissionForge::Services::PermissionHashBuilder.sort_rows(@permission_set)
-        @permission_set.resources.each { |resource| clone_resource(target_set, resource) }
+        @source.resources.includes(:resource_fields, :resource_actions, :permission_set_rules).load
+        PermissionForge::Services::PermissionHashBuilder.sort_rows(@source)
+        @source.resources.each { |resource| clone_resource(target_set, resource) }
         log_skipped
       end
 
@@ -109,7 +117,7 @@ module PermissionForge
         return if @skipped.empty?
 
         kinds = @skipped.map { |row| row.class.name.demodulize }.tally.map { |kind, count| "#{count} #{kind}" }.join(', ')
-        Rails.logger&.warn("[PermissionForge] copying #{@permission_set.name}: skipped #{@skipped.size} row(s) with a blank name (#{kinds})")
+        Rails.logger&.warn("[PermissionForge] copying #{@source.name}: skipped #{@skipped.size} row(s) with a blank name (#{kinds})")
       end
 
       def combined_action_flags(rows)
@@ -131,8 +139,8 @@ module PermissionForge
 
       def record_clone(cloned)
         PermissionForge::Audit.record('permission_set.cloned', record: cloned,
-                                                               data: { 'source_uuid' => @permission_set.uuid,
-                                                                       'source_name' => @permission_set.name })
+                                                               data: { 'source_uuid' => @source.uuid,
+                                                                       'source_name' => @source.name })
       end
     end
   end
