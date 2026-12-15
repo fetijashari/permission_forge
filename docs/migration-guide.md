@@ -27,6 +27,22 @@ bin/rails db:migrate
 
 A fresh `bin/rails generate permission_forge:install` creates the table with the others.
 
+### The permission cache: a new namespace
+
+0.16 adds `custom_permissions` to every person's permission hash, so it keeps its entries under a new namespace,
+`pf:v3:` (`pf:v3:user_<id>`, `pf:v3:tenant_<t>_user_<id>` and the per-context variants). It never reads a 0.15
+(`pf:v2:`) entry: that hash has no custom permissions, and read as 0.16's it would deny every one.
+
+- **Rebuild cost.** Right after the deploy nobody has a 0.16 entry: each person's hash is built once, on their next
+  check (the same cost as after `cache:clear`). Expect that load.
+- **Old keys.** A 0.16 invalidation removes the person's `v2:` keys too, and `cache:clear` removes both namespaces;
+  the rest expire with `cache_ttl`.
+- **Rolling deploys.** A 0.15 process does not know the `v3:` keys: a permission change it makes while 0.16 processes
+  run can stay cached in 0.16 until `cache_ttl`. If that matters, once **the last 0.15 process is gone**, run
+  `bin/rails permission_forge:cache:clear` once (with `ACTOR` and `REASON`, as in
+  [After the deploy](#after-the-deploy-clear-the-permission-cache-once)). It is optional: without it the stale entries
+  end at `cache_ttl`.
+
 ## Upgrading to 0.15
 
 1. **No generator to run from 0.14:** 0.15 adds no table and no column, so from 0.14 `bin/rails generate permission_forge:upgrade` has nothing to add for 0.15: its migrations from before 0.15 (the resource-field unique index, the admin-UI columns, the audit log) are for installs older than 0.13 and are all in a 0.13 or 0.14 install. Its custom permissions migration belongs to [0.16](#upgrading-to-016-custom-permission-storage). Coming from 0.13: [From 0.13](#from-013) (a revocation made on 0.15 does not reach 0.13's cache: two paths).
@@ -40,7 +56,7 @@ Then read the [behaviour changes](#behaviour-changes): each says how to opt out,
 0.13 and 0.15 cache permissions under different keys, so during a rolling deploy a permission change made on one version does not reach what the other has cached — in both directions:
 
 - **0.13 → 0.15:** a change made by a 0.13 process removes 0.13's own bare keys (`user_<id>`, `tenant_<t>_user_<id>`); it does not reach the entries 0.15 caches under `pf:v2:` (`Cache::UserKeys`), so a 0.15 process can serve the old permissions until `cache_ttl`.
-- **0.15 → 0.13:** a change made by a 0.15 process removes the `pf:v2:` entries only — `Cache::UserKeys::PREVIOUS_ENTRY_NAMESPACES` is empty since 0.15 — so 0.13's bare keys stay, and a 0.13 process keeps serving a revoked grant until `cache_ttl`.
+- **0.15 → 0.13:** a change made by a 0.15 process removes the `pf:v2:` entries only — `Cache::UserKeys::PREVIOUS_ENTRY_NAMESPACES` names no bare (0.13) namespace since 0.15 — so 0.13's bare keys stay, and a 0.13 process keeps serving a revoked grant until `cache_ttl`.
 
 Take one of two paths. Either way, go through [Upgrading from 0.13 to 0.14](#upgrading-from-013-to-014) first — its stricter defaults apply to you too — then the checklist above.
 

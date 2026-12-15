@@ -639,7 +639,7 @@ with it.
 
 **When the cache store is unreachable** nothing is raised and access never widens: requests work with the hash they build. An invalidation that could not be made is reported (`config.on_cache_failure`), and the process that failed makes it when the store answers again — see [architecture.md](architecture.md#when-the-cache-store-fails) for what that does and does not cover.
 
-**Clearing everything.** Use `bin/rails permission_forge:cache:clear` (or `PermissionForge::Services::PermissionCacheClearer.call(actor:, reason:)`). It removes every user's cached permissions in every tenant, by key pattern where the store can (Redis, memory and file stores, checked with canary keys — an in-memory store, `cache_backend = :memory` or `:memory_store`, lives in each process, so the task clears only its own, and says so) and otherwise by invalidating every user, retires the memos of the process that runs it, and is recorded as `cache.cleared`. The cache is cold afterwards: each user rebuilds once on their next request. On Redis the pattern is a glob (`<cache_key_prefix>:user_*`, `<cache_key_prefix>:tenant_*_user_*` and the same under `v2:`), which also removes the invalidation stamps and any key of your own that matches it: keep `cache_key_prefix` to PermissionForge's keys.
+**Clearing everything.** Use `bin/rails permission_forge:cache:clear` (or `PermissionForge::Services::PermissionCacheClearer.call(actor:, reason:)`). It removes every user's cached permissions in every tenant, by key pattern where the store can (Redis, memory and file stores, checked with canary keys — an in-memory store, `cache_backend = :memory` or `:memory_store`, lives in each process, so the task clears only its own, and says so) and otherwise by invalidating every user, retires the memos of the process that runs it, and is recorded as `cache.cleared`. The cache is cold afterwards: each user rebuilds once on their next request. On Redis the pattern is a glob (`<cache_key_prefix>:user_*`, `<cache_key_prefix>:tenant_*_user_*` and the same under `v3:` and `v2:`), which also removes the invalidation stamps and any key of your own that matches it: keep `cache_key_prefix` to PermissionForge's keys.
 
 `PermissionForge.cache.clear` is the low-level call: it removes every key under `cache_key_prefix` (the invalidation stamps and the managed-actions index too) on Redis (a `<prefix>:*` glob) and on the memory and file stores (an anchored `/^<prefix>:/`; a store's own `namespace` is respected). It writes no audit event and does not retire memos already held by user instances. Solid Cache and Memcached stores cannot match keys: there it removes nothing, answers `false` and logs a warning. Under `cache_backend = :memory` (PermissionForge's own per-process hash) it empties that process's hash only.
 
@@ -738,8 +738,7 @@ Return a real boolean from every hook (`current_user&.admin? == true`, `.exists?
 
 `config.custom_permission` declares a permission that belongs to no model (`'reports.sales_dashboard.view'`). It is a
 method you call once per permission, not an option, so it has no entry in the Option reference below; see
-[Custom Permissions](custom-permissions.md). In this release it declares only: no Permission Set grants a custom
-permission and nothing checks one yet.
+[Custom Permissions](custom-permissions.md): a Permission Set holds it, and `user.custom_permission?(key)` checks it.
 
 ```ruby fragment
 PermissionForge.configure do |config|
@@ -1051,6 +1050,14 @@ See [controller-actions.md](controller-actions.md).
 **Default:** `nil` (the built-in behaviour) Takes `:bypass`, `:deny` or `:raise` (or its String), or nil.
 
 **Action check with nobody signed in.** What the guard does with a mapped action when there is no current user. `nil` or blank (the default) follows `nil_user_strategy`; `:bypass` lets the request through; `:deny` refuses it (`ActionNotAuthorizedError`), and so do `:raise` and unknown values. The generated initializer sets `:deny` for new installs; existing installs keep following `nil_user_strategy` until they set it.
+
+### Custom permissions
+
+#### unknown_custom_permission_strategy
+
+**Default:** `:raise` Takes `:raise` or `:deny` (or its String).
+
+**A check of a custom permission nobody declared.** What `user.custom_permission?(key)` and `PermissionForge.custom_permission?(user, key)` do with a key no `config.custom_permission` declared ([Checking](custom-permissions.md#checking)): `:raise` raises `PermissionForge::UnknownCustomPermissionError` (a typo fails loudly, in development and in your tests); `:deny` answers `false` and logs a warning (`unknown_custom_permission`). Either way the check grants nothing, so neither value fails open and no preset decides it. It applies to a check for nobody (a nil user) too. Reading the registry directly is unaffected: `PermissionForge.custom_permissions.fetch` raises for an unknown key whatever this option says.
 
 ### Activation conditions
 
@@ -1396,11 +1403,5 @@ A value the log cannot work with is refused with `PermissionForge::Configuration
 **Default:** `false`
 
 **Nested payloads without a child resource.** Not on the Settings page. How `PermitsAttributes` treats a `<assoc>_attributes` payload for a child model the user has no Resource entry for. `false` (default) drops the payload. `true` filters it against the parent resource's fields, as before 0.14 — a key editable on the parent then admits the same key on a child the user was never granted. Keep it `false`; `rake permission_forge:audit` reports `true` as a medium finding (`nested_parent_fallback`).
-
-#### unknown_custom_permission_strategy
-
-**Default:** `:raise` Takes `:raise` or `:deny` (or its String).
-
-**A check of a custom permission nobody declared.** Not on the Settings page. **Stored only in this release:** nothing checks a [custom permission](custom-permissions.md) yet, so the value changes nothing today. It is validated now (anything but `:raise` or `:deny` raises `PermissionForge::ConfigurationError` in the initializer) so that an initializer written for the release that adds the checks already holds a valid value. `:raise` is meant to raise `PermissionForge::UnknownCustomPermissionError` for a key no `config.custom_permission` declared (a typo fails loudly); `:deny` to answer "not allowed". Reading the registry directly is unaffected: `PermissionForge.custom_permissions.fetch` raises for an unknown key whatever this option says.
 
 <!-- option-reference:end -->

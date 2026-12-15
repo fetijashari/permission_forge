@@ -17,8 +17,8 @@ This shows you the exact data structure that all permission checks use. If somet
 ### Check if Cache is Populated
 
 ```ruby fragment
-# Read the raw entry (permission_cache_key is tenant-aware: "v2:user_42",
-# "v2:tenant_1_user_42"; the store adds cache_key_prefix in front)
+# Read the raw entry (permission_cache_key is tenant-aware: "v3:user_42",
+# "v3:tenant_1_user_42"; the store adds cache_key_prefix in front)
 PermissionForge.cache.read(user.permission_cache_key)
 # => nil means nothing is cached right now — not an error state:
 #    permissions_hash is read-through, so the next permission check

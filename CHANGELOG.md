@@ -14,8 +14,7 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   at most 100 characters, with no `label` or `description` segment after the first; a malformed key, a key declared
   again with other arguments, or a label, description or category that is not a String raises
   `PermissionForge::ConfigurationError` at boot. Declarations are code, not settings: `PermissionForge.reset!` keeps
-  them and `PermissionForge.reset_custom_permissions!` forgets them. Nothing checks a custom permission yet; that arrives in a later release
-  ([Custom Permissions](docs/custom-permissions.md)).
+  them and `PermissionForge.reset_custom_permissions!` forgets them ([Custom Permissions](docs/custom-permissions.md)).
   <!-- pin: test/permission_forge/custom_permissions_test.rb#a dotted lower-case key is declared and returned as an entry -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#a key of 100 characters is declared, one of 101 is refused -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#a single segment is refused: the namespace is required -->
@@ -50,9 +49,11 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/custom_permissions_test.rb#an entry or a registry cannot be marshaled -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#any object asked about answers, a BasicObject included -->
 - **`config.unknown_custom_permission_strategy`** (`:raise`, the default, or `:deny`), validated like the other
-  strategy options. It is stored only: nothing reads it in this release (it is for the checks a later release adds).
+  strategy options: what a check of a key nobody declared does (`:raise` raises
+  `PermissionForge::UnknownCustomPermissionError`; `:deny` answers `false` and logs the warning
+  `unknown_custom_permission`). It has a row in the admin's Settings page, in a new "Custom permissions" section.
   <!-- pin: test/permission_forge/custom_permissions_test.rb#unknown_custom_permission_strategy is :raise by default, takes :deny and refuses anything else -->
-- **A Permission Set can hold custom permissions** (storage only: nothing checks them yet). A new table,
+- **A Permission Set can hold custom permissions.** A new table,
   `permission_set_custom_permissions` (prefixed; `uuid`, `permission_set_id`, `key`, `is_active`, the tenant column,
   `created_by_id` / `updated_by_id`), and its model `PermissionForge::PermissionSetCustomPermission`, read through
   `set.custom_permissions`. One row per set and key (unique index `idx_pf_pset_custom_perms_unique`); the key must be
@@ -87,6 +88,54 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/generators/custom_permissions_migration_test.rb#upgrade down refuses to drop the table -->
   <!-- pin: test/permission_forge/release_readiness/permission_model_registration_test.rb#every model that regenerates permissions is placed under the editable lock -->
   <!-- pin: test/permission_forge/release_readiness/permission_model_registration_test.rb#every model that regenerates permissions names its Permission Set in the audit log -->
+- **Custom permissions are checked: `user.custom_permission?(key)` and `PermissionForge.custom_permission?(user, key)`.**
+  A person holds a key when an active row with it sits on an active granting set they hold and no active muting set
+  they hold has one (mute wins). The sets are chosen as for every other check, so activation conditions,
+  `conditional_sets_strict_mode`, expiring assignments and switched-off sets apply. Only a declared key grants (an
+  orphan row never does); only an exact `true` grants; a `nil` user holds none whatever `nil_user_strategy` says; an
+  administrator gets no bypass. The rows are read with the rest of the hash, in one indexed query (none when nothing
+  is declared), and a check reads the user instance's memo: no query and no cache read. When the rows cannot be read
+  (the migration has not run, or the query fails) every custom permission is denied, the warning
+  `custom_permissions_unreadable` is logged, the build does not raise, and that hash is cached for at most
+  `PermissionHashBuilder::CUSTOM_PERMISSIONS_RETRY` (60) seconds. `Admin::EffectiveAccess#custom_permissions` says
+  the same, with the sets that grant and block each key
+  ([Checking](docs/custom-permissions.md#checking)).
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a granting set holding an active row grants the key; nothing else is granted -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a muting set holding the key takes it away, whichever set is older -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#an inactive row, an inactive muting row and an inactive set grant or mute nothing -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#an expired assignment grants nothing -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#an orphan (its key no longer declared) never enters the hash -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a conditional granting set grants only in a context that passes its condition -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a conditional muting set mutes only where its condition passes -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#strict mode: no request context grants nothing conditional and applies every conditional mute -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#without the table every custom permission is denied, with a warning, and the rest of the hash is built -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a query that raises denies every custom permission, the grants too, and never raises out of the build -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#nobody holds nothing, whatever nil_user_strategy says -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#only an exact true grants -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#an administrator holds a key like anyone else -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#:raise (the default) raises for a key nobody declared, for nobody too -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#:deny answers false for a key nobody declared, with a warning, and runs no query -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#checks on a loaded user run no query and ask no store -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#creating, switching off and destroying a row reach every holder -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#effective access says what the hash holds, with the sets that grant and block -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#with nothing declared the build reads no custom permission row -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a declared key costs one query per rebuild, whatever the number of rows -->
+
+### Changed
+
+- **The permission hash has a new section, `permissions[:custom_permissions]`, and the cache a new namespace, `v3:`.**
+  The section is always present (`{}` when the person holds none): each declared key a set of theirs holds, `true`
+  granted or `false` muted (Symbol keys once cached, like the rest of the hash). Code that reads `resources` is
+  unaffected. A 0.15 entry has no such section, so 0.16 keeps its entries under `pf:v3:` and never reads a `pf:v2:`
+  one (`Cache::UserKeys::ENTRY_NAMESPACE = 'v3'`, `PREVIOUS_ENTRY_NAMESPACES = ['v2']`): invalidations and
+  `permission_forge:cache:clear` still remove the old keys. Each person's hash is built once after the deploy; during
+  a rolling deploy, run `cache:clear` once after the last 0.15 process is gone if a stale entry until `cache_ttl` is
+  not acceptable ([migration guide](docs/migration-guide.md#the-permission-cache-a-new-namespace)). **No opt-out:**
+  a hash without the section would deny every custom permission, so no 0.16 process may read a 0.15 entry.
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#the hash always has the section, empty when the sets hold no custom permission -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a cached hash without the custom permission section denies -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#an entry of the previous namespace (v2, 0.15) is never read: the hash is built again -->
+  <!-- pin: test/permission_forge/cache/user_keys_test.rb#the entries live under v3, the v2 entries of 0.15 are the previous namespace -->
 
 ## [0.15.1] - 2026-11-17
 
@@ -1594,8 +1643,8 @@ read a masked model before sign-in).
   until `cache_ttl`. An application still on 0.13 follows
   [From 0.13](https://github.com/fetijashari/permission_forge/blob/main/docs/migration-guide.md#from-013), which states
   both directions and its two paths (through 0.14, with no such window, or straight to 0.15, accepting it).
-  <!-- pin: test/permission_forge/cache/user_keys_test.rb#an invalidation names the stamp and the v2 keys, and no bare key of 0.13 -->
-  <!-- pin: test/permission_forge/cache/user_keys_test.rb#the entries live under one namespace, the previous ones are gone -->
+  <!-- pin: test/permission_forge/cache/user_keys_test.rb#an invalidation names the stamp, the v3 keys and the v2 keys of 0.15, and no bare key of 0.13 -->
+  <!-- pin: test/permission_forge/cache/user_keys_test.rb#the entries live under v3, the v2 entries of 0.15 are the previous namespace -->
   <!-- pin: test/permission_forge/docs/upgrade_notes_test.rb#From 0.13 states the cache gap in both directions and the two paths -->
 
 ### Fixed

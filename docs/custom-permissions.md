@@ -1,8 +1,8 @@
 # Custom Permissions
 
-> **Status: declaration API and storage.** This release lets you declare custom permissions, read what you declared
-> and store them on a Permission Set ([Storage](#storage)). Nothing checks one yet: neither declaring a key nor
-> storing it on a set changes any access. The checks and the admin screens arrive in a later release.
+> **Status: declaration, storage and checks.** This release lets you declare custom permissions, store them on a
+> Permission Set ([Storage](#storage)) and check them ([Checking](#checking)). The admin screens arrive in a later
+> release.
 
 A custom permission is a permission that belongs to no model: "may view the sales dashboard", "may export the
 monthly report". Resources, fields and actions all hang off a model; a custom permission has a key of its own.
@@ -108,7 +108,8 @@ A Permission Set holds custom permissions as rows of `permission_set_custom_perm
 the migration is in the install, and in `permission_forge:upgrade` for an existing install: see the
 [migration guide](migration-guide.md#upgrading-to-016-custom-permission-storage)). A row on a granting set is a
 grant; a row on a [Muting Permission Set](muting-permission-sets.md) is a mute. There is no "permitted" flag: the row
-is the grant. **Nothing reads these rows for access yet**: `user.permissions_hash` does not contain them.
+is the grant. A person's permission hash takes the rows of the sets they hold, and [`custom_permission?`](#checking)
+checks them.
 
 ```ruby run
 set = PermissionForge::PermissionSet.create!(name: 'Sales reporting')
@@ -161,6 +162,57 @@ PermissionForge::PermissionSetCustomPermission.table? # => true
 With a current tenant, even building `set.custom_permissions` reads the table's columns, so a missing table raises
 there.
 
+## Checking
+
+`user.custom_permission?(key)` (or `PermissionForge.custom_permission?(user, key)`, which also takes `nil`) answers
+whether the person holds a custom permission:
+
+```ruby run
+dave = User.find_by!(email_address: 'dave@example.com')
+reporting = PermissionForge::PermissionSet.create!(name: 'Reporting')
+reporting.custom_permissions.create!(key: 'reports.sales_dashboard.view')
+reporting.custom_permissions.create!(key: 'reports.monthly.export')
+PermissionForge::PermissionSetUser.create!(user: dave, permission_set: reporting)
+
+dave.custom_permission?('reports.sales_dashboard.view') # => true
+PermissionForge.custom_permission?(dave, 'reports.monthly.export') # => true
+dave.custom_permission?('exports.customers_csv.run') # => false
+PermissionForge.custom_permission?(nil, 'reports.sales_dashboard.view') # => false
+
+no_exports = PermissionForge::PermissionSet.create!(name: 'No exports', is_muting: true)
+no_exports.custom_permissions.create!(key: 'reports.monthly.export')
+PermissionForge::PermissionSetUser.create!(user: dave, permission_set: no_exports)
+
+dave.custom_permission?('reports.monthly.export') # => false
+dave.custom_permission?('reports.sales_dashboard.view') # => true
+```
+
+A person holds a custom permission when an active row with its key sits on an active granting set they hold, and no
+active muting set they hold has an active row with the same key (mute wins, as for resources). Everything that decides
+which sets count for the other checks decides it here too: [activation conditions](activation-conditions.md) and
+`conditional_sets_strict_mode`, [expiring assignments](assignment-expiration.md) and switched-off sets. As for every
+grant, only a set assigned to the person counts: a [permission set group](permission-set-groups.md) grants nothing. With [multi-tenancy](multi-tenancy.md) a person holds
+the custom permissions of the sets they hold in the current tenant.
+
+- **No admin bypass.** An administrator holds a custom permission only when one of their sets does.
+- **A `nil` user holds none**, whatever `nil_user_strategy` says.
+- **A key nobody declared** raises `PermissionForge::UnknownCustomPermissionError` (the default), or answers `false`
+  and logs the warning `unknown_custom_permission` with `unknown_custom_permission_strategy = :deny` (see
+  [below](#the-unknown-key-option)). An orphan row (its key no longer declared) never grants: only declared keys enter
+  the hash.
+- **The check is free after the first one.** The rows are read once, with the rest of the person's permissions (one
+  indexed query, none when nothing is declared), and cached with them; the checks read the user instance's memo, with
+  no query and no cache read.
+- **When the rows cannot be read** (the migration has not run, or the database refused the query), the hash is built
+  without them: every custom permission is denied, the grants too, the warning `custom_permissions_unreadable` is
+  logged, and that hash is cached for at most a minute, so the next rebuild tries again. The other permissions are
+  unaffected.
+
+Changing a row, a set or an assignment invalidates the cached permissions of the people it reaches, as for any other
+grant. The hash keeps the answers under `permissions[:custom_permissions]` (see
+[architecture.md](architecture.md#cache-structure)); read them through `custom_permission?`, which grants only on an
+exact `true`.
+
 ## Labels and translations
 
 `label` and `description` answer your application's translation first, in the current locale (`I18n.locale`, or
@@ -194,9 +246,11 @@ does.
 
 ## The unknown-key option
 
-`config.unknown_custom_permission_strategy` (`:raise`, the default, or `:deny`) is accepted and validated now, but
-**nothing reads it in this release**: it is there so an initializer written for the release that adds the checks
-already holds a valid value. See the [option reference](configuration.md#unknown_custom_permission_strategy).
+`config.unknown_custom_permission_strategy` decides what a check of a key nobody declared does: `:raise` (the
+default) raises `PermissionForge::UnknownCustomPermissionError`, so a typo fails loudly in development and tests;
+`:deny` answers `false` and logs the warning `unknown_custom_permission`, for an application that removes declarations
+while old code may still ask. Neither grants. See the
+[option reference](configuration.md#unknown_custom_permission_strategy).
 
 ## In tests
 

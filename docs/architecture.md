@@ -643,10 +643,13 @@ When `user.regenerate_permissions` is called — or `user.permissions_hash` miss
         source_permission_sets: [{ uuid: "...", name: "Sales Team", ... }],
         permission_set_rules: [{ field_name: "owner_id", operator: "equal", field_value: "current_user", ... }]
       }
-    }
+    },
+    custom_permissions: { "reports.revenue.view" => true, "reports.export" => false }
   }
 }
 ```
+
+`custom_permissions` holds every declared custom permission a set of the user carries: `true` when an active row of an active granting set holds it and no active muting set mutes it, `false` when a muting set does (mute wins). It is always present, `{}` when the user holds none or when the build could not read them (then every custom permission is denied and the entry lives at most `PermissionHashBuilder::CUSTOM_PERMISSIONS_RETRY` seconds). Only declared keys enter it. In the cached and memoized hash its keys are Symbols, like every other key; read it through `user.custom_permission?(key)`, which grants only on an exact `true`.
 
 ### Keys, base entries and per-context variants
 
@@ -654,10 +657,11 @@ When `user.regenerate_permissions` is called — or `user.permissions_hash` miss
 
 | Key (after `cache_key_prefix`) | Holds |
 |---|---|
-| `v2:user_<id>` / `v2:tenant_<t>_user_<id>` | The **base entry**: the hash above built from the user's unconditional Permission Sets. For a user who holds conditional sets it also has `conditional_sets: { token:, sets: [{ id:, muting:, requires_session_flag:, allowed_ips:, allowed_hours_start:, allowed_hours_end: }] }`; for a user with an assignment that ends, `assignments_expire_at` (epoch seconds of the soonest `expires_at`). Neither is ever part of `permissions_hash` |
-| `v2:…_user_<id>_c_index` | The **index entry**: `true` — variants may be stored under this base key. Written after the variant's rebuild read the user's stamp and before the variant is stored; lives `cache_ttl` + 60 s, longer than any variant written after it. Read only by the enumerated `cache:clear` (`Cache::VariantRemoval`). A variant whose index entry cannot be written is not stored |
-| `v2:…_user_<id>_c_<1..63>` | A **variant**, in the slot of its sets (the bitmask of the passing sets among the user's conditional sets, sorted by id): the hash for that combination, plus `variant_of` (digest of the base's token and the set ids), checked on every read. Built read-through, verified against the user's stamp |
+| `v3:user_<id>` / `v3:tenant_<t>_user_<id>` | The **base entry**: the hash above built from the user's unconditional Permission Sets. For a user who holds conditional sets it also has `conditional_sets: { token:, sets: [{ id:, muting:, requires_session_flag:, allowed_ips:, allowed_hours_start:, allowed_hours_end: }] }`; for a user with an assignment that ends, `assignments_expire_at` (epoch seconds of the soonest `expires_at`). Neither is ever part of `permissions_hash` |
+| `v3:…_user_<id>_c_index` | The **index entry**: `true` — variants may be stored under this base key. Written after the variant's rebuild read the user's stamp and before the variant is stored; lives `cache_ttl` + 60 s, longer than any variant written after it. Read only by the enumerated `cache:clear` (`Cache::VariantRemoval`). A variant whose index entry cannot be written is not stored |
+| `v3:…_user_<id>_c_<1..63>` | A **variant**, in the slot of its sets (the bitmask of the passing sets among the user's conditional sets, sorted by id): the hash for that combination, plus `variant_of` (digest of the base's token and the set ids), checked on every read. Built read-through, verified against the user's stamp |
 | `user_<id>_invalidation` | The per-user invalidation stamp (one per user, whatever the tenant and version) |
+| `v2:user_<id>`, `v2:tenant_<t>_user_<id>` (and their `_c_` keys) | 0.14 and 0.15's entries, without `custom_permissions`. 0.16 never reads them (a v2 hash would deny every custom permission); invalidation and `cache:clear` still remove them (`PREVIOUS_ENTRY_NAMESPACES`), otherwise they expire with `cache_ttl` |
 | `user_<id>`, `tenant_<t>_user_<id>` | 0.13's keys: 0.14 removed them on every invalidation; 0.15 no longer reads, writes or removes them (they expire with `cache_ttl`) |
 
 Every read of a user who holds conditional sets evaluates the request context against the conditions in the base entry (`ConditionalSets`, `PermissionsPerContext`) and serves the base when no conditional set passes, else the variant. `permissions_hash` always returns the three public keys. A user who holds more than 6 conditional sets (`ConditionalSets::MAX_CACHED_SETS`) gets the variant built per request and kept on the instance only. An invalidation removes the base entries only and reads nothing: a variant is served only when its `variant_of` matches the current base entry, so the variants it leaves are unreachable and expire with `conditional_set_cache_ttl`. `DataSubjectErasure` (every slot, nothing read) and `cache:clear` remove them (`Cache::VariantRemoval`; see [Activation Conditions](activation-conditions.md#what-is-cached)). See [Activation Conditions](activation-conditions.md).
