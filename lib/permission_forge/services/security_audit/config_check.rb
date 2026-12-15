@@ -9,7 +9,8 @@ module PermissionForge
         include MaskingWithoutUser
 
         RULES = %i[
-          admin_ui_exposed set_changes_unrestricted process_local_cache unconfigured_fields_pass write_protection_off nested_parent_fallback
+          admin_ui_exposed set_changes_unrestricted assignments_unrestricted
+          process_local_cache unconfigured_fields_pass write_protection_off nested_parent_fallback
           unconfigured_actions_allowed
           nil_user_bypass masked_nil_user_bypass middleware_above_web_request gdpr_defaults_off log_filtering_off audit_trail_off
           conditional_sets_lenient
@@ -43,6 +44,16 @@ module PermissionForge
                   "API's api_action_authorization) may change what a Permission Set or group contains, a set they " \
                   'hold included: widen it, switch a Muting Permission Set to granting, remove its conditions. ' \
                   'Set admin_change_authorization to a lambda that checks the acting admin.')
+        end
+
+        # Who may change who holds a set is the host's to decide too.
+        def assignments_unrestricted
+          return if configuration.admin_assignment_authorization
+
+          finding(:low, :assignments_unrestricted, 'Any admin can assign any Permission Set',
+                  'admin_assignment_authorization is not set, so anyone who passes the admin authentication (or the ' \
+                  "API's api_assignment_authorization) may assign anyone any Permission Set, themselves included. " \
+                  'Set admin_assignment_authorization to a lambda that checks the acting admin.')
         end
 
         # The one definition of "process-local" is the store's own
