@@ -714,7 +714,7 @@ The preset takes `:strict`, `:compat` or their String; anything else raises `Per
 
 ## Option values and hooks
 
-**Strategy options are checked when they are set.** `nil_user_strategy`, `no_read_access_strategy`, `response_filter_nil_user_strategy`, `masked_attributes_nil_user_strategy`, `masked_write_protection`, `action_guard_nil_user_strategy`, `admin_tenantless_access`, `unconfigured_action_strategy`, `extra_fields_default_access`, `auto_query_scoping`, `unscoped_query_detection` and the audit options take a Symbol from their list; a String is taken as its Symbol, and any other value raises `PermissionForge::ConfigurationError` in the initializer. (`action_guard_nil_user_strategy` also takes `nil` or blank.)
+**Strategy options are checked when they are set.** `nil_user_strategy`, `no_read_access_strategy`, `response_filter_nil_user_strategy`, `masked_attributes_nil_user_strategy`, `masked_write_protection`, `action_guard_nil_user_strategy`, `admin_tenantless_access`, `unconfigured_action_strategy`, `extra_fields_default_access`, `unknown_custom_permission_strategy`, `auto_query_scoping`, `unscoped_query_detection` and the audit options take a Symbol from their list; a String is taken as its Symbol, and any other value raises `PermissionForge::ConfigurationError` in the initializer. (`action_guard_nil_user_strategy` also takes `nil` or blank.)
 
 **What counts as "yes" in a hook.** Most hooks allow on any truthy answer, so a lambda that returns a relation, a String or `1` allows. Two require exactly `true`:
 
@@ -733,6 +733,19 @@ Return a real boolean from every hook (`current_user&.admin? == true`, `.exists?
 
 - **A relation** (the default `user_model.order(:id)`, or any `ActiveRecord::Relation`): search runs in SQL. It looks at whichever of the columns in `Admin::PeopleCandidates::Relation::SEARCH_COLUMNS` your user table has (`name`, `email`, `email_address`, `full_name`, `display_name`, `first_name`, `last_name`, `firstname`, `lastname`, `username`, `login`), case-insensitive and anywhere in the value. Every word of the query must match one of those columns, so "ana kras" finds Ana Krasniqi whether the name is one column or two. A query of digits also matches the id. A name that exists only as a method is not searched (search the columns it is built from), and `user_label_formatter` does not change what is searched. A column your User model encrypts holds ciphertext, so it is not searched for words: one encrypted with `deterministic: true` matches the whole query exactly (as typed, or lower-cased: `where(email: query)`), any other is not searched at all — and bulk assignment matches a pasted email or name the same way.
 - **An Array** (e.g. `-> { User.active.sort_by(&:name) }`): search runs in Ruby over each person's label and email (the label from `user_label_formatter` when set), as one case-insensitive substring of the whole query. The resolver runs each time the admin screens or the API list, search or look up people by id, so **every user it returns is loaded into memory** each time; `user_list_limit` caps only what a picker shows. Prefer a relation for large user tables: order and scope it in SQL (`-> { User.active.order(:last_name, :first_name) }`).
+
+## Custom permissions
+
+`config.custom_permission` declares a permission that belongs to no model (`'reports.sales_dashboard.view'`). It is a
+method you call once per permission, not an option, so it has no entry in the Option reference below; see
+[Custom Permissions](custom-permissions.md). In this release it declares only: no Permission Set grants a custom
+permission and nothing checks one yet.
+
+```ruby fragment
+PermissionForge.configure do |config|
+  config.custom_permission 'reports.sales_dashboard.view', label: 'View sales dashboard', category: 'Reports'
+end
+```
 
 ## Option reference
 
@@ -1383,5 +1396,11 @@ A value the log cannot work with is refused with `PermissionForge::Configuration
 **Default:** `false`
 
 **Nested payloads without a child resource.** Not on the Settings page. How `PermitsAttributes` treats a `<assoc>_attributes` payload for a child model the user has no Resource entry for. `false` (default) drops the payload. `true` filters it against the parent resource's fields, as before 0.14 — a key editable on the parent then admits the same key on a child the user was never granted. Keep it `false`; `rake permission_forge:audit` reports `true` as a medium finding (`nested_parent_fallback`).
+
+#### unknown_custom_permission_strategy
+
+**Default:** `:raise` Takes `:raise` or `:deny` (or its String).
+
+**A check of a custom permission nobody declared.** Not on the Settings page. **Stored only in this release:** nothing checks a [custom permission](custom-permissions.md) yet, so the value changes nothing today. It is validated now (anything but `:raise` or `:deny` raises `PermissionForge::ConfigurationError` in the initializer) so that an initializer written for the release that adds the checks already holds a valid value. `:raise` is meant to raise `PermissionForge::UnknownCustomPermissionError` for a key no `config.custom_permission` declared (a typo fails loudly); `:deny` to answer "not allowed". Reading the registry directly is unaffected: `PermissionForge.custom_permissions.fetch` raises for an unknown key whatever this option says.
 
 <!-- option-reference:end -->
