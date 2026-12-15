@@ -7,7 +7,7 @@ module PermissionForge
   class AuditSettingsTest < ActiveSupport::TestCase
     AUDIT_KEYS = %w[audit_events audit_actor_resolver audit_request_context audit_change_failure_strategy
                     audit_hook_failure_strategy audit_runtime_events audit_log_subscriber audit_retention_period
-                    audit_log_authorization admin_assignment_authorization].freeze
+                    audit_log_authorization admin_assignment_authorization admin_change_authorization].freeze
 
     def fresh = PermissionForge::Configuration.new
 
@@ -23,6 +23,7 @@ module PermissionForge
       assert_nil config.audit_retention_period
       assert_nil config.audit_log_authorization
       assert_nil config.admin_assignment_authorization
+      assert_nil config.admin_change_authorization
     end
 
     test 'the existing audit options are untouched' do

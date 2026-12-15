@@ -87,6 +87,18 @@ module PermissionForge
       # (default): no extra check. See PermissionForge::AssignmentAuthorization.
       attr_accessor :admin_assignment_authorization
 
+      # Lambda(controller, action, record) returning whether the request may
+      # change what a Permission Set or Permission Set Group contains: asked
+      # the base action (:create, :update, :destroy, :clone,
+      # :generate_fields), then every specific action the change implies
+      # (:switch_mode, :change_conditions, :toggle, :add_set, :remove_set,
+      # :clone, :acknowledge); record is the record changed (for :create a
+      # read-only copy of the new one). Asked by the HTML admin and by the API
+      # (after api_action_authorization). Who holds a set is
+      # admin_assignment_authorization's. A refusal changes nothing. nil
+      # (default): nothing is asked. See PermissionForge::ChangeAuthorization.
+      attr_accessor :admin_change_authorization
+
       # Sets this group's defaults; called from Configuration#initialize.
       # @return [void]
       # @api private
@@ -101,6 +113,7 @@ module PermissionForge
         @audit_retention_period = nil
         @audit_log_authorization = nil
         @admin_assignment_authorization = nil
+        @admin_change_authorization = nil
         # a new configuration may become PermissionForge.configuration
         audit_observation_changed!
       end

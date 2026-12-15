@@ -2,8 +2,7 @@
 
 module PermissionForge
   class Configuration
-    # Options that only affect the built-in admin UI and its JSON API (never
-    # permission checks).
+    # Options that only affect the built-in admin UI (never permission checks).
     #
     # @api public
     module AdminUiSettings
@@ -66,16 +65,6 @@ module PermissionForge
       # uses only the JSON API and never opens the admin screens.
       attr_accessor :api_only_admin_warning
 
-      # Lambda(controller, action, record) returning whether the request may
-      # change what a Permission Set or Permission Set Group contains: action
-      # is one of ChangeAuthorization::ACTIONS (:create, :update, :destroy,
-      # :clone, :switch_mode, :change_conditions, ...), record the record
-      # changed (for :create the new one, not saved). Asked by the HTML admin
-      # and by the API (after api_action_authorization). Who holds a set is
-      # admin_assignment_authorization's. A refusal changes nothing. nil
-      # (default): no extra check. See PermissionForge::ChangeAuthorization.
-      attr_accessor :admin_change_authorization
-
       # Sets this group's defaults; called from Configuration#initialize.
       # @return [void]
       # @api private
@@ -88,7 +77,6 @@ module PermissionForge
         @admin_docs_url = 'https://github.com/fetijashari/permission_forge/blob/main/docs/configuration.md'
         @admin_tenantless_access = :deny
         @api_only_admin_warning = true
-        @admin_change_authorization = nil
       end
 
       # @return [Boolean] whether an admin or admin API request may run with

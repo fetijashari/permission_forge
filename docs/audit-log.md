@@ -257,7 +257,7 @@ PermissionForge::Audit.correlate { change_set.apply! }
 
 ## Configuration
 
-All ten options live in `PermissionForge::Configuration::AuditSettings`; the Settings page of the admin lists them (all but `admin_assignment_authorization` under "Audit log"). The older `audit_trail_enabled`, `audit_user_class`, `on_rule_bypass` and `on_field_filtered` still work (see [legacy hooks](#notifications-the-log-subscriber-and-legacy-hooks)).
+All eleven options live in `PermissionForge::Configuration::AuditSettings`; the Settings page of the admin lists them (all but `admin_assignment_authorization` and `admin_change_authorization` under "Audit log"; those two under "Admin access"). The older `audit_trail_enabled`, `audit_user_class`, `on_rule_bypass` and `on_field_filtered` still work (see [legacy hooks](#notifications-the-log-subscriber-and-legacy-hooks)).
 
 | Option | Default | Values and effect |
 |---|---|---|
@@ -271,6 +271,7 @@ All ten options live in `PermissionForge::Configuration::AuditSettings`; the Set
 | `audit_retention_period` | `nil` | `nil` keeps events forever; a Duration (`2.years`) or a number of seconds; zero, negative or anything else raises `ConfigurationError`. |
 | `audit_log_authorization` | `nil` | `lambda(controller)`; the audit pages, exports and API endpoint are shown only when it returns exactly `true`. `nil`: anyone who can reach the admin. |
 | `admin_assignment_authorization` | `nil` | `lambda(controller, target, user_ids, action)`; see [configuration.md](configuration.md#admin_assignment_authorization). |
+| `admin_change_authorization` | `nil` | `lambda(controller, action, record)`; see [configuration.md](configuration.md#admin_change_authorization). |
 
 ```ruby fragment
 PermissionForge.configure do |config|
