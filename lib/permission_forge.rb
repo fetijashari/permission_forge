@@ -12,6 +12,8 @@ require_relative 'permission_forge/configuration/virtual_attributes_settings'
 require_relative 'permission_forge/configuration/controller_action_settings'
 require_relative 'permission_forge/configuration/cache_settings'
 require_relative 'permission_forge/configuration/audit_settings'
+require_relative 'permission_forge/custom_permissions'
+require_relative 'permission_forge/configuration/custom_permission_settings'
 require_relative 'permission_forge/configuration/strategy_values'
 require_relative 'permission_forge/configuration/presets'
 require_relative 'permission_forge/configuration'
@@ -119,6 +121,18 @@ module PermissionForge
       yield(configuration)
       configuration.reset_cache_store!
       ModelBindings.warn!(configuration)
+    end
+
+    # The custom permissions declared with `config.custom_permission`, in
+    # declaration order (a frozen registry; empty until one is declared).
+    #
+    # @example
+    #   PermissionForge.custom_permissions.declared?('reports.sales_dashboard.view') # => true
+    #   PermissionForge.custom_permissions.fetch('reports.sales_dashboard.view').label # => "View sales dashboard"
+    #
+    # @return [CustomPermissions::Registry]
+    def custom_permissions
+      configuration.custom_permission_registry
     end
 
     # Replaces the configuration with a fresh default one (tests and console).

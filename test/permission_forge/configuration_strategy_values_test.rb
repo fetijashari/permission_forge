@@ -15,7 +15,8 @@ module PermissionForge
       action_guard_nil_user_strategy: %i[bypass deny raise],
       admin_tenantless_access: %i[deny allow],
       unconfigured_action_strategy: %i[allow block],
-      extra_fields_default_access: %i[grant unconfigured]
+      extra_fields_default_access: %i[grant unconfigured],
+      unknown_custom_permission_strategy: %i[raise deny]
     }.freeze
 
     setup { @config = PermissionForge::Configuration.new }
