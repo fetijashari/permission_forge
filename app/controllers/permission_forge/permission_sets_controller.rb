@@ -10,7 +10,7 @@ module PermissionForge
     include PermissionForge::CopyRefusal
     include PermissionForge::CacheConfirmation
 
-    TABS = %w[resources assignments conditions audit].freeze
+    TABS = %w[resources custom_permissions assignments conditions audit].freeze
 
     pf_exports %i[csv], only: :show # the audit tab
     before_action :set_permission_set, except: %i[index new create]

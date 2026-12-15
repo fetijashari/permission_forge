@@ -38,6 +38,13 @@ module PermissionForge
       label.nil? || label == key ? tag.code(key, class: 'pf-mono-key') : pf_host_data(label)
     end
 
+    # The label of a custom permission key as plain text: the declared label
+    # (or translation), else the key.
+    def pf_custom_permission_text(key)
+      registry = PermissionForge.custom_permissions
+      registry.declared?(key) ? registry.fetch(key).label : key.to_s
+    end
+
     # The same label as plain text (an attribute, a title, an option).
     def pf_field_label_text(model, name, row: nil)
       pf_field_label_for(model, name, row: row).text

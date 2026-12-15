@@ -27,6 +27,19 @@ module PermissionForge
       @catalog = PermissionForge::Admin::ModelCatalog.new
     end
 
+    # The declared keys, the set's rows by key, and its rows nobody
+    # declares; nothing to read while the table is missing (the tab says so).
+    def load_custom_permissions_tab
+      @custom_permissions_table = PermissionForge::PermissionSetCustomPermission.table?
+      return unless @custom_permissions_table
+
+      registry = PermissionForge.custom_permissions
+      rows = @permission_set.custom_permissions.order(:key).to_a
+      @declared_custom_permissions = registry.to_a
+      @custom_permission_rows = rows.index_by(&:key)
+      @undeclared_custom_permission_rows = rows.reject { |row| registry.declared?(row.key) }
+    end
+
     def load_assignments_tab
       @assignments = @permission_set.permission_set_users.includes(:user).order(:created_at).to_a
     end

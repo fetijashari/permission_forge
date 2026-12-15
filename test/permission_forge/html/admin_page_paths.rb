@@ -134,11 +134,20 @@ module PermissionForge
         seed_orphan_custom_permission
       end
 
-      # A custom permission row whose key is no longer declared (Home's custom permissions card).
+      # A custom permission row whose key is no longer declared (Home's
+      # custom permissions card, the set's Custom permissions tab) next to a
+      # declared key the set holds.
       def seed_orphan_custom_permission
-        PermissionForge.configure { |config| config.custom_permission 'reports.retired.view' }
-        create_permission_set(name: 'Retired reports').custom_permissions.create!(key: 'reports.retired.view')
+        PermissionForge.configure do |config|
+          config.custom_permission 'reports.retired.view'
+          config.custom_permission 'reports.sales_dashboard.view', label: 'Sales dashboard', category: 'Reports'
+        end
+        @set.custom_permissions.create!(key: 'reports.retired.view')
+        @set.custom_permissions.create!(key: 'reports.sales_dashboard.view')
         PermissionForge.reset_custom_permissions!
+        PermissionForge.configure do |config|
+          config.custom_permission 'reports.sales_dashboard.view', label: 'Sales dashboard', category: 'Reports'
+        end
       end
 
       def audit_fixtures

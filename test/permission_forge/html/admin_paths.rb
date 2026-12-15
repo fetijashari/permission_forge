@@ -73,6 +73,7 @@ module PermissionForge
       def permission_set_paths
         [
           '/permission_sets/new', set_path, "#{set_path}?tab=assignments", "#{set_path}?tab=conditions",
+          "#{set_path}?tab=custom_permissions",
           "#{set_path}?tab=audit", "#{set_path}/delete", "#{set_path}/switch_mode", "/permission_sets/#{id(:muting)}",
           "#{set_path}/bulk_assignment/new", "#{set_path}/bulk_assignment/revoke?user_ids[]=#{id(:ana)}",
           "#{set_path}/resources/new"

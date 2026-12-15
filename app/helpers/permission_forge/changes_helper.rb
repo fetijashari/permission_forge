@@ -8,12 +8,22 @@ module PermissionForge
     CHANGE_DESCRIBERS = {
       set_attr: :pf_set_attr_change, resource_flag: :pf_resource_flag_change, resource_text: :pf_resource_text_change,
       field_level: :pf_field_level_change, new_field: :pf_field_level_change, field_attr: :pf_field_attr_change,
-      action: :pf_action_change, new_action: :pf_new_action_change
+      action: :pf_action_change, new_action: :pf_new_action_change,
+      custom_permission: :pf_custom_permission_change, new_custom_permission: :pf_custom_permission_change
     }.freeze
 
     def pf_change_description(change)
       describer = CHANGE_DESCRIBERS[change.kind]
       send(describer, change) if describer
+    end
+
+    # "Custom permission View the sales dashboard granted" (taken away in a muting set).
+    def pf_custom_permission_change(change)
+      muting = change.record.permission_set&.is_muting
+      key = if muting then change.to ? 'changes.custom_muted' : 'changes.custom_unmuted'
+            else change.to ? 'changes.custom_on' : 'changes.custom_off'
+            end
+      pf_ui(key, permission: pf_custom_permission_text(change.record.key))
     end
 
     def pf_resource_text_change(change)

@@ -1216,6 +1216,25 @@ sq:
           confirm: Kalo në heshtës
           title: Të kalohet “%{name}” në Grup lejesh heshtës?
       copy_name: "%{name} (kopje)"
+      custom_permissions_tab:
+        grant: Jep %{key}
+        intro: Leje që aplikacioni yt deklaron dhe që nuk i përkasin asnjë modeli.
+          Aktivizo një për t’ua dhënë të gjithë atyre që kanë këtë grup, pastaj Rishiko
+          dhe ruaj.
+        intro_muting: Aktivizo një leje për t’ua hequr të gjithë atyre që kanë këtë
+          grup, çfarëdo që japin grupet e tjera. Pastaj Rishiko dhe ruaj.
+        missing_table: 'Lejet e personalizuara nuk janë ende të disponueshme: ekzekuto
+          migrimin e përditësimit (bin/rails generate permission_forge:upgrade --skip,
+          pastaj bin/rails db:migrate).'
+        mute: Hiq %{key}
+        none_declared: Aplikacioni yt nuk deklaron asnjë leje të personalizuar (config.custom_permission).
+        orphan_active: Aktive
+        orphan_inactive: Joaktive
+        orphans: Çelësa që askush nuk i deklaron
+        orphans_desc: Ky grup ka rreshta për çelësa që aplikacioni yt nuk i deklaron
+          më. Tani nuk japin dhe nuk heqin asgjë, dhe kthehen ashtu siç janë ruajtur
+          nëse çelësi deklarohet sërish.
+        uncategorized: Leje të tjera
       header:
         description: Përshkrimi
         description_placeholder: 'Shto një përshkrim: kur përdoret'
@@ -1393,6 +1412,7 @@ sq:
           assignments: Caktimet
           audit: Auditimi
           conditions: Kushtet
+          custom_permissions: Leje të personalizuara
           resources: Burimet
         tabs_label: Seksionet e Grupit të lejeve
       summary:
@@ -2414,6 +2434,10 @@ sq:
           name: emri
         cascaded: "(ndryshuar automatikisht)"
         cascaded_field: "(ulur sepse Ndrysho është joaktiv)"
+        custom_muted: Leja e personalizuar %{permission} u hoq
+        custom_off: Leja e personalizuar %{permission} nuk jepet më
+        custom_on: Leja e personalizuar %{permission} u dha
+        custom_unmuted: Leja e personalizuar %{permission} nuk hiqet më
         field_level: "%{resource} › %{field}: %{from} → %{to}"
         field_new: "%{resource} › %{field}: vendosur në %{to}"
         field_off: "%{resource} › %{field}: çaktivizuar"

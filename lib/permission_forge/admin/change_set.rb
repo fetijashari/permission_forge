@@ -21,6 +21,7 @@ module PermissionForge
     #   bulk:       { resource_id:, keys: [...], level: }
     #   new_actions:  { "<resource id>" => { "<key>" => { is_permitted: "1" } } }
     #   bulk_actions: { resource_id:, is_permitted: "1" } — every discovered action without a row
+    #   custom_permissions: { "<declared key>" => "1" | "0" }
     class ChangeSet
       # Collaborators, in evaluation order: later parts see earlier parts'
       # in-memory edits (field levels depend on the resource's new Edit flag).
@@ -30,11 +31,12 @@ module PermissionForge
         ChangeSetParts::FieldLevels,
         ChangeSetParts::NewFields,
         ChangeSetParts::Actions,
-        ChangeSetParts::NewActions
+        ChangeSetParts::NewActions,
+        ChangeSetParts::CustomPermissions
       ].freeze
 
       # kind: :set_attr | :resource_flag | :resource_text | :field_level | :field_attr | :new_field | :action |
-      #       :new_action
+      #       :new_action | :custom_permission | :new_custom_permission
       Change = Struct.new(:kind, :record, :attribute, :from, :to, :cascaded, :resource, keyword_init: true) do
         # Blank-ish values (nil, "") are equal; false is a real value.
         def unchanged?

@@ -1,0 +1,55 @@
+<%# Custom permissions: one switch per declared key, saved with "Review and save" (ChangeSetParts::CustomPermissions). %>
+<% if !@custom_permissions_table %>
+  <div class="pf-banner pf-banner--warn">
+    <span class="pf-banner__glyph" aria-hidden="true">⚠</span>
+    <div class="pf-banner__body"><span><%= t('.missing_table') %></span></div>
+  </div>
+<% else %>
+<div class="pf-stack pf-stack--loose">
+  <p class="pf-text-2"><%= set.is_muting ? t('.intro_muting') : t('.intro') %></p>
+  <% if @declared_custom_permissions.empty? %>
+    <div class="pf-card"><p class="pf-empty"><%= t('.none_declared') %></p></div>
+  <% else %>
+    <% @declared_custom_permissions.group_by(&:category).each_with_index do |(category, entries), index| %>
+      <section class="pf-card" aria-labelledby="pf-cp-category-<%= index %>">
+        <div class="pf-card__header">
+          <h2 class="pf-h2" id="pf-cp-category-<%= index %>"><%= category ? pf_host_data(category) : t('.uncategorized') %></h2>
+        </div>
+        <% entries.each do |entry| %>
+          <% row = @custom_permission_rows[entry.key] %>
+          <% id = "pf-cp-#{entry.key.tr('.', '-')}" %>
+          <div class="pf-card__row pf-card__row--top">
+            <div class="pf-stack pf-stack--tight pf-grow">
+              <label class="pf-row pf-row--tight" for="<%= id %>">
+                <%= pf_custom_permission_label(entry.key) %>
+                <% if entry.label != entry.key %><code class="pf-mono-key"><%= entry.key %></code><% end %>
+              </label>
+              <% if entry.description %><span class="pf-fs-13 pf-text-2" data-pf-host-data><%= entry.description %></span><% end %>
+            </div>
+            <input type="hidden" name="pf[custom_permissions][<%= entry.key %>]" value="0" form="pf-set-form" <%= 'disabled' if locked %>>
+            <input id="<%= id %>" type="checkbox" role="switch" name="pf[custom_permissions][<%= entry.key %>]" value="1" form="pf-set-form"
+                   aria-label="<%= set.is_muting ? t('.mute', key: entry.key) : t('.grant', key: entry.key) %>"
+                   <%= 'checked' if row&.is_active %> <%= 'disabled' if locked %>>
+          </div>
+        <% end %>
+      </section>
+    <% end %>
+  <% end %>
+  <% if @undeclared_custom_permission_rows.any? %>
+    <section class="pf-card" aria-labelledby="pf-cp-orphans">
+      <div class="pf-card__header">
+        <div class="pf-stack pf-stack--tight">
+          <h2 class="pf-h2" id="pf-cp-orphans"><%= t('.orphans') %></h2>
+          <p class="pf-card__desc"><%= t('.orphans_desc') %></p>
+        </div>
+      </div>
+      <% @undeclared_custom_permission_rows.each do |row| %>
+        <div class="pf-card__row">
+          <code class="pf-mono-key"><%= row.key %></code>
+          <span class="pf-fs-13 pf-text-2"><%= row.is_active ? t('.orphan_active') : t('.orphan_inactive') %></span>
+        </div>
+      <% end %>
+    </section>
+  <% end %>
+</div>
+<% end %>

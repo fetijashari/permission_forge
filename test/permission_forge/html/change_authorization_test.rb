@@ -14,7 +14,7 @@ module PermissionForge
     class ChangeAuthorizationTest < AdminTestCase
       # The rows a refused request must leave as they were.
       MODELS = %w[PermissionSet PermissionSetGroup Resource ResourceField ResourceAction PermissionSetRule
-                  PermissionSetUser PermissionSetGroupUser].freeze
+                  PermissionSetUser PermissionSetGroupUser PermissionSetCustomPermission].freeze
 
       SET = -> { "/permission_sets/#{@set.id}" }
       RES = -> { "/permission_sets/#{@set.id}/resources/Customer" }
@@ -325,6 +325,41 @@ module PermissionForge
         assert_equal :create, action
         assert record.new_record?
         assert_equal ['name', @resource.id, true, false], [record.name, record.resource_id, record.read_access, record.edit_access]
+      end
+
+      test 'a custom permission switched in the set editor asks :toggle of its row; a new one :create of a frozen copy' do
+        PermissionForge.configure do |config|
+          config.custom_permission 'reports.sales_dashboard.view'
+          config.custom_permission 'reports.monthly.export'
+        end
+        row = @set.custom_permissions.create!(key: 'reports.sales_dashboard.view')
+        allow_all
+
+        patch pf("#{instance_exec(&SET)}/apply"),
+              params: { pf: { custom_permissions: { 'reports.sales_dashboard.view' => '0', 'reports.monthly.export' => '1' } } }
+
+        assert_requests [[:update, @set], [:toggle, row], [:create, PermissionForge::PermissionSetCustomPermission]]
+        created = @calls.last.last
+        assert_equal ['reports.monthly.export', @set.id, true], [created.key, created.permission_set_id, created.is_active]
+        assert_raises(FrozenError) { created.is_active = false }
+        assert_not row.reload.is_active
+        assert @set.custom_permissions.find_by(key: 'reports.monthly.export').is_active
+      end
+
+      test 'a refused custom permission :create or :toggle changes no row' do
+        PermissionForge.configure { |config| config.custom_permission 'reports.sales_dashboard.view' }
+        params = { pf: { custom_permissions: { 'reports.sales_dashboard.view' => '1' } } }
+        refuse(:create)
+        before = rows
+
+        patch pf("#{instance_exec(&SET)}/apply"), params: params
+
+        assert_equal I18n.t('permission_forge.flash.change_not_authorized'), flash[:alert]
+        assert_equal before, rows
+        row = @set.custom_permissions.create!(key: 'reports.sales_dashboard.view')
+        refuse(:toggle)
+        patch pf("#{instance_exec(&SET)}/apply"), params: { pf: { custom_permissions: { 'reports.sales_dashboard.view' => '0' } } }
+        assert row.reload.is_active
       end
 
       test 'a create hands the hook a frozen copy of the posted record' do

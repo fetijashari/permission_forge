@@ -1216,6 +1216,25 @@ mk:
           confirm: Префрли во пригушувачки
           title: Да се префрли „%{name}“ во пригушувачки сет на дозволи?
       copy_name: "%{name} (копија)"
+      custom_permissions_tab:
+        grant: Дај %{key}
+        intro: Дозволи што вашата апликација ги декларира и не припаѓаат на ниеден
+          модел. Вклучете една за да им ја дадете на сите што го имаат овој сет, потоа
+          Прегледај и зачувај.
+        intro_muting: Вклучете дозвола за да ја одземете од сите што го имаат овој
+          сет, што и да даваат другите сетови. Потоа Прегледај и зачувај.
+        missing_table: 'Прилагодените дозволи сè уште не се достапни: извршете ја
+          миграцијата за надградба (bin/rails generate permission_forge:upgrade --skip,
+          потоа bin/rails db:migrate).'
+        mute: Одземи %{key}
+        none_declared: Вашата апликација не декларира прилагодени дозволи (config.custom_permission).
+        orphan_active: Вклучено
+        orphan_inactive: Исклучено
+        orphans: Клучеви што никој не ги декларира
+        orphans_desc: Овој сет има редови за клучеви што вашата апликација повеќе
+          не ги декларира. Сега ништо не даваат ниту одземаат, и се враќаат какви
+          што се зачувани ако клучот повторно се декларира.
+        uncategorized: Други дозволи
       header:
         description: Опис
         description_placeholder: 'Додадете опис: кога се користи'
@@ -1393,6 +1412,7 @@ mk:
           assignments: Доделувања
           audit: Ревизија
           conditions: Услови
+          custom_permissions: Прилагодени дозволи
           resources: Ресурси
         tabs_label: Делови на сетот на дозволи
       summary:
@@ -2413,6 +2433,10 @@ mk:
           name: име
         cascaded: "(префрлено автоматски)"
         cascaded_field: "(намалено бидејќи Уредување е исклучено)"
+        custom_muted: Прилагодената дозвола %{permission} е одземена
+        custom_off: Прилагодената дозвола %{permission} повеќе не е дадена
+        custom_on: Прилагодената дозвола %{permission} е дадена
+        custom_unmuted: Прилагодената дозвола %{permission} повеќе не е одземена
         field_level: "%{resource} › %{field}: %{from} → %{to}"
         field_new: "%{resource} › %{field}: поставено на %{to}"
         field_off: "%{resource} › %{field}: исклучено"

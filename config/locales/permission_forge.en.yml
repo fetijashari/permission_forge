@@ -1197,6 +1197,24 @@ en:
           confirm: Switch to muting
           title: Switch “%{name}” to a Muting Permission Set?
       copy_name: "%{name} (copy)"
+      custom_permissions_tab:
+        grant: Grant %{key}
+        intro: Permissions your application declares that belong to no model. Switch
+          one on to grant it to everyone who holds this set, then Review and save.
+        intro_muting: Switch a permission on to take it away from everyone who holds
+          this set, whatever other sets grant. Then Review and save.
+        missing_table: 'Custom permissions are not available yet: run the upgrade
+          migration (bin/rails generate permission_forge:upgrade --skip, then bin/rails
+          db:migrate).'
+        mute: Take away %{key}
+        none_declared: Your application declares no custom permissions (config.custom_permission).
+        orphan_active: 'On'
+        orphan_inactive: 'Off'
+        orphans: Keys nobody declares
+        orphans_desc: This set holds rows for keys your application no longer declares.
+          They grant or take away nothing now, and come back as they are stored if
+          the key is declared again.
+        uncategorized: Other permissions
       header:
         description: Description
         description_placeholder: 'Add a description: when to use this set'
@@ -1371,6 +1389,7 @@ en:
           assignments: Assignments
           audit: Audit
           conditions: Conditions
+          custom_permissions: Custom permissions
           resources: Resources
         tabs_label: Permission Set sections
       summary:
@@ -2354,6 +2373,10 @@ en:
           name: name
         cascaded: "(switched automatically)"
         cascaded_field: "(downgraded because Edit is off)"
+        custom_muted: Custom permission %{permission} taken away
+        custom_off: Custom permission %{permission} no longer granted
+        custom_on: Custom permission %{permission} granted
+        custom_unmuted: Custom permission %{permission} no longer taken away
         field_level: "%{resource} › %{field}: %{from} → %{to}"
         field_new: "%{resource} › %{field}: set to %{to}"
         field_off: "%{resource} › %{field}: turned off"

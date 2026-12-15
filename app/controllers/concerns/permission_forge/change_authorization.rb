@@ -233,7 +233,7 @@ module PermissionForge
     # The specific actions of an admin change set (Review and save), judged
     # on a copy of the set so nothing is assigned on the request's records:
     # :toggle for every is_active it switches, :add_set / :remove_set for a
-    # group move. Each record is handed over as stored. Row-level detail
+    # group move, :create for a custom permission row it adds. Each record is handed over as stored. Row-level detail
     # (flags, levels, new rows) is in the change set and controller.params.
     #
     # @param resource [PermissionForge::Resource, nil] the one Resource a
@@ -248,7 +248,11 @@ module PermissionForge
       requests
     end
 
+    # A custom permission row the change set adds asks :create with a frozen
+    # copy of it (the row saved is built again from the same params).
     def pf_change_requests_of(change)
+      return [[:create, pf_change_copy(change.record)]] if change.kind == :new_custom_permission
+
       case change.attribute
       when 'is_active' then [[:toggle, change.record]]
       when 'permission_set_group_id' then pf_group_move_requests(change.from, change.to)

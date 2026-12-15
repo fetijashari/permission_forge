@@ -177,6 +177,19 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#custom_permission_guard_bypass is off by default and lets the chosen people through when set -->
   <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a bypass that raises counts as no bypass and is logged -->
 
+- **A set's Custom permissions tab grants or takes away each declared key.** One switch per key, saved with "Review and
+  save" (a new `Admin::ChangeSet` part, `custom_permissions: { key => "1" | "0" }`): on adds a row when the set has
+  none, off switches the row off; rows of keys nobody declares are listed apart, read-only; a locked set shows them
+  disabled; without the table the tab says how to upgrade. `admin_change_authorization` is asked `:update` of the
+  set, then `:toggle` of each row switched and `:create` of a frozen copy of each row added
+  ([In the admin](docs/custom-permissions.md#in-the-admin)).
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#the tab lists every declared key as a switch of the set form, on where the set holds an active row -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Review and save lists the switches, and saving creates or switches the rows -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a locked set shows the switches disabled and changes nothing -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#rows nobody declares are listed apart and never changed by the switches -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#without the table the tab shows a notice and the switches change nothing -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#a custom permission switched in the set editor asks :toggle of its row; a new one :create of a frozen copy -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#a refused custom permission :create or :toggle changes no row -->
 - **The admin shows custom permissions.** Home lists the rows whose key nobody declares any more, with whether each
   would grant again once its key is declared; a person's Effective access lists the keys they hold or a set blocks,
   with the sets that decide; a set's Audit trail and its CSV filter on the type "Custom permission". Nothing fails

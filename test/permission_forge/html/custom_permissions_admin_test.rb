@@ -12,6 +12,7 @@ module PermissionForge
     class CustomPermissionsAdminTest < AdminTestCase
       KEY = 'reports.sales_dashboard.view'
       EXPORT = 'reports.monthly.export'
+      TABLE = PermissionForge::PermissionSetCustomPermission
 
       setup do
         PermissionForge.configure do |config|
@@ -84,8 +85,10 @@ module PermissionForge
         body = CGI.unescapeHTML(response.body)
         assert_includes body, 'View the sales dashboard'
         assert_includes body, %(<code class="pf-mono-key">#{KEY}</code>)
-        assert_includes body, 'Granted by Sales rep.'
-        assert_includes body, 'Granted by Sales rep, but Lockdown takes it away.'
+        text = Nokogiri::HTML(response.body).text.squish
+        assert_includes text, 'Granted by Sales rep.'
+        assert_includes text, 'Granted by Sales rep, but Lockdown takes it away.'
+        assert_select "section[aria-labelledby='pf-eff-custom'] [data-pf-host-data]", text: 'Lockdown'
         assert_no_missing_translations
       end
 
@@ -116,6 +119,96 @@ module PermissionForge
         get pf("/permission_sets/#{@set.id}.csv"), params: { tab: 'audit', type: 'custom_permission' }
         assert_response :success
         assert_includes response.body, "Custom permission,#{KEY},Sales rep"
+      end
+
+      # --- the set's Custom permissions tab ---------------------------------
+
+      test 'the tab lists every declared key as a switch of the set form, on where the set holds an active row' do
+        @set.custom_permissions.create!(key: KEY)
+
+        get pf("/permission_sets/#{@set.id}"), params: { tab: 'custom_permissions' }
+
+        assert_response :success
+        assert_select "input[type=checkbox][name='pf[custom_permissions][#{KEY}]'][form='pf-set-form'][checked]"
+        assert_select "input[type=checkbox][name='pf[custom_permissions][#{EXPORT}]']:not([checked])"
+        assert_select "input[type=hidden][name='pf[custom_permissions][#{EXPORT}]'][value='0']"
+        assert_includes CGI.unescapeHTML(response.body), I18n.t('permission_forge.permission_sets.custom_permissions_tab.intro')
+        assert_no_missing_translations
+      end
+
+      test 'Review and save lists the switches, and saving creates or switches the rows' do
+        row = @set.custom_permissions.create!(key: KEY)
+        params = { pf: { custom_permissions: { KEY => '0', EXPORT => '1', 'reports.nobody.view' => '1' } } }
+
+        post pf("/permission_sets/#{@set.id}/review"), params: params
+        assert_response :success
+        body = CGI.unescapeHTML(response.body)
+        assert_includes body, 'Custom permission View the sales dashboard no longer granted'
+        assert_includes body, "Custom permission #{EXPORT} granted"
+
+        patch pf("/permission_sets/#{@set.id}/apply"), params: params
+        assert_response :redirect
+        assert_not row.reload.is_active
+        assert_equal [EXPORT, KEY], @set.custom_permissions.order(:key).pluck(:key)
+        assert_equal %w[permission_set_custom_permission.created permission_set_custom_permission.updated].sort,
+                     PermissionForge::AuditEvent.where(event: %w[permission_set_custom_permission.created permission_set_custom_permission.updated])
+                                                .pluck(:event).last(2).sort
+      end
+
+      test 'a muting set words the switches as taking away' do
+        lockdown = create_permission_set(name: 'Lockdown', is_muting: true)
+
+        get pf("/permission_sets/#{lockdown.id}"), params: { tab: 'custom_permissions' }
+        assert_includes CGI.unescapeHTML(response.body), I18n.t('permission_forge.permission_sets.custom_permissions_tab.intro_muting')
+
+        post pf("/permission_sets/#{lockdown.id}/review"), params: { pf: { custom_permissions: { KEY => '1' } } }
+        assert_includes CGI.unescapeHTML(response.body), 'Custom permission View the sales dashboard taken away'
+      end
+
+      test 'a locked set shows the switches disabled and changes nothing' do
+        @set.update!(is_editable: false)
+
+        get pf("/permission_sets/#{@set.id}"), params: { tab: 'custom_permissions' }
+        assert_select "input[type=checkbox][name='pf[custom_permissions][#{KEY}]'][disabled]"
+
+        patch pf("/permission_sets/#{@set.id}/apply"), params: { pf: { custom_permissions: { KEY => '1' } } }
+        assert_empty @set.custom_permissions.reload
+      end
+
+      test 'rows nobody declares are listed apart and never changed by the switches' do
+        orphans_on(@set)
+
+        get pf("/permission_sets/#{@set.id}"), params: { tab: 'custom_permissions' }
+        assert_select '#pf-cp-orphans'
+        assert_includes response.body, %(<code class="pf-mono-key">#{EXPORT}</code>)
+
+        patch pf("/permission_sets/#{@set.id}/apply"), params: { pf: { custom_permissions: { EXPORT => '0' } } }
+        assert TABLE.find_by(key: EXPORT).is_active
+      end
+
+      test 'with nothing declared the tab says so' do
+        PermissionForge.reset_custom_permissions!
+
+        get pf("/permission_sets/#{@set.id}"), params: { tab: 'custom_permissions' }
+
+        assert_response :success
+        assert_includes response.body, I18n.t('permission_forge.permission_sets.custom_permissions_tab.none_declared')
+      end
+
+      test 'without the table the tab shows a notice and the switches change nothing' do
+        skip 'needs DDL that rolls back with the test (MySQL commits it)' unless ActiveRecord::Base.connection.supports_ddl_transactions?
+
+        TABLE.connection.drop_table(TABLE.table_name)
+        TABLE.reset_column_information
+
+        get pf("/permission_sets/#{@set.id}"), params: { tab: 'custom_permissions' }
+        assert_response :success
+        assert_includes CGI.unescapeHTML(response.body), I18n.t('permission_forge.permission_sets.custom_permissions_tab.missing_table')
+
+        post pf("/permission_sets/#{@set.id}/review"), params: { pf: { custom_permissions: { KEY => '1' } } }
+        assert_response :redirect
+      ensure
+        TABLE.reset_column_information
       end
 
       test 'a key is labelled as declared, as host data; a key without a label or nobody declares by itself' do

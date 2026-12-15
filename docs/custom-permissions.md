@@ -284,6 +284,13 @@ for the current user (`user:` to ask for another), the bypass included, so a lin
 
 ## In the admin
 
+- **A set's Custom permissions tab** lists every declared key, by category, as a switch: on grants the key to the
+  set's holders (in a Muting Permission Set, takes it away). The switches save with the editor's "Review and save",
+  which lists each change first. Switching a key on adds a row when the set has none; switching it off sets the row's
+  `is_active` to false (a row is never deleted here). Rows of keys nobody declares are listed apart, read-only. A
+  locked set shows the switches disabled. `config.admin_change_authorization` is asked `:update` of the set, then
+  `:toggle` of each row switched and `:create` of a frozen copy of each row added
+  ([admin_change_authorization](configuration.md#admin_change_authorization)).
 - **Home** lists every row whose key nobody declares any more (the card "Custom permissions nobody declares", the
   same rows as the security audit's `undeclared_custom_permissions`), says whether the row would grant again once the
   key is declared, and links to its set. Remove such rows before you declare the key again.
