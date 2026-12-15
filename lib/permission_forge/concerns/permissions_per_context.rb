@@ -221,10 +221,7 @@ module PermissionForge
           permission_sets = pf_active_non_expired_permission_sets
           conditional = PermissionForge::ConditionalSets.of(permission_sets)
 
-          permission_data = PermissionForge::Services::PermissionHashBuilder.call(
-            user: self,
-            permission_sets: PermissionForge::ConditionalSets.build_sets(permission_sets, variant)
-          )
+          permission_data, unread = pf_build_hash(permission_sets, variant)
 
           profile = PermissionForge.configuration.profile_builder.call(self)
 
@@ -235,8 +232,29 @@ module PermissionForge
           elsif variant.cached
             entry = PermissionForge::ConditionalSets.variant_entry(entry, variant)
           end
-          [entry, pf_permission_cache_ttl(permission_sets, soonest)]
+          [entry, pf_entry_ttl(unread, permission_sets, soonest)]
         end
+      end
+
+      # The hash of the sets in effect for the variant, and whether its
+      # custom permissions could not be read (all denied).
+      def pf_build_hash(permission_sets, variant)
+        unread = false
+        data = PermissionForge::Services::PermissionHashBuilder.call(
+          user: self, permission_sets: PermissionForge::ConditionalSets.build_sets(permission_sets, variant),
+          on_custom_permissions_unread: -> { unread = true }
+        )
+        [data, unread]
+      end
+
+      # The TTL of all the user's sets; a build that could not read the
+      # custom permissions (it denied them all) is kept a minute at most,
+      # so they come back by themselves.
+      def pf_entry_ttl(custom_permissions_unread, permission_sets, soonest)
+        ttl = pf_permission_cache_ttl(permission_sets, soonest)
+        return ttl unless custom_permissions_unread
+
+        [ttl, PermissionForge::Services::PermissionHashBuilder::CUSTOM_PERMISSIONS_RETRY].compact.min
       end
 
       # What the base entry carries beside the hash: the user's conditional

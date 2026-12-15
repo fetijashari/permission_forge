@@ -1995,6 +1995,10 @@ en:
         unconfigured_field_strategy:
           desc: What happens to a column that no Permission Set mentions.
           name: Fields without a setting
+        unknown_custom_permission_strategy:
+          desc: 'What a check of a custom permission nobody declared does: raise an
+            error (a typo fails loudly), or deny with a warning in the log.'
+          name: Custom permissions nobody declared
         unscoped_query_detection:
           desc: Notices queries that skip record rules.
           name: Detect unprotected queries
@@ -2096,6 +2100,7 @@ en:
         audit_trail: Audit log
         caching: Caching
         controller_actions: Controller actions
+        custom_permissions: Custom permissions
         database: Database & system
         field_protection: Field protection
         masked_attributes: Masked attributes on models

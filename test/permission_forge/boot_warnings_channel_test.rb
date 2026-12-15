@@ -134,7 +134,9 @@ module PermissionForge
       'cache_stale_permissions' => [:config, 'development only; its production twin, cache_process_local, is :security'],
       'cache_development_masking' => [:config, 'development only (the server re-reads the Resource names every 2 s); ' \
                                                'its production twin, cache_unannounced_masking, is :security'],
-      'unscoped_detection_raise_in_production' => [:config, 'raising fails closed: an outage risk, not wider access']
+      'unscoped_detection_raise_in_production' => [:config, 'raising fails closed: an outage risk, not wider access'],
+      'custom_permissions_unreadable' => [:config, 'the build denies every custom permission, the grants too: it fails closed'],
+      'unknown_custom_permission' => [:config, 'the check of a key nobody declared answers false: it fails closed']
     }.freeze
 
     # Per Warnings.emit key (the static part of an interpolated one): the
@@ -163,7 +165,8 @@ module PermissionForge
       'masked_attributes.unmasked_without_user.' => [:all],
       'masked_attributes.write_refused_without_user.' => [:all],
       'web_request_middleware_above_hide' => [:server, 'about the requests a server process serves'],
-      'web_request_middleware_above_record' => [:server, 'about the requests a server process serves']
+      'web_request_middleware_above_record' => [:server, 'about the requests a server process serves'],
+      'custom_permissions_unreadable' => [:all], 'unknown_custom_permission' => [:all]
     }.freeze
 
     DEVELOPMENT = ActiveSupport::EnvironmentInquirer.new('development')

@@ -127,7 +127,15 @@ module PermissionForge
         end
       end
 
-      attr_reader :live_sets, :conditional_sets
+      # One declared custom permission the person's sets hold, and its
+      # outcome: granted by the granting sets holding an active row of the
+      # key, blocked by the muting sets holding one (`muted_on`: set => the
+      # key), in the order the keys were declared. The hash holds `true`
+      # exactly when the outcome is granted. None when nothing is declared
+      # or the rows cannot be read (the engine then denies every one).
+      CustomOutcome = Struct.new(:key, :outcome, keyword_init: true)
+
+      attr_reader :live_sets, :conditional_sets, :custom_permissions
 
       def self.call(...) = new(...).call
 
@@ -143,6 +151,7 @@ module PermissionForge
         @conditional_sets = @live_sets.select(&:conditional?)
         granting, muting = @live_sets.partition(&:granting?)
 
+        @custom_permissions = custom_outcomes(granting, muting)
         names = granting.flat_map { |ps| active_resources(ps).map(&:name) }.uniq
         names.map { |name| outcome_for_name(name, granting, muting) }
       end
@@ -239,6 +248,14 @@ module PermissionForge
         grants.flat_map do |ps, resource|
           resource.permission_set_rules.select(&:is_active).map { |rule| RuleSource.new(rule: rule, permission_set: ps) }
         end
+      end
+
+      # --- Custom permissions ---------------------------------------------
+
+      # The engine's merge (CustomPermissionKeys::Holdings), with the sets behind each key.
+      def custom_outcomes(granting, muting)
+        sources = PermissionForge::Services::CustomPermissionKeys.call(@live_sets).sources(granting, muting)
+        sources.map { |key, granted_by, muted_on| CustomOutcome.new(key: key, outcome: Outcome.of(granted_by, muted_on)) }
       end
 
       # --- Actions ----------------------------------------------------------

@@ -204,6 +204,8 @@ detectors:
       - PermissionForge::Admin::AttentionItems
       # One small SQL-builder method per operator/branch (strategy registry)
       - PermissionForge::Services::RlsPolicyGenerator
+      # Mirrors the engine's merge one step per method: resources, rules, fields, actions, custom permissions
+      - PermissionForge::Admin::EffectiveAccess
 
   # Tuned: a clump is reported once more than 4 methods share it (Reek's
   # default is 2). Keep max_copies low: Reek tries every combination of

@@ -4,8 +4,9 @@ module PermissionForge
   # Muting Permission Set mutes it. There is no is_permitted flag: the row
   # is the grant (or the mute), `is_active` switches it off.
   #
-  # Storage only in this release: no permission hash reads these rows yet
-  # and nothing checks a custom permission (docs/custom-permissions.md).
+  # A user's permission hash carries what the rows of their sets add up to
+  # (Services::PermissionHashBuilder), which `user.custom_permission?`
+  # checks (docs/custom-permissions.md).
   #
   # The key must be well-formed and declared when the row is created. A
   # stored row whose key is no longer declared (an orphan: the declaration

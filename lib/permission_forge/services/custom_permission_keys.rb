@@ -1,0 +1,119 @@
+# frozen_string_literal: true
+
+module PermissionForge
+  module Services
+    # The custom permissions some Permission Sets hold (Holdings): each
+    # set's declared keys of its active rows, in row order. The one reader
+    # of the rows for the permission hash (PermissionHashBuilder) and the
+    # admin's effective access, so both see the same keys.
+    #
+    # - Nothing declared: {} without a query (an install that does not use
+    #   custom permissions reads nothing more).
+    # - Otherwise one query for every set: the active rows of the sets,
+    #   plucked (set id, key, id), not through `PermissionSet#custom_permissions`
+    #   (no records built; and a host's read of the association is not the
+    #   runtime's). On PostgreSQL inside a transaction it runs in a
+    #   savepoint, as a failed statement would abort the caller's
+    #   transaction.
+    # - A row whose key nobody declares (an orphan) is left out.
+    # - The rows cannot be read (their table is missing, the query raises):
+    #   Holdings#unread?, and a warning in the log. The caller denies every
+    #   custom permission; nothing raises.
+    #
+    # @api private
+    class CustomPermissionKeys
+      # What the sets hold: `keys_by_set` (set id => keys), nil when the
+      # rows could not be read.
+      Holdings = Data.define(:keys_by_set) do
+        # Whether the rows could not be read: every custom permission is denied.
+        def unread? = keys_by_set.nil?
+
+        # @return [Array<String>] the declared keys of the set's active rows
+        def keys_of(permission_set) = keys_by_set&.fetch(permission_set.id, nil) || []
+
+        # The section of the permission hash: each key a granting set holds
+        # `true`, each key a muting set holds `false` (the mute last); {}
+        # when the rows could not be read.
+        #
+        # @return [Hash{String => Boolean}]
+        def merge(granting_sets, muting_sets)
+          merged = {}
+          granting_sets.each { |ps| keys_of(ps).each { |key| merged[key] ||= true } }
+          muting_sets.each { |ps| keys_of(ps).each { |key| merged[key] = false } }
+          merged
+        end
+
+        # What #merge decides, with the sets behind it (the admin's
+        # effective access): [key, the granting sets holding it, the muting
+        # sets holding it as set => key — none when no set grants it], for
+        # each declared key some set holds, in declaration order.
+        #
+        # @return [Array<Array(String, Array<PermissionSet>, Hash)>]
+        def sources(granting_sets, muting_sets)
+          PermissionForge.custom_permissions.keys.filter_map do |key|
+            granted_by = granting_sets.select { |ps| keys_of(ps).include?(key) }
+            muted = muting_sets.select { |ps| keys_of(ps).include?(key) }
+            [key, granted_by, granted_by.empty? ? {} : muted.to_h { |ps| [ps, key] }] if (granted_by + muted).any?
+          end
+        end
+      end
+
+      # @param permission_sets [Array<PermissionSet>] loaded sets
+      # @return [Holdings]
+      def self.call(permission_sets) = Holdings.new(keys_by_set: new(permission_sets).call)
+
+      def initialize(permission_sets)
+        @permission_sets = permission_sets
+        @registry = PermissionForge.custom_permissions
+      end
+
+      # @return [Hash{Integer => Array<String>}, nil]
+      # @api private
+      def call
+        return {} if @registry.empty? || @permission_sets.empty?
+        return unread('their table is missing (run the migration)') unless PermissionForge::PermissionSetCustomPermission.table?
+
+        rows = read
+        @permission_sets.to_h { |permission_set| [permission_set.id, self.class.declared_keys(rows[permission_set.id], @registry)] }
+      rescue StandardError => e
+        unread("#{e.class}: #{e.message}")
+      end
+
+      # The declared keys of one set's active rows ([key, id] pairs), in
+      # row order.
+      #
+      # @return [Array<String>]
+      def self.declared_keys(rows, registry)
+        Array(rows).select { |key, _id| registry.declared?(key) }.sort_by { |_key, id| id.to_i }.map(&:first)
+      end
+
+      # (@api private) A PostgreSQL connection inside a transaction: a failed statement
+      # there aborts the transaction unless it ran in a savepoint.
+      def self.savepoint?(connection)
+        connection.transaction_open? && connection.adapter_name.match?(/postg/i)
+      end
+
+      private
+
+      # @return [Hash{Object => Array<Array(String, Object)>}] set id => [key, id] of its active rows
+      def read
+        model = PermissionForge::PermissionSetCustomPermission
+        return pluck(model) unless self.class.savepoint?(model.connection)
+
+        model.transaction(requires_new: true) { pluck(model) }
+      end
+
+      def pluck(model)
+        rows = model.where(permission_set_id: @permission_sets.map(&:id), is_active: true).pluck(:permission_set_id, :key, :id)
+        rows.group_by(&:first).transform_values { |set_rows| set_rows.map { |_set_id, key, id| [key, id] } }
+      end
+
+      def unread(cause)
+        PermissionForge::Warnings.emit(:custom_permissions_unreadable,
+                                       "custom permissions could not be read (#{cause}): every custom permission is " \
+                                       'denied until a rebuild reads them.')
+        nil
+      end
+    end
+  end
+end

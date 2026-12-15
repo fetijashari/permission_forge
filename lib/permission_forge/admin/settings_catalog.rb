@@ -30,7 +30,8 @@ module PermissionForge
       end
 
       SECTIONS = %w[preset admin_access people field_protection masked_attributes record_rules controller_actions
-                    activation_conditions privacy caching audit_trail multi_tenancy admin_api admin_ui database].freeze
+                    custom_permissions activation_conditions privacy caching audit_trail multi_tenancy admin_api admin_ui
+                    database].freeze
 
       def self.d(key, section, type, **) = Definition.new(key: key.to_s, section: section, type: type, **)
 
@@ -92,6 +93,9 @@ module PermissionForge
         d(:unconfigured_action_strategy, 'controller_actions', :enum, options: %i[allow block]),
         d(:action_guard_bypass, 'controller_actions', :hook, example: '->(user, _controller) { user.admin? }'),
         d(:action_guard_nil_user_strategy, 'controller_actions', :enum, options: %i[bypass deny], nil_label: :default),
+
+        d(:unknown_custom_permission_strategy, 'custom_permissions', :enum,
+          options: Configuration::StrategyValues::ALLOWED[:unknown_custom_permission_strategy]),
 
         d(:request_context_resolver, 'activation_conditions', :hook,
           example: '-> { { ip: Current.ip, session_flags: Current.session_flags, time: Time.current } }'),

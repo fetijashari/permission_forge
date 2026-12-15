@@ -40,6 +40,7 @@ module PermissionForge
         'concerns/clonable' => { events: CLONE_EVENTS, drive: :set_cloner },
         'concerns/settles_cache' => { none: 'cache.settled of the erasure and the consent withdrawal: their service’s events' },
         'consent_withdrawal_handler' => { events: %w[assignment.revoked cache.settled consent.withdrawn], drive: :consent },
+        'custom_permission_keys' => { none: 'reads the custom permission rows of a set list for a permission hash' },
         'dashboard_stats' => { none: 'counts for the dashboard' },
         'data_subject_erasure' => { events: %w[assignment.revoked cache.settled erasure.performed group_membership.removed], drive: :erasure },
         'expired_assignment_cleaner' => { events: %w[assignment.revoked cleanup.expired_assignments], drive: :cleaner },

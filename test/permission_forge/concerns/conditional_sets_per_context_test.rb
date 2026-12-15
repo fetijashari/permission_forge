@@ -707,19 +707,21 @@ module PermissionForge
 
       # --- the entry namespace (review MINOR-5) --------------------------------------------
 
-      # The 0.13 keys were removed with 0.15 (Cache::UserKeys::PREVIOUS_ENTRY_NAMESPACES is empty):
-      # an invalidation removes this namespace's keys only.
-      test 'the entry key is namespaced, and an invalidation removes it' do
+      # An invalidation removes this namespace's key and the one of the
+      # previous namespace (v2, 0.15), which a process still on 0.15 reads.
+      test 'the entry key is namespaced, and an invalidation removes it and the previous one' do
         unconditional_grant
         namespace = PermissionForge::Cache::UserKeys::ENTRY_NAMESPACE
         key = @user.permission_cache_key
         assert key.start_with?("#{namespace}:"), key
         reader.permissions_hash
+        previous = key.sub("#{namespace}:", 'v2:')
+        PermissionForge.cache.write(previous, sentinel_entry(read_access: true))
 
         reader.invalidate_permissions
 
         assert_nil PermissionForge.cache.read(key)
-        assert_empty PermissionForge::Cache::UserKeys::PREVIOUS_ENTRY_NAMESPACES
+        assert_nil PermissionForge.cache.read(previous)
       end
 
       # --- details (review NITs, probes R6, R7, N1 and N5) ----------------------------------

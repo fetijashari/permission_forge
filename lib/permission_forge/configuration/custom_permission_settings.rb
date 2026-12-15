@@ -3,16 +3,15 @@
 module PermissionForge
   class Configuration
     # Custom permissions: permissions that belong to no model, declared with
-    # `config.custom_permission` (PermissionForge::CustomPermissions). This
-    # release declares them only; no Permission Set grants one and nothing
-    # checks one yet.
+    # `config.custom_permission` (PermissionForge::CustomPermissions), held
+    # by Permission Sets and checked with `user.custom_permission?(key)`.
     #
     # @api public
     module CustomPermissionSettings
-      # What a check of a key nobody declared will do, once checks exist:
+      # What a check (`user.custom_permission?`, `PermissionForge.custom_permission?`)
+      # of a key nobody declared does:
       #   :raise (default) — raise PermissionForge::UnknownCustomPermissionError
-      #   :deny            — answer "not allowed"
-      # Stored only in this release: nothing checks a custom permission yet.
+      #   :deny            — answer false, with a warning in the log
       attr_accessor :unknown_custom_permission_strategy
 
       # Declares a custom permission. Declarations accumulate, in order, from

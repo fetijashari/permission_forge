@@ -216,7 +216,7 @@ module PermissionForge
       end
 
       # The key of this user's base entry in the ambient tenant (or none):
-      # "v2:tenant_<tenant id>_user_<id>" / "v2:user_<id>" (Cache::UserKeys).
+      # "v3:tenant_<tenant id>_user_<id>" / "v3:user_<id>" (Cache::UserKeys).
       #
       # @return [String]
       def permission_cache_key

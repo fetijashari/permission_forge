@@ -2045,6 +2045,11 @@ sq:
         unconfigured_field_strategy:
           desc: Çfarë ndodh me një kolonë që nuk e përmend asnjë Grup lejesh.
           name: Fushat pa cilësim
+        unknown_custom_permission_strategy:
+          desc: 'Çfarë bën një kontroll i një leje të personalizuar që askush nuk
+            e ka deklaruar: ngre një gabim (një gabim shtypi del menjëherë në pah),
+            ose e refuzon me një paralajmërim në regjistër.'
+          name: Leje të personalizuara të padeklaruara
         unscoped_query_detection:
           desc: Vëren kërkesat që anashkalojnë rregullat e regjistrimeve.
           name: Zbulo kërkesat e pambrojtura
@@ -2152,6 +2157,7 @@ sq:
         audit_trail: Regjistri i auditimit
         caching: Cache
         controller_actions: Veprimet e kontrolluesve
+        custom_permissions: Leje të personalizuara
         database: Baza e të dhënave dhe sistemi
         field_protection: Mbrojtja e fushave
         masked_attributes: Atribute të maskuara në modele

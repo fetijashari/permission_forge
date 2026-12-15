@@ -164,8 +164,8 @@ module PermissionForge
 
         # Custom permission rows whose key no `config.custom_permission`
         # declares (the declaration was removed or renamed). They are
-        # stored, editable and removable, and no check reads them in this
-        # release. Low when one is active in a granting set (it grants again
+        # stored, editable and removable, and no permission hash takes them
+        # (only declared keys enter it). Low when one is active in a granting set (it grants again
         # as soon as the key is declared again), otherwise Info. Nothing
         # while the table is not there (the upgrade not run yet).
         def undeclared_custom_permissions

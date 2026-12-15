@@ -25,8 +25,10 @@ module PermissionForge
   # Configuration, so `PermissionForge.reset!` keeps them;
   # `PermissionForge.reset_custom_permissions!` forgets them (tests).
   #
-  # This release declares them only: no Permission Set grants one yet and
-  # nothing checks one (docs/custom-permissions.md).
+  # A Permission Set holds them as rows of its own (the custom permissions
+  # table); a user's permission hash carries what they add up to, and
+  # `user.custom_permission?(key)` / `PermissionForge.custom_permission?`
+  # check one (docs/custom-permissions.md).
   #
   # @example
   #   PermissionForge.configure do |config|
@@ -168,6 +170,25 @@ module PermissionForge
         "#<#{Module.instance_method(:name).bind_call(Kernel.instance_method(:class).bind_call(value)) || 'anonymous'}>"
       rescue StandardError
         '#<BasicObject>'
+      end
+
+      # The key a check asks about, as the hash holds it: the declared key
+      # (a frozen String). A key nobody declared follows
+      # `config.unknown_custom_permission_strategy`: :raise raises, :deny
+      # logs a warning and answers nil (the check denies).
+      #
+      # @param key [String, Symbol]
+      # @return [String, nil] nil: deny
+      # @raise [PermissionForge::UnknownCustomPermissionError] for a key nobody declared, under :raise
+      # @api private
+      def checked_key(key)
+        return as_key(key) if registry.declared?(key)
+        raise UnknownCustomPermissionError, key unless PermissionForge.configuration.unknown_custom_permission_strategy == :deny
+
+        PermissionForge::Warnings.emit(:unknown_custom_permission,
+                                       "a check asked for the custom permission #{shown(key)}, which no " \
+                                       'config.custom_permission declares: denied (unknown_custom_permission_strategy = :deny).')
+        nil
       end
 
       # The registry; read it through `PermissionForge.custom_permissions`.

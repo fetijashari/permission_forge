@@ -136,6 +136,28 @@ module PermissionForge
       CustomPermissions.registry
     end
 
+    # Whether `user` holds the custom permission `key`: only an exact `true`
+    # in the user's permission hash grants (a granting set holds an active
+    # row of the key, and no muting set does). Nobody (nil) holds none,
+    # whatever `nil_user_strategy` says, and nobody bypasses the check —
+    # an administrator holds a key like anyone else. A key nobody declared
+    # follows `config.unknown_custom_permission_strategy` (:raise, the
+    # default, raises; :deny answers false with a warning), for nil too.
+    #
+    # @example
+    #   PermissionForge.custom_permission?(Current.user, 'reports.sales_dashboard.view') # => true
+    #
+    # @param user [#custom_permission?, nil] a user model that includes PermissionedUser
+    # @param key [String, Symbol]
+    # @return [Boolean]
+    # @raise [PermissionForge::UnknownCustomPermissionError] for a key nobody declared, under :raise
+    def custom_permission?(user, key)
+      return user.custom_permission?(key) unless user.nil?
+
+      CustomPermissions.checked_key(key) # an unknown key raises (or warns) for nobody too
+      false
+    end
+
     # Forgets every `config.custom_permission` declaration. For test suites
     # that declare keys in a test: the application's own declarations are
     # made once, at boot, and `reset!` keeps them.
@@ -376,6 +398,7 @@ require_relative 'permission_forge/concerns/permissions_per_context'
 require_relative 'permission_forge/concerns/permission_cache_accessor'
 require_relative 'permission_forge/concerns/resource_permission_checker'
 require_relative 'permission_forge/concerns/field_mask_checker'
+require_relative 'permission_forge/concerns/custom_permission_checker'
 require_relative 'permission_forge/concerns/permissioned_user'
 require_relative 'permission_forge/concerns/auto_permission_scoping'
 require_relative 'permission_forge/concerns/permission_scoped_findable'
@@ -436,6 +459,7 @@ require_relative 'permission_forge/services/field_permission_merger'
 require_relative 'permission_forge/services/filters_response_attributes'
 require_relative 'permission_forge/services/attribute_access_guard'
 require_relative 'permission_forge/services/gdpr_field_auditor'
+require_relative 'permission_forge/services/custom_permission_keys'
 require_relative 'permission_forge/services/permission_hash_builder'
 require_relative 'permission_forge/services/permits_attributes'
 require_relative 'permission_forge/services/permits_attributes/nested_records'

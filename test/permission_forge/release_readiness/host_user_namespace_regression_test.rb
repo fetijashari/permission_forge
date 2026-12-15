@@ -69,11 +69,13 @@ module PermissionForge
 
       # The documented public API, exactly: a helper that lost its
       # `private` would be a new unprefixed method on the host User.
+      # custom_permission? joined it in 0.16 (CustomPermissionChecker), on
+      # purpose: the check of a custom permission.
       PUBLIC_API = %i[
         permissions_hash regenerate_permissions invalidate_permissions permission_cache_key permission_invalidation_stamp
         can? can_read? can_show? has_read_access? can_create? can_create_new? has_create_access? can_edit? can_update?
         has_edit_access? can_delete? can_destroy? has_delete_access? can_view_all? can_modify_all?
-        permissions_for permissions_hash_for masked_field? mask_strategy_for field_permissions reload
+        permissions_for permissions_hash_for masked_field? mask_strategy_for field_permissions custom_permission? reload
       ].freeze
 
       test 'CQ-N1 the public methods the concerns add are exactly the documented API' do
