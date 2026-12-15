@@ -24,8 +24,7 @@ module PermissionForge
     end
 
     def update
-      attrs = pf_boolean_attributes(pf_require_hash(:field).permit(:level, :mask_strategy, :label, :description, :is_active).to_h,
-                                    :is_active)
+      attrs = field_params
       applied = nil
       outcome = cache_outcome do
         applied = apply_field_changes(attrs)
@@ -104,7 +103,7 @@ module PermissionForge
       return [[:update, @field], [:acknowledge, @field]] if action_name == 'acknowledge'
       return [[:update, @field]] unless action_name == 'update'
 
-      [[:update, @field], *pf_toggle_requests(@field, pf_hash_param(:field).slice(:is_active).to_unsafe_h)]
+      [[:update, @field], *pf_toggle_requests(@field, field_params)]
     end
 
     # The row the save would create, as the change set builds it (privacy
@@ -123,6 +122,13 @@ module PermissionForge
       return pf_hash_param(:field)[:level].to_s if action_name == 'update'
 
       @permission_set.is_muting ? 'mask' : 'masked'
+    end
+
+    # The drawer's attributes, read as the save reads them (is_active by
+    # ParamShapes): the change hook is asked about exactly these.
+    def field_params
+      pf_boolean_attributes(pf_require_hash(:field).permit(:level, :mask_strategy, :label, :description, :is_active).to_h,
+                            :is_active)
     end
 
     def new_field_params(level)

@@ -122,10 +122,15 @@ module PermissionForge
     end
 
     # [:toggle, record] when `attrs` switches the record's is_active.
+    # `attrs` are the attributes the save writes, already read (true or
+    # false); anything else is read by ParamShapes, as every admin save reads
+    # a flag (an unreadable value raises InvalidFlag, as the save would),
+    # never by ActiveModel's cast, which reads "False" or "off" as true.
     def pf_toggle_requests(record, attrs)
       return [] unless pf_change_hook && attrs.respond_to?(:key?) && attrs.key?('is_active')
 
-      requested = record.class.type_for_attribute('is_active').cast(attrs['is_active'])
+      requested = attrs['is_active']
+      requested = PermissionForge::ParamShapes.flag('is_active', requested) unless [true, false].include?(requested)
       requested == record.is_active ? [] : [[:toggle, record]]
     end
 

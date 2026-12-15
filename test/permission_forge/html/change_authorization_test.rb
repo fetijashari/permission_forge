@@ -251,6 +251,60 @@ module PermissionForge
         assert_equal [@set, @resource, @email, @action, @group].map(&:class), toggled.map(&:class)
       end
 
+      # Every spelling ParamShapes reads as false (and as true), on each screen
+      # that saves an is_active it reads itself: the hook is asked :toggle
+      # exactly when the save switches the row.
+      OFF = %w[false False FALSE 0 f F off Off oFf OFF].freeze
+      ON = %w[true True TRUE 1 t T on On ON].freeze
+
+      {
+        'group' => [-> { @group }, -> { "/groups/#{@group.id}" }, :group],
+        'field' => [-> { @email }, -> { "#{instance_exec(&RES)}/fields/email" }, :field],
+        'action' => [-> { @action }, -> { "#{instance_exec(&RES)}/actions/#{@action.id}" }, :resource_action]
+      }.each do |name, (record, path, key)|
+        test "a #{name}'s is_active: every spelling the save reads asks :toggle exactly when it switches" do
+          allow_all
+          row = instance_exec(&record)
+
+          (OFF.map { |v| [v, false] } + ON.map { |v| [v, true] }).each do |value, saved|
+            row.update_columns(is_active: !saved)
+            @calls.clear
+            patch pf(instance_exec(&path)), params: { key => { is_active: value } }
+
+            assert_equal saved, row.reload.is_active, value
+            assert_includes @calls.map(&:first), :toggle, value
+
+            @calls.clear
+            patch pf(instance_exec(&path)), params: { key => { is_active: value } }
+            assert_not_includes @calls.map(&:first), :toggle, "#{value}: unchanged"
+          end
+        end
+
+        test "a #{name}'s is_active the save cannot read is refused before the hook is asked" do
+          allow_all
+          row = instance_exec(&record)
+
+          patch pf(instance_exec(&path)), params: { key => { is_active: 'maybe' } }
+
+          assert_empty @calls
+          assert row.reload.is_active
+        end
+      end
+
+      test 'a rule saved with is_active off in any spelling asks :toggle' do
+        allow_all
+
+        OFF.each do |value|
+          @rule.update_columns(is_active: true)
+          @calls.clear
+          patch pf("#{instance_exec(&RES)}/rules/#{@rule.id}"),
+                params: { rule: { name: 'Wider', field_name: 'name', operator: 'equal', value: 'y', is_active: value } }
+
+          assert_not @rule.reload.is_active, value
+          assert_equal %i[update toggle], @calls.map(&:first), value
+        end
+      end
+
       test 'a refused :toggle leaves a muting set switched on' do
         muting = create_permission_set(name: 'No exports', is_muting: true)
         refuse(:toggle)
@@ -290,7 +344,40 @@ module PermissionForge
 
         post pf("#{instance_exec(&RES)}/sync"), params: { op: 'remove_missing' }
 
-        assert_requests [[:destroy, gone]]
+        assert_requests [[:generate_fields, @resource], [:destroy, gone]]
+      end
+
+      test 'Sync fields with nothing to remove still asks :generate_fields first' do
+        refuse_all
+
+        post pf("#{instance_exec(&RES)}/sync"), params: { op: 'remove_missing' }
+
+        assert_equal [:generate_fields], @calls.map(&:first)
+        assert_equal I18n.t('permission_forge.flash.change_not_authorized'), flash[:alert]
+      end
+
+      test 'a new set in a group asks :create of a set in that group, then :add_set of the same group' do
+        allow_all
+
+        post pf('/permission_sets'), params: { name: 'Grouped new', type: 'granting', permission_set_group_id: " #{@group.id} " }
+
+        assert_requests [[:create, PermissionForge::PermissionSet], [:add_set, @group]]
+        assert_equal @group.id, @calls.first.last.permission_set_group_id
+        assert_equal @group.id, PermissionForge::PermissionSet.find_by!(name: 'Grouped new').permission_set_group_id
+      end
+
+      test 'a group value that is not a group id is refused with 422 and asks no :add_set' do
+        allow_all
+
+        ["#{@group.id}abc", '0', '99999999'].each do |value|
+          @calls.clear
+          post pf('/permission_sets'), params: { name: "Odd #{value}", type: 'granting', permission_set_group_id: value }
+
+          assert_response :unprocessable_entity
+          assert_equal [:create], @calls.map(&:first), value
+          assert_nil @calls.first.last.permission_set_group_id
+          assert_not PermissionForge::PermissionSet.exists?(name: "Odd #{value}")
+        end
       end
 
       test 'a truthy answer lets the change through, and the controller is passed' do

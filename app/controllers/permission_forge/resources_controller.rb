@@ -101,8 +101,9 @@ module PermissionForge
 
     # admin_change_authorization (ChangeAuthorization). Review and save on a
     # Resource page changes that Resource only (change_set). Sync fields adds
-    # rows for new columns (:generate_fields) or removes the rows of columns
-    # that are gone (:destroy of each).
+    # rows for new columns or removes the rows of columns that are gone: it
+    # asks :generate_fields of the Resource, then :destroy of each row it
+    # removes.
     def pf_change_requests(action)
       case action_name
       when 'create'
@@ -110,9 +111,8 @@ module PermissionForge
       when 'review', 'apply'
         [[:update, @resource], *pf_change_set_requests(@permission_set, pf_hash_param(:pf), resource: @resource)]
       when 'sync'
-        return [[:generate_fields, @resource]] unless params[:op] == 'remove_missing'
-
-        PermissionForge::Admin::FieldRows.new(@resource).missing_fields.map { |row| [:destroy, row.field] }
+        removed = params[:op] == 'remove_missing' ? PermissionForge::Admin::FieldRows.new(@resource).missing_fields : []
+        [[:generate_fields, @resource], *removed.map { |row| [:destroy, row.field] }]
       else [[action, @resource]]
       end
     end

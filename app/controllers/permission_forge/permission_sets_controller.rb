@@ -148,7 +148,7 @@ module PermissionForge
 
     # A set created in, or moved into or out of, a locked Permission Set
     # Group changes that group's list of sets: refused, as on the group page.
-    # The lock reads the id with RecordId, as the create (#requested_group)
+    # The lock reads the id with RecordId, as the create (#new_set_request)
     # and the set editor (ChangeSet::SetAttrs) write it.
     def reject_locked_group_move
       requested = @permission_set ? pf_hash_param(:pf)[:set] : params
@@ -166,24 +166,13 @@ module PermissionForge
     # the per-row detail is in the change set (controller.params[:pf]).
     def pf_change_requests(action)
       case action_name
-      when 'create' then pf_create_requests
+      when 'create' then new_set_request.change_requests(name: pf_text_param(:name))
       when 'review', 'apply' then [[:update, @permission_set], *pf_change_set_requests(@permission_set, pf_hash_param(:pf))]
       when 'duplicate' then [[:clone, @permission_set], *pf_copy_group_requests(@permission_set)]
       when 'switch_mode', 'confirm_switch_mode' then [[:update, @permission_set], [:switch_mode, @permission_set]]
       when 'conditions' then [[:update, @permission_set], [:change_conditions, @permission_set]]
       else [[action, @permission_set]]
       end
-    end
-
-    # A new set (in a group: :add_set; started from another: :clone of it).
-    def pf_create_requests
-      muting = params[:type] == 'muting'
-      group_id = PermissionForge::Admin::RecordId.cast(params[:permission_set_group_id])
-      new_set = pf_change_new(PermissionForge::PermissionSet, name: pf_text_param(:name), is_muting: muting,
-                                                              permission_set_group_id: group_id)
-      source_id = PermissionForge::Admin::RecordId.cast(params[muting ? :start_from_muting : :start_from_granting])
-      source = PermissionForge::PermissionSet.find_by(id: source_id, is_muting: muting) if source_id
-      [[:create, new_set], *pf_group_move_requests(nil, group_id), *([[:clone, source]] if source)]
     end
 
     def pf_change_refused_path
@@ -218,31 +207,22 @@ module PermissionForge
     # which the database would read as 1 while the lock reads it as no
     # group; an id that names nothing) is refused, never read as no group.
     def group_error
-      return if requested_group_id.nil? || requested_group
+      return unless new_set_request.group_invalid?
 
       PermissionForge::Admin::ErrorSentence.sentence(:permission_set_group,
                                                      t('permission_forge.validations.permission_set.group_missing'))
     end
 
-    # The posted group id, cast once with RecordId (as the lock casts it):
-    # nil when blank, false when it is not an id.
-    def requested_group_id
-      return @requested_group_id if defined?(@requested_group_id)
-
-      value = params[:permission_set_group_id]
-      @requested_group_id = value.blank? ? nil : (PermissionForge::Admin::RecordId.cast(value) || false)
-    end
-
-    # The group the id the lock judged names, or nil.
-    def requested_group
-      @requested_group ||= requested_group_id && PermissionForge::PermissionSetGroup.find_by(id: requested_group_id)
+    # The form's group and source, read once (Admin::NewSetRequest) for the
+    # create, its error and admin_change_authorization.
+    def new_set_request
+      @new_set_request ||= PermissionForge::Admin::NewSetRequest.new(params)
     end
 
     def build_set
-      group = requested_group
-      source = @sources.find { |ps| ps.id.to_s == @start_from && ps.is_muting == @muting }
-      PermissionForge::Admin::PermissionSetFactory.create({ name: @name, is_muting: @muting, permission_set_group: group },
-                                                          source: source)
+      request = new_set_request
+      PermissionForge::Admin::PermissionSetFactory.create({ name: @name, is_muting: @muting, permission_set_group: request.group },
+                                                          source: request.source)
     end
   end
 end

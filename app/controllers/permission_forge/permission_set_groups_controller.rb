@@ -96,7 +96,7 @@ module PermissionForge
     def pf_change_requests(action)
       case action_name
       when 'create' then [[:create, pf_change_new(PermissionForge::PermissionSetGroup, name: pf_text_param(:name), is_active: true)]]
-      when 'update' then [[:update, @group], *pf_toggle_requests(@group, pf_hash_param(:group))]
+      when 'update' then [[:update, @group], *pf_toggle_requests(@group, group_params)]
       when 'duplicate' then pf_group_clone_requests(@group)
       when 'add_set', 'remove_set' then pf_set_move_requests
       else [[action, @group]]

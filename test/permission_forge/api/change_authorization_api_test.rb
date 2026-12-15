@@ -199,6 +199,21 @@ module PermissionForge
         assert_equal(expected.map { |r| [r.class, r.id] }, toggled.map { |r| [r.class, r.id] })
       end
 
+      test 'is_active in every spelling the API reads asks :toggle exactly when it switches' do
+        allow_all
+        values = %w[false False FALSE 0 f off oFf OFF].map { |v| [v, false] } + %w[true TRUE 1 t on On].map { |v| [v, true] }
+
+        values.each do |value, saved|
+          @group.update_columns(is_active: !saved)
+          @calls.clear
+          patch "#{ROOT}/permission_set_groups/#{id_of(@group)}", params: { permission_set_group: { is_active: value } }, as: :json
+
+          assert_response :ok
+          assert_equal saved, @group.reload.is_active, value
+          assert_equal %i[update toggle], @calls.map(&:first), value
+        end
+      end
+
       test 'an unchanged is_active asks no :toggle' do
         allow_all
         patch "#{ROOT}#{instance_exec(&RES)}/fields/#{id_of(@email)}", params: { resource_field: { is_active: true } }, as: :json
