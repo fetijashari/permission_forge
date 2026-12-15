@@ -6,6 +6,7 @@ module PermissionForge
     before_action :set_resource
     before_action :set_rule, only: %i[edit update destroy confirm_destroy toggle]
     before_action :reject_locked
+    pf_authorize_changes create: :create, update: :update, toggle: :update, destroy: :destroy, confirm_destroy: :destroy
     helper_method :rule_builder
 
     def new
@@ -13,8 +14,8 @@ module PermissionForge
     end
 
     def create
-      @form = PermissionForge::Admin::RuleForm.new(resource: @resource, params: rule_params)
-      @rule = @resource.permission_set_rules.build(permission_set: @permission_set)
+      @form = rule_form
+      @rule = new_rule
       save_rule(:new, 'created')
     end
 
@@ -23,7 +24,7 @@ module PermissionForge
     end
 
     def update
-      @form = PermissionForge::Admin::RuleForm.new(resource: @resource, params: rule_params, rule: @rule)
+      @form = rule_form
       save_rule(:edit, 'updated')
     end
 
@@ -79,6 +80,33 @@ module PermissionForge
     def reject_locked
       pf_reject_locked!(@rule || @resource, rules_path)
     end
+
+    # admin_change_authorization (ChangeAuthorization): a new rule as the
+    # form would save it; a switch of is_active also asks :toggle.
+    def pf_change_requests(action)
+      case action_name
+      when 'create' then [[:create, pf_change_copy(new_rule)]]
+      when 'toggle' then [[:update, @rule], [:toggle, @rule]]
+      when 'update' then [[:update, @rule], *pf_toggle_requests(@rule, rule_form.attributes.stringify_keys)]
+      else [[action, @rule]]
+      end
+    end
+
+    # The posted form, read once for the change hook and the save.
+    def rule_form
+      @rule_form ||= PermissionForge::Admin::RuleForm.new(resource: @resource, params: rule_params, rule: @rule)
+    end
+
+    # The rule the form creates, built once with what the save writes: the
+    # change hook is asked about a frozen copy of it, and #create saves this
+    # same object.
+    def new_rule
+      @new_rule ||= @resource.permission_set_rules.build(permission_set: @permission_set).tap do |rule|
+        rule.assign_attributes(rule_form.attributes)
+      end
+    end
+
+    def pf_change_refused_path = rules_path
 
     def rules_path
       permission_forge.permission_set_resource_path(@permission_set, @resource.name, tab: 'rules')

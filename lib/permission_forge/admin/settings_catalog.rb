@@ -46,6 +46,8 @@ module PermissionForge
         d(:base_controller_class, 'admin_access', :class, example: "'::AdminController'"),
         d(:admin_assignment_authorization, 'admin_access', :hook,
           example: '->(controller, target, user_ids, action) { PermissionForge.current_user&.admin? }'),
+        d(:admin_change_authorization, 'admin_access', :hook,
+          example: '->(controller, action, record) { PermissionForge.current_user&.admin? }'),
 
         d(:user_class, 'people', :class, example: "'User'"),
         d(:current_user_resolver, 'people', :hook, example: '-> { ::Current.user if defined?(::Current) && ::Current.respond_to?(:user) }'),

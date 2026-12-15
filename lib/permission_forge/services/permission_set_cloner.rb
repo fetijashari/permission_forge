@@ -22,11 +22,29 @@ module PermissionForge
         new(permission_set, attrs, unlock: unlock).call
       end
 
+      # Saves the copy .build returned, that same object, with the set's
+      # contents, as .call would.
+      #
+      # @return [PermissionSet] `copy`, saved
+      def self.save(copy, permission_set:, unlock: false)
+        new(permission_set, {}, unlock: unlock, copy: copy).call
+      end
+
+      # The copy of the set itself, as #call creates it, not saved: hand it
+      # to .save to save that same object with the set's contents.
+      #
+      # @return [PermissionSet] unsaved
+      def self.build(permission_set:, attrs: {}, unlock: false)
+        new(permission_set, attrs, unlock: unlock).build
+      end
+
       # Without a name the copy is named "<name> (copy)", numbered when taken
       # (names are unique per tenant: PermissionSet.copy_name).
-      def initialize(permission_set, attrs, unlock: false)
+      # @param copy [PermissionSet, nil] the unsaved copy .build returned
+      def initialize(permission_set, attrs, unlock: false, copy: nil)
         @permission_set = permission_set
-        @attrs = attrs.key?(:name) || attrs.key?('name') ? attrs : attrs.merge(name: PermissionForge::PermissionSet.copy_name(permission_set.name))
+        @copy = copy
+        @attrs = attrs
         @unlock = unlock
       end
 
@@ -34,7 +52,8 @@ module PermissionForge
       def call
         PermissionForge::Audit.correlate do
           @permission_set.class.transaction do
-            cloned = copy(@permission_set, **@attrs)
+            @source = fresh_from_database(@permission_set)
+            cloned = (@copy || build_from(@source)).tap(&:save!)
             clone_resources(cloned)
             clone_custom_permissions(cloned)
             record_clone(cloned)
@@ -43,15 +62,27 @@ module PermissionForge
         end
       end
 
+      # @return [PermissionSet] the copy of the set itself, not saved
+      def build
+        build_from(@permission_set)
+      end
+
       private
+
+      # The copy of `source` itself. Without a name it is named
+      # "<name> (copy)", numbered when taken.
+      def build_from(source)
+        attrs = @attrs.key?(:name) || @attrs.key?('name') ? @attrs : @attrs.merge(name: PermissionForge::PermissionSet.copy_name(source.name))
+        build_duplicate(source, **unlocked(source, attrs))
+      end
 
       # The rows in the order the hash builder merges them
       # (PermissionHashBuilder.sort_rows, the one definition of row order).
       def clone_resources(target_set)
         @skipped = []
-        @permission_set.resources.includes(:resource_fields, :resource_actions, :permission_set_rules).load
-        PermissionForge::Services::PermissionHashBuilder.sort_rows(@permission_set)
-        @permission_set.resources.each { |resource| clone_resource(target_set, resource) }
+        @source.resources.includes(:resource_fields, :resource_actions, :permission_set_rules).load
+        PermissionForge::Services::PermissionHashBuilder.sort_rows(@source)
+        @source.resources.each { |resource| clone_resource(target_set, resource) }
         log_skipped
       end
 
@@ -96,7 +127,7 @@ module PermissionForge
         return if @skipped.empty?
 
         kinds = @skipped.map { |row| row.class.name.demodulize }.tally.map { |kind, count| "#{count} #{kind}" }.join(', ')
-        Rails.logger&.warn("[PermissionForge] copying #{@permission_set.name}: skipped #{@skipped.size} row(s) with a blank name (#{kinds})")
+        Rails.logger&.warn("[PermissionForge] copying #{@source.name}: skipped #{@skipped.size} row(s) with a blank name (#{kinds})")
       end
 
       def combined_action_flags(rows)
@@ -109,14 +140,17 @@ module PermissionForge
       # The lock is set before the first save, so the row's create event
       # holds it: there is no second, unaudited write.
       def copy(record, **attrs)
-        attrs = { is_editable: true }.merge(attrs) if @unlock && record.has_attribute?(:is_editable)
-        duplicate_record(record, **attrs)
+        duplicate_record(record, **unlocked(record, attrs))
+      end
+
+      def unlocked(record, attrs)
+        @unlock && record.has_attribute?(:is_editable) ? { is_editable: true }.merge(attrs) : attrs
       end
 
       def record_clone(cloned)
         PermissionForge::Audit.record('permission_set.cloned', record: cloned,
-                                                               data: { 'source_uuid' => @permission_set.uuid,
-                                                                       'source_name' => @permission_set.name })
+                                                               data: { 'source_uuid' => @source.uuid,
+                                                                       'source_name' => @source.name })
       end
     end
   end

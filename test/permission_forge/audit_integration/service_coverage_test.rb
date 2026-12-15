@@ -72,6 +72,7 @@ module PermissionForge
       OTHER_WRITERS = {
         'admin/change_set' => { events: %w[permission_set.updated resource.updated resource_field.updated], drive: :change_set },
         'admin/column_fields' => { events: %w[resource_field.created], drive: :column_fields },
+        'admin/new_set_request' => { events: CLONE_EVENTS, drive: :new_set_request },
         'admin/permission_set_factory' => { events: CLONE_EVENTS, drive: :factory },
         'Resource.grant_full_access!' => { events: %w[resource.created resource_field.created], drive: :grant_full_access },
         'PermissionSet#deep_clone' => { events: CLONE_EVENTS, drive: :set_deep_clone },
@@ -307,6 +308,13 @@ module PermissionForge
       def drive_factory
         as_admin { Admin::PermissionSetFactory.create({ name: 'Started from', is_muting: false }, source: @set) }
         assert_copy_of(@set, PermissionSet.find_by!(name: 'Started from'))
+      end
+
+      def drive_new_set_request
+        request = Admin::NewSetRequest.new({ type: 'granting', start_from_granting: @set.id.to_s }, name: 'Started here')
+        built = request.new_set
+        as_admin { assert_same built, request.save }
+        assert_copy_of(@set, PermissionSet.find_by!(name: 'Started here'))
       end
 
       def drive_grant_full_access

@@ -3,6 +3,31 @@ require 'test_helper'
 module PermissionForge
   module Services
     class PermissionSetClonerTest < ActiveSupport::TestCase
+      test 'copies the stored source, not changes made in memory to it or its loaded rows' do
+        source = create_permission_set(name: 'Stored', description: 'kept')
+        resource = create_resource(permission_set: source, name: 'Customer', read_access: true)
+        create_resource_field(resource: resource, name: 'email', read_access: true, mask_access: true, mask_strategy: 'email')
+        source.description = 'changed in memory'
+        source.resources.each { |r| r.resource_fields.each { |f| f.assign_attributes(edit_access: true, mask_access: false) } }
+
+        cloned = PermissionSetCloner.call(permission_set: source, attrs: { name: 'Copy' })
+
+        assert_equal 'kept', cloned.description
+        assert_equal([[false, true]], cloned.resources.sole.resource_fields.map { |f| [f.edit_access, f.mask_access] })
+      end
+
+      test 'a group copy copies the stored group and its stored sets' do
+        group = create_permission_set_group(name: 'Ops')
+        set = create_permission_set(name: 'In group', permission_set_group: group)
+        create_resource_field(resource: create_resource(permission_set: set, name: 'Customer', read_access: true),
+                              name: 'email', read_access: true, mask_access: true)
+        group.permission_sets.each { |ps| ps.resources.each { |r| r.resource_fields.each { |f| f.mask_access = false } } }
+
+        copy = PermissionSetGroupCloner.call(permission_set_group: group, attrs: { name: 'Ops 2' })
+
+        assert_equal [true], copy.permission_sets.sole.resources.sole.resource_fields.map(&:mask_access)
+      end
+
       test 'clones permission set with new uuid and overridden attributes' do
         ps = create_permission_set(name: 'Original')
 

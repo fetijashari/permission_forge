@@ -189,6 +189,14 @@ PermissionForge.configure do |config|
   #   !user_ids.include?(PermissionForge.current_user&.id) # nobody assigns themselves
   # }
 
+  # Who may change what a Permission Set or group contains (Resources, fields,
+  # actions, rules, mode, conditions, copies, deletions), in the admin UI and
+  # the API (asked after api_action_authorization). 3 arguments: controller,
+  # action (PermissionForge::ChangeAuthorization::ACTIONS: the base action
+  # first, then each specific one), record (for :create a frozen copy of the
+  # new record). A refusal changes nothing and is an event. nil: no extra check.
+  config.admin_change_authorization = nil
+
   # Fields to skip when auto-generating resource fields
   config.ignored_fields = %w[id uuid password encrypted_password ...]  # add created_at updated_at to give them no row
 
@@ -697,7 +705,7 @@ Users who relied on old defaults can restore them in their initializer.
 What `:strict` leaves open:
 
 - Masking with nobody signed in outside web requests: `:strict` sets `masked_attributes_nil_user_strategy = :hide_in_requests`, so jobs, rake, the runner and the console keep reading stored values (`bin/rails permission_forge:audit` notes it as `masked_nil_user_outside_requests`, info). `:hide` closes that too, at the cost of hidden values in jobs and mailers that read masked models with no user; it counts as closed, not as a looser override.
-- The rows of the hardening checklist that need your code: an authenticated `base_controller_class` (and `api_base_controller_class`), `admin_assignment_authorization`, `audit_log_authorization`, a `request_context_resolver` for conditional Permission Sets, and `user_active_check`.
+- The rows of the hardening checklist that need your code: an authenticated `base_controller_class` (and `api_base_controller_class`), `admin_assignment_authorization`, `admin_change_authorization`, `audit_log_authorization`, a `request_context_resolver` for conditional Permission Sets, and `user_active_check`.
 
 So `:strict` is not "every finding closed": run the audit after setting it.
 
@@ -720,7 +728,7 @@ The preset takes `:strict`, `:compat` or their String; anything else raises `Per
 
 | Hook | Allows on |
 |---|---|
-| `api_auth`, `api_action_authorization`, `api_assignment_authorization`, `admin_assignment_authorization` | any truthy value |
+| `api_auth`, `api_action_authorization`, `api_assignment_authorization`, `admin_assignment_authorization`, `admin_change_authorization` | any truthy value |
 | `audit_log_authorization`, `action_guard_bypass`, `custom_permission_guard_bypass` | exactly `true` (anything else does not allow: the audit log is refused, the guard is not bypassed and the Permission Sets decide) |
 
 Return a real boolean from every hook (`current_user&.admin? == true`, `.exists?`), never a relation.
@@ -794,6 +802,47 @@ One entry per option, in the order the admin **Settings** page shows them (its "
 **Default:** `nil`
 
 **Who may change assignments.** Code that decides whether a request may change who holds a Permission Set or belongs to a Permission Set Group, in these screens and in the API. It is called with `(controller, target, user_ids, action)`: `target` is the `PermissionSet` or `PermissionSetGroup`, `user_ids` the people concerned, `action` one of `:grant`, `:revoke`, `:change_expiry`, `:review`, `:add_member`, `:remove_member`. A truthy answer allows, a falsy one refuses (the request changes nothing, the screens show a message, the API answers 403, and the refusal is recorded as `admin.auth_failed` / `api.auth_failed`); an exception fails the request. Multi-set actions ask once per set and refuse everything if any set is refused. In the API it runs after `api_assignment_authorization`. It is asked by the admin screens and the API before a grant, expiry change, review, revocation or membership change; consent withdrawal, erasure, the expired-assignment clean-up, assignments removed with a deleted Permission Set or group, and Ruby/console calls are not gated by it. Not set means no extra check.
+
+#### admin_change_authorization
+
+**Default:** `nil`
+
+**Who may change Permission Sets.** Code that decides whether a request may change what a Permission Set or Permission Set Group contains (its Resources, fields, actions, record rules, mode and conditions, a copy or a deletion), in these screens and in the API. It is called with `(controller, action, record)`, possibly several times for one request: first with the base action of the operation (`:create`, `:update`, `:destroy`, `:clone` or `:generate_fields`), then once for every specific action that applies to it, in this order. The first falsy answer refuses the whole request. One operation is asked the same way on both surfaces. The actions (`PermissionForge::ChangeAuthorization::ACTIONS`):
+
+| Action | Asked when | `record` |
+|---|---|---|
+| `:create` | A new set, group, Resource, field row, action or record rule; also saving a field that has no row yet | A read-only, frozen copy of the record the create then saves: the request builds it once, asks about the copy and saves that same object, so every attribute it writes is there — its parent's key (`record.permission_set` or `record.resource` reads the container), a new field row's label, description and mask strategy, a set started from another with that set's header. `record.new_record?` is true; the copy itself is never saved. A new Resource's model must be posted by exactly its name (`Customer`, not `::Customer`), else the form answers 422 |
+| `:update` | Any edit of an existing record: the set editor's and a Resource page's "Review and save" (on the review and again on the save), a field's level, "Apply recommendation" in the field drawer, a set's mode or conditions, a rule switched on or off, a set added to or removed from a group | The stored record (for "Review and save" the Permission Set, or on a Resource page that Resource, which is all such a save may change); the requested values are in `controller.params` |
+| `:destroy` | A deletion, and its confirmation page; one for a set or group (its Resources and assignments go with it); after `:generate_fields`, one per field row Sync fields removes | The stored record |
+| `:clone` | A copy of a set or group; a new set started from another ("Start from" a set); once more per set a group copy copies | The set or group copied |
+| `:generate_fields` | Sync fields, whether it adds rows for new columns or removes the rows of columns that are gone (asked even when there is nothing to remove); the API's `generate_fields` | The Resource |
+| `:switch_mode` | After `:update`, when the change turns a granting set into a muting one or back (also on the confirmation page) | The Permission Set |
+| `:change_conditions` | After `:update`, when the change sets a different activation condition (`requires_session_flag`, `allowed_ips`, `allowed_hours_start`, `allowed_hours_end`) | The Permission Set |
+| `:toggle` | After `:update`, when the change sets a different `is_active` on a set, group, Resource, field, action or record rule, wherever it is sent. The value is read exactly as the save reads it (`true`, `false`, `1`, `0`, and `t`, `f`, `on`, `off` in any case); a value the save cannot read is refused before the hook is asked | The stored record switched on or off |
+| `:add_set` | After the base action, when a set enters a group: a set created in a group, a set editor or API update that moves it, "Add a set" on a group, a copy that lands in the source's group | The group the set enters. The set is the record of the base action asked first (the set updated or created; for a copy, the set copied), its id in `controller.params[:permission_set_id]` on the group page |
+| `:remove_set` | After the base action, when a set leaves a group: moved out or to another group, "Remove from group" | The group the set leaves; the set as for `:add_set` |
+| `:acknowledge` | After `:update`, for the field drawer's "This is intended" (marks a sensitive field as reviewed; no access changes) | The ResourceField |
+
+So an update of a Permission Set through the API that changes its mode, a condition, `is_active` and its group asks up to six times: `:update`, `:switch_mode`, `:change_conditions`, `:toggle`, `:add_set`, `:remove_set`. Deleting a group asks `:destroy` once (its sets stay, without a group). Nothing the lambda does to what it receives reaches the save. A create's record is a frozen copy. Every stored record (the "stored record" of the table: an update's, a deletion's, a copy's source, a group) is read again from the database for the hook, once per request, read-only and frozen: a separate object from the one the request writes through, so changing it, or the rows it loads, changes nothing. A copy (`:clone`) is made from its source as stored, read again inside the copy's transaction.
+
+A truthy answer allows, a falsy one refuses: the request changes nothing and writes no change event, the screens go back with a message, the API answers 403, and the refusal is recorded as `admin.auth_failed` / `api.auth_failed` (data `reason` `change_not_authorized`, `hook`, `action`); an exception fails the request and nothing changes. In the API it is asked after `api_action_authorization` and the editable lock. Who holds a set or belongs to a group is `admin_assignment_authorization`'s, never this hook's; Ruby and console calls are not gated by it. Not set means no extra check (everything is allowed, as before the option existed, and nothing extra is built or queried); `bin/rails permission_forge:audit` reports `set_changes_unrestricted` (low) until it is set.
+
+Limit: the hook is asked about the records as read when the request starts; an update or deletion saves them as they are then, so a change another request makes in between is not asked about again (no lock is taken). A create asks about and saves one object.
+
+```ruby fragment
+config.admin_change_authorization = lambda { |_controller, _action, record|
+  admin = PermissionForge.current_user
+  next false unless admin&.admin?
+
+  set = case record
+        when PermissionForge::PermissionSet then record
+        when PermissionForge::Resource, PermissionForge::PermissionSetRule then record.permission_set
+        when PermissionForge::ResourceField, PermissionForge::ResourceAction then record.resource&.permission_set
+        end
+  # Nobody changes a Permission Set they hold themselves.
+  !(set&.persisted? && set.permission_set_users.exists?(user_id: admin.id))
+}
+```
 
 ### People
 

@@ -31,6 +31,27 @@ module PermissionForge
         { subject_user_id: (ids.first if ids.one?), data: data, **target_reference(target) }
       end
 
+      # The payload of a change admin_change_authorization refused. A record
+      # not saved yet (a create) is named by its class only.
+      #
+      # @param record [ActiveRecord::Base, nil] the record changed, or the new one
+      # @param action [Symbol, String] e.g. :update, :switch_mode
+      # @return [Hash] record: or record_type:, data:
+      def change(record, action:)
+        data = { 'reason' => 'change_not_authorized', 'hook' => 'admin_change_authorization', 'action' => action.to_s }
+        { data: data, **record_reference(record) }
+      end
+
+      # A saved record is the event's record; an unsaved one is its class.
+      #
+      # @return [Hash] record:, record_type: or nothing
+      def record_reference(record)
+        if record.respond_to?(:persisted?) && record.persisted? then { record: record }
+        elsif record then { record_type: record.class.name }
+        else {}
+        end
+      end
+
       # Scalars only (strings, numbers), each as a String of at most
       # VALUE_LIMIT characters; nested arrays are flattened, hashes dropped.
       #

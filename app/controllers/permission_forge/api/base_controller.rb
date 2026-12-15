@@ -9,6 +9,7 @@ module PermissionForge
       include PermissionForge::Api::ResponseRenderer
       include PermissionForge::Api::Pagination
       include PermissionForge::Api::SerializerResolver
+      include PermissionForge::ChangeAuthorization
 
       # API-safe CSRF posture. A mutating request without a valid CSRF token
       # gets an empty session and an empty cookie jar (`:null_session`), so a
@@ -293,11 +294,19 @@ module PermissionForge
       # so every mutation path is guarded consistently.
       # A destroy also asks the record's container (EditableLock.container_of):
       # a set in a locked group is not deleted.
+      # Then config.admin_change_authorization (ChangeAuthorization): the
+      # base action (a create hands over a read-only copy of the record),
+      # then the specific actions the block returns — evaluated only when
+      # the hook is set, after the lock.
       def guard_mutation!(action, record)
         authorize_action!(action, record)
         return if performed?
 
         enforce_editable!(record, (PermissionForge::Admin::EditableLock.container_of(record) if action == :destroy))
+        return if performed? || !pf_change_hook
+
+        subject = record.new_record? ? pf_change_copy(record) : record
+        pf_change_refused_api?([[action, subject], *(block_given? ? yield : [])])
       end
 
       # Blocks a change when a record, or what it belongs to (its Resource,
@@ -353,12 +362,8 @@ module PermissionForge
       # api.auth_failed for a mutation the authorization refused. A record
       # not saved yet (create) is named by its class only.
       def audit_action_refused(action, record, hook:)
-        reference = if record.respond_to?(:persisted?) && record.persisted? then { record: record }
-                    elsif record then { record_type: record.class.name }
-                    else {}
-                    end
         pf_audit_refused('api.auth_failed', data: { 'reason' => 'action_not_authorized', 'hook' => hook, 'action' => action.to_s },
-                                            **reference)
+                                            **PermissionForge::Audit::Refusals.record_reference(record))
       end
 
       # `target` is the Permission Set, or the Permission Set Group of a

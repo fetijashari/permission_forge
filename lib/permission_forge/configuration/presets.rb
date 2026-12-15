@@ -19,7 +19,7 @@ module PermissionForge
     # :strict, every option set looser than the preset.
     #
     # The options that need host code to close (an authenticated
-    # base_controller_class, admin_assignment_authorization,
+    # base_controller_class, admin_assignment_authorization, admin_change_authorization,
     # audit_log_authorization, a request_context_resolver, user_active_check)
     # are not in a preset. :strict sets masked_attributes_nil_user_strategy
     # to :hide_in_requests (hidden inside web requests with nobody signed in,
