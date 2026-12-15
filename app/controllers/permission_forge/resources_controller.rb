@@ -107,7 +107,7 @@ module PermissionForge
       when 'create'
         [[:create, pf_change_copy(new_resource)]]
       when 'review', 'apply'
-        [[:update, @resource], *pf_change_set_requests(@permission_set, pf_hash_param(:pf), resource: @resource)]
+        [[:update, @resource], *pf_change_set_requests(change_set)]
       when 'sync'
         removed = params[:op] == 'remove_missing' ? PermissionForge::Admin::FieldRows.new(@resource).missing_fields : []
         [[:generate_fields, @resource], *removed.map { |row| [:destroy, row.field] }]
@@ -124,9 +124,10 @@ module PermissionForge
     end
 
     # Only this Resource, its fields and actions: a Resource page never
-    # changes the set header or another Resource.
+    # changes the set header or another Resource. Built once per request:
+    # the change hook is asked about the object the action saves.
     def change_set
-      PermissionForge::Admin::ChangeSet.new(permission_set: @permission_set, params: pf_hash_param(:pf), resource: @resource)
+      @change_set ||= PermissionForge::Admin::ChangeSet.new(permission_set: @permission_set, params: pf_hash_param(:pf), resource: @resource)
     end
 
     def load_page

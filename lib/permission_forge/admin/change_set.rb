@@ -111,6 +111,22 @@ module PermissionForge
         changes
       end
 
+      # A stored row removed since a change set read it (by another admin,
+      # the API, a rake task) is not written back: its update would touch no
+      # row, yet report and audit a change. Read under a row lock, so the row
+      # cannot go between this check and the save.
+      #
+      # @api private
+      def self.stored?(record)
+        record.new_record? || record.class.where(record.class.primary_key => record.id_in_database).lock.exists?
+      end
+
+      # @api private
+      def self.changed_meanwhile(record)
+        record.errors.add(:base, I18n.t('permission_forge.validations.changed_meanwhile'))
+        record
+      end
+
       private
 
       # Anything but a Hash of sections (a String, an Array) changes nothing.
@@ -123,7 +139,11 @@ module PermissionForge
       end
 
       def save!(record)
+        raise Invalid, self.class.changed_meanwhile(record) unless self.class.stored?(record)
         raise Invalid, record unless record.save
+      rescue ActiveRecord::RecordNotUnique
+        # the same row added by another request after the validation read
+        raise Invalid, self.class.changed_meanwhile(record)
       end
 
       # Records with assigned-but-unsaved attributes, in dependency order.

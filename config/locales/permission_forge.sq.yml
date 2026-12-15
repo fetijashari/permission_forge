@@ -2709,6 +2709,8 @@ sq:
         uuid: UUID
         view_all: Shiko të gjitha
       blank: nuk mund të jetë bosh
+      changed_meanwhile: Një rresht që ndryshon ky ruajtje u shtua ose u hoq ndërkohë.
+        Hapeni faqen përsëri dhe rishikoni ndryshimet.
       full_message: "%{attribute} %{message}"
       invalid: nuk është e vlefshme
       name_blank: nuk mund të jetë bosh

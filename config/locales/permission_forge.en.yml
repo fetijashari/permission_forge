@@ -2642,6 +2642,8 @@ en:
         uuid: UUID
         view_all: View All
       blank: can't be blank
+      changed_meanwhile: A row this save changes was added or removed meanwhile. Open
+        the page again and review your changes.
       full_message: "%{attribute} %{message}"
       invalid: is invalid
       name_blank: can't be blank

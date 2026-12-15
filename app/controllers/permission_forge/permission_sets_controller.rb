@@ -166,7 +166,7 @@ module PermissionForge
     def pf_change_requests(action)
       case action_name
       when 'create' then new_set_request.change_requests
-      when 'review', 'apply' then [[:update, @permission_set], *pf_change_set_requests(@permission_set, pf_hash_param(:pf))]
+      when 'review', 'apply' then [[:update, @permission_set], *pf_change_set_requests(change_set)]
       when 'duplicate' then [[:clone, @permission_set], *pf_copy_group_requests(@permission_set)]
       when 'switch_mode', 'confirm_switch_mode' then [[:update, @permission_set], [:switch_mode, @permission_set]]
       when 'conditions' then [[:update, @permission_set], [:change_conditions, @permission_set]]
@@ -182,8 +182,12 @@ module PermissionForge
       pf_back_or(permission_forge.permission_set_path(@permission_set))
     end
 
+    # The request's change set, built once: the change hook is asked about
+    # it (#pf_change_requests) and Review and save shows or saves that same
+    # object, so a row added or removed between the two is never saved
+    # unasked.
     def change_set
-      PermissionForge::Admin::ChangeSet.new(permission_set: @permission_set, params: pf_hash_param(:pf))
+      @change_set ||= PermissionForge::Admin::ChangeSet.new(permission_set: @permission_set, params: pf_hash_param(:pf))
     end
 
     # --- create / duplicate -----------------------------------------------------

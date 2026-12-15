@@ -299,6 +299,15 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   outside any group.
   <!-- pin: test/permission_forge/security/hierarchical_lock_html_test.rb#a new set is not created inside a locked group through an id the database casts and the lock does not -->
   <!-- pin: test/permission_forge/security/hierarchical_lock_html_test.rb#a new set naming a group that is not an id, or names no group, is refused with the form again -->
+- **Review and save asks `admin_change_authorization` about the very changes it saves.** The set editor and the
+  Resource page built their change set twice, once for the hook and once for the save, so a row another request added
+  or removed in between could be saved without the hook being asked about it (a custom permission created after only
+  its switch was asked). The change set is now built once per request, and a row added or removed between the hook
+  and the save refuses the whole save: nothing is saved and no change event is written.
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#a custom permission row removed after its :toggle was asked is not created again -->
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#a custom permission row added after its :create was asked is not switched on -->
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#a field row removed after the Resource page was asked is not written back -->
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#the hook and the save share one change set: the save reads the request once -->
 
 ### Documentation
 

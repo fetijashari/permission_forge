@@ -584,11 +584,13 @@ module PermissionForge
         results = nil
         queries = []
         counter = ->(*, payload) { queries << payload[:sql] unless payload[:name] == 'SCHEMA' }
+        change_set = PermissionForge::Admin::ChangeSet.new(permission_set: @set,
+                                                           params: { set: { is_active: '0', permission_set_group_id: @group.id } })
 
         ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') do
           results = [
             controller.send(:pf_authorize_change!),
-            controller.send(:pf_change_set_requests, @set, { set: { is_active: '0', permission_set_group_id: @group.id } }),
+            controller.send(:pf_change_set_requests, change_set),
             controller.send(:pf_set_update_requests, @set, { 'is_muting' => true, 'permission_set_group_id' => @group.id }),
             controller.send(:pf_toggle_requests, @set, { 'is_active' => false }),
             controller.send(:pf_group_move_requests, nil, @group.id),
