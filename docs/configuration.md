@@ -192,9 +192,9 @@ PermissionForge.configure do |config|
   # Who may change what a Permission Set or group contains (Resources, fields,
   # actions, rules, mode, conditions, copies, deletions), in the admin UI and
   # the API (asked after api_action_authorization). 3 arguments: controller,
-  # action (PermissionForge::ChangeAuthorization::ACTIONS), record (for :create
-  # the new record, not saved). A refusal changes nothing and is an event.
-  # nil: no extra check.
+  # action (PermissionForge::ChangeAuthorization::ACTIONS: the base action
+  # first, then each specific one), record (for :create a frozen copy of the
+  # new record). A refusal changes nothing and is an event. nil: no extra check.
   config.admin_change_authorization = nil
 
   # Fields to skip when auto-generating resource fields
@@ -795,12 +795,25 @@ One entry per option, in the order the admin **Settings** page shows them (its "
 
 **Default:** `nil`
 
-**Who may change Permission Sets.** Code that decides whether a request may change what a Permission Set or Permission Set Group contains (its Resources, fields, actions, record rules, mode and conditions, a copy or a deletion), in these screens and in the API. It is called with `(controller, action, record)`:
+**Who may change Permission Sets.** Code that decides whether a request may change what a Permission Set or Permission Set Group contains (its Resources, fields, actions, record rules, mode and conditions, a copy or a deletion), in these screens and in the API. It is called with `(controller, action, record)`, possibly several times for one request: first with the base action of the operation (`:create`, `:update`, `:destroy`, `:clone` or `:generate_fields`), then once for every specific action that applies to it, in this order. The first falsy answer refuses the whole request. One operation is asked the same way on both surfaces. The actions (`PermissionForge::ChangeAuthorization::ACTIONS`):
 
-- `action` is one of `:create`, `:update`, `:destroy`, `:clone`, `:switch_mode`, `:change_conditions`, `:sync`, `:generate_fields`, `:acknowledge`, `:apply_recommendation`, `:toggle`, `:add_set`, `:remove_set` (`PermissionForge::ChangeAuthorization::ACTIONS`).
-- `record` is the record changed: a `PermissionSet`, `PermissionSetGroup`, `Resource`, `ResourceField`, `ResourceAction` or `PermissionSetRule`. For `:create` it is the new record, not saved (`record.new_record?` is true; its parent's key is set, so `record.permission_set` or `record.resource` reads the container, and `controller.params` holds what was posted); the gem never saves that object. Saving a field that has no row yet is a `:create` of that `ResourceField`. For `:add_set` and `:remove_set` it is the group whose list of sets changes.
+| Action | Asked when | `record` |
+|---|---|---|
+| `:create` | A new set, group, Resource, field row, action or record rule; also saving a field that has no row yet | The new record, built from the posted attributes, read-only and frozen, never saved (`record.new_record?` is true; its parent's key is set, so `record.permission_set` or `record.resource` reads the container) |
+| `:update` | Any edit of an existing record: the set editor's and a Resource page's "Review and save" (on the review and again on the save), a field's level, "Apply recommendation" in the field drawer, a set's mode or conditions, a rule switched on or off, a set added to or removed from a group | The stored record (for "Review and save" the Permission Set, or on a Resource page that Resource, which is all such a save may change); the requested values are in `controller.params` |
+| `:destroy` | A deletion, and its confirmation page; one for a set or group (its Resources and assignments go with it), one per field row Sync fields removes | The stored record |
+| `:clone` | A copy of a set or group; a new set started from another ("Start from" a set); once more per set a group copy copies | The set or group copied |
+| `:generate_fields` | Sync fields adding rows for new columns; the API's `generate_fields` | The Resource |
+| `:switch_mode` | After `:update`, when the change turns a granting set into a muting one or back (also on the confirmation page) | The Permission Set |
+| `:change_conditions` | After `:update`, when the change sets a different activation condition (`requires_session_flag`, `allowed_ips`, `allowed_hours_start`, `allowed_hours_end`) | The Permission Set |
+| `:toggle` | After `:update`, when the change sets a different `is_active` on a set, group, Resource, field, action or record rule, wherever it is sent | The stored record switched on or off |
+| `:add_set` | After the base action, when a set enters a group: a set created in a group, a set editor or API update that moves it, "Add a set" on a group, a copy that lands in the source's group | The group the set enters. The set is the record of the base action asked first (the set updated or created; for a copy, the set copied), its id in `controller.params[:permission_set_id]` on the group page |
+| `:remove_set` | After the base action, when a set leaves a group: moved out or to another group, "Remove from group" | The group the set leaves; the set as for `:add_set` |
+| `:acknowledge` | After `:update`, for the field drawer's "This is intended" (marks a sensitive field as reviewed; no access changes) | The ResourceField |
 
-A truthy answer allows, a falsy one refuses: the request changes nothing and writes no change event, the screens go back with a message, the API answers 403, and the refusal is recorded as `admin.auth_failed` / `api.auth_failed` (data `reason` `change_not_authorized`, `hook`, `action`); an exception fails the request and nothing changes. In the API it is asked after `api_action_authorization` and the editable lock; an update of a Permission Set that changes `is_muting` also asks `:switch_mode`, and one that sends a different activation condition `:change_conditions`. "Review and save" asks `:update` on the review and again on the save. Who holds a set or belongs to a group is `admin_assignment_authorization`'s, never this hook's; Ruby and console calls are not gated by it. Not set means no extra check (everything is allowed, as before the option existed); `bin/rails permission_forge:audit` reports `set_changes_unrestricted` (low) until it is set.
+So an update of a Permission Set through the API that changes its mode, a condition, `is_active` and its group asks up to six times: `:update`, `:switch_mode`, `:change_conditions`, `:toggle`, `:add_set`, `:remove_set`. Deleting a group asks `:destroy` once (its sets stay, without a group). The lambda must not change the records it receives: a create's record is frozen, and an update's is the stored record the request goes on to save.
+
+A truthy answer allows, a falsy one refuses: the request changes nothing and writes no change event, the screens go back with a message, the API answers 403, and the refusal is recorded as `admin.auth_failed` / `api.auth_failed` (data `reason` `change_not_authorized`, `hook`, `action`); an exception fails the request and nothing changes. In the API it is asked after `api_action_authorization` and the editable lock. Who holds a set or belongs to a group is `admin_assignment_authorization`'s, never this hook's; Ruby and console calls are not gated by it. Not set means no extra check (everything is allowed, as before the option existed, and nothing extra is built or queried); `bin/rails permission_forge:audit` reports `set_changes_unrestricted` (low) until it is set.
 
 ```ruby fragment
 config.admin_change_authorization = lambda { |_controller, _action, record|

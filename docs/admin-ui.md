@@ -164,9 +164,13 @@ each refusing with a message, nothing changed, and an `admin.auth_failed` event:
 - `admin_change_authorization` — what a Permission Set or group contains: creating, editing, copying and deleting
   sets, groups, Resources, fields, actions and record rules, "Review and save", Sync fields, the field drawer's
   "This is intended" and "Apply recommendation", switching between granting and muting, the Conditions tab, turning
-  a rule on or off, and adding a set to or removing it from a group. It is called with `(controller, action, record)`;
-  `action` is one of `PermissionForge::ChangeAuthorization::ACTIONS` and `record` is the record changed (for a create,
-  the new record, not saved). See [configuration.md](configuration.md#admin_change_authorization).
+  anything on or off, and adding a set to or removing it from a group, and the confirmation pages of a deletion and
+  a mode switch. It is called with `(controller, action, record)`: first the base action (`:create`, `:update`,
+  `:destroy`, `:clone`, `:generate_fields`), then each specific action the change implies (`:switch_mode`,
+  `:change_conditions`, `:toggle`, `:add_set`, `:remove_set`, `:clone`, `:acknowledge`), the same as in the API.
+  `record` is the stored record changed (for a create, a frozen copy of the new record, never saved). A Resource
+  page's "Review and save" changes that Resource only and asks `:update` of it. See
+  [configuration.md](configuration.md#admin_change_authorization) for the record each action gets.
 
 ```ruby fragment
 config.admin_change_authorization = lambda { |_controller, action, _record|
