@@ -69,10 +69,13 @@ module PermissionForge
 
       # @param catalog [ControllerCatalog, nil] the app's controller actions,
       #   for new_actions; built on first use when nil
-      def initialize(permission_set:, params:, sensitive: SensitiveColumns.new, catalog: nil)
+      # @param resource [PermissionForge::Resource, nil] a Resource page's
+      #   change set: only that Resource, its fields and actions change; the
+      #   set header and every other Resource are left out
+      def initialize(permission_set:, params:, sensitive: SensitiveColumns.new, catalog: nil, resource: nil)
         @permission_set = permission_set
         @context = ChangeSetParts::Context.new(permission_set: permission_set, params: normalize(params),
-                                               sensitive: sensitive, catalog: catalog)
+                                               sensitive: sensitive, catalog: catalog, resource: resource)
       end
 
       def changes
