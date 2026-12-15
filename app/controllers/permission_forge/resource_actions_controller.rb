@@ -9,6 +9,7 @@ module PermissionForge
     before_action :set_resource
     before_action :set_action, only: %i[show update destroy confirm_destroy]
     before_action :reject_locked, only: %i[new create update destroy confirm_destroy]
+    pf_authorize_changes create: :create, update: :update, destroy: :destroy, confirm_destroy: :destroy
 
     # `?key=export` opens the form for a discovered controller action.
     def new
@@ -18,8 +19,7 @@ module PermissionForge
     end
 
     def create
-      @action_record = @resource.resource_actions.build(action_params)
-      normalize_name!(@action_record)
+      @action_record = new_action_record
       @errors = validate(@action_record)
       return render_invalid if @errors.any?
 
@@ -67,6 +67,19 @@ module PermissionForge
       pf_reject_locked!(@action_record || @resource, resource_path)
     end
 
+    # admin_change_authorization (ChangeAuthorization): a new action as
+    # posted; a switch of is_active also asks :toggle.
+    def pf_change_requests(action)
+      case action_name
+      when 'create'
+        [[:create, pf_change_copy(new_action_record)]]
+      when 'update' then [[:update, @action_record], *pf_toggle_requests(@action_record, action_params.to_h.stringify_keys)]
+      else [[action, @action_record]]
+      end
+    end
+
+    def pf_change_refused_path = resource_path
+
     def resource_path
       permission_forge.permission_set_resource_path(@permission_set, @resource.name, tab: 'actions')
     end
@@ -76,9 +89,13 @@ module PermissionForge
                             :is_permitted, :is_active)
     end
 
-    # "Export CSV " => "export_csv"
-    def normalize_name!(record)
-      record.name = record.name.to_s.strip.downcase.tr(' ', '_')
+    # The action the form creates, its key normalized ("Export CSV " =>
+    # "export_csv"), built once: the change hook is asked about a frozen
+    # copy of it, and #create saves this same object.
+    def new_action_record
+      @new_action_record ||= @resource.resource_actions.build(action_params).tap do |record|
+        record.name = record.name.to_s.strip.downcase.tr(' ', '_')
+      end
     end
 
     # Rows for the drawers: endpoints, guard status and effect. @row is the

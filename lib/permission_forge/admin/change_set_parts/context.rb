@@ -11,8 +11,11 @@ module PermissionForge
         # refused: the ChangeSet::Refusal list the parts add to.
         attr_reader :permission_set, :params, :sensitive, :refused
 
-        def initialize(permission_set:, params:, sensitive:, catalog: nil)
+        # @param resource [PermissionForge::Resource, nil] the only Resource
+        #   this change set may change (a Resource page); nil: the whole set
+        def initialize(permission_set:, params:, sensitive:, catalog: nil, resource: nil)
           @permission_set = permission_set
+          @resource_id = resource&.id
           @params = params
           @sensitive = sensitive
           @controller_catalog = catalog
@@ -37,8 +40,18 @@ module PermissionForge
           value.is_a?(Hash) ? value : {}
         end
 
+        # Whether the change set is a Resource page's: the set header is not
+        # its to change.
+        def resource_scoped?
+          !@resource_id.nil?
+        end
+
         def resources
-          @resources ||= @permission_set.resources.includes(:resource_fields).index_by { |r| r.id.to_s }
+          @resources ||= begin
+            scope = @permission_set.resources.includes(:resource_fields)
+            scope = scope.where(id: @resource_id) if resource_scoped?
+            scope.index_by { |r| r.id.to_s }
+          end
         end
 
         # The in-memory resource (with this change set's flag edits applied) — not

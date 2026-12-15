@@ -9,9 +9,28 @@ module PermissionForge
       # @param attrs [Hash] name:, is_muting:, permission_set_group:
       # @param source [PermissionSet, nil] set to start from
       def self.create(attrs, source: nil)
-        return clone_unlocked(source, attrs.merge(is_active: true)) if source
+        save(build(attrs, source: source), source: source)
+      end
 
-        PermissionForge::PermissionSet.create!(attrs.merge(is_active: true, is_editable: true))
+      # The set .create makes, not saved (for a start from another set: the
+      # copy of its header, without its contents).
+      #
+      # @return [PermissionSet]
+      def self.build(attrs, source: nil)
+        attrs = attrs.merge(is_active: true, is_editable: true)
+        return PermissionForge::PermissionSet.new(attrs) unless source
+
+        PermissionForge::Services::PermissionSetCloner.build(permission_set: source, attrs: attrs, unlock: true)
+      end
+
+      # Saves a set .build returned with the same `source` (copying its
+      # contents), that same object.
+      #
+      # @return [PermissionSet] `set`, saved
+      def self.save(set, source: nil)
+        return set.tap(&:save!) unless source
+
+        PermissionForge::Services::PermissionSetCloner.save(set, permission_set: source, unlock: true)
       end
 
       # An editable copy, named "<name> (copy)" (numbered when taken) unless

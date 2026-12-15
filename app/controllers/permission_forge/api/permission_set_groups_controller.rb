@@ -27,7 +27,7 @@ module PermissionForge
       end
 
       def update
-        guard_mutation!(:update, @group)
+        guard_mutation!(:update, @group) { pf_toggle_requests(@group, group_params) }
         return if performed?
 
         if @group.update(group_params)
@@ -47,7 +47,7 @@ module PermissionForge
 
       def clone
         authorize_action!(:clone, @group)
-        return if performed?
+        return if performed? || pf_change_refused_api?(pf_group_clone_requests(@group))
 
         # As the admin's Duplicate: the copy of the group and of its sets is
         # editable, and named "<name> (copy)" in the request's locale.

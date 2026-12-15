@@ -16,6 +16,8 @@ module PermissionForge
     before_action :set_permission_set, except: %i[index new create]
     before_action :reject_locked, only: %i[review apply destroy confirm_destroy switch_mode confirm_switch_mode conditions]
     before_action :reject_locked_group_move, only: %i[create review apply]
+    pf_authorize_changes create: :create, review: :update, apply: :update, duplicate: :clone, destroy: :destroy,
+                         confirm_destroy: :destroy, switch_mode: :update, confirm_switch_mode: :update, conditions: :update
 
     def index
       @list = PermissionForge::Admin::PermissionSetList.new(query: pf_text_param(:q), filter: pf_text_param(:filter))
@@ -35,14 +37,13 @@ module PermissionForge
     end
 
     def create
-      @muting = params[:type] == 'muting'
+      @muting = new_set_request.muting
       @name = pf_text_param(:name)
       load_new_form
       @error = name_error(@name) || group_error
       return render(:new, status: :unprocessable_entity) if @error
 
-      set = build_set
-      redirect_to permission_forge.permission_set_path(set), notice: t('permission_forge.flash.permission_sets.created', name: pf_record_name(set))
+      redirect_to_created(new_set_request.save)
     rescue ActiveRecord::RecordInvalid => e
       @error = pf_copy_refused_message(e, @name)
       render :new, status: :unprocessable_entity
@@ -146,7 +147,7 @@ module PermissionForge
 
     # A set created in, or moved into or out of, a locked Permission Set
     # Group changes that group's list of sets: refused, as on the group page.
-    # The lock reads the id with RecordId, as the create (#requested_group)
+    # The lock reads the id with RecordId, as the create (#new_set_request)
     # and the set editor (ChangeSet::SetAttrs) write it.
     def reject_locked_group_move
       requested = @permission_set ? pf_hash_param(:pf)[:set] : params
@@ -157,6 +158,24 @@ module PermissionForge
       )
       back = @permission_set ? permission_forge.permission_set_path(@permission_set) : permission_forge.permission_sets_path
       pf_reject_locked!(locked, back) if locked
+    end
+
+    # admin_change_authorization (ChangeAuthorization): the base action on
+    # the set, then what the change implies. Review and save passes the set;
+    # the per-row detail is in the change set (controller.params[:pf]).
+    def pf_change_requests(action)
+      case action_name
+      when 'create' then new_set_request.change_requests
+      when 'review', 'apply' then [[:update, @permission_set], *pf_change_set_requests(@permission_set, pf_hash_param(:pf))]
+      when 'duplicate' then [[:clone, @permission_set], *pf_copy_group_requests(@permission_set)]
+      when 'switch_mode', 'confirm_switch_mode' then [[:update, @permission_set], [:switch_mode, @permission_set]]
+      when 'conditions' then [[:update, @permission_set], [:change_conditions, @permission_set]]
+      else [[action, @permission_set]]
+      end
+    end
+
+    def pf_change_refused_path
+      @permission_set ? permission_forge.permission_set_path(@permission_set) : permission_forge.permission_sets_path
     end
 
     def back_to_set
@@ -187,31 +206,22 @@ module PermissionForge
     # which the database would read as 1 while the lock reads it as no
     # group; an id that names nothing) is refused, never read as no group.
     def group_error
-      return if requested_group_id.nil? || requested_group
+      return unless new_set_request.group_invalid?
 
       PermissionForge::Admin::ErrorSentence.sentence(:permission_set_group,
                                                      t('permission_forge.validations.permission_set.group_missing'))
     end
 
-    # The posted group id, cast once with RecordId (as the lock casts it):
-    # nil when blank, false when it is not an id.
-    def requested_group_id
-      return @requested_group_id if defined?(@requested_group_id)
-
-      value = params[:permission_set_group_id]
-      @requested_group_id = value.blank? ? nil : (PermissionForge::Admin::RecordId.cast(value) || false)
+    # The form's group and source, read once (Admin::NewSetRequest) for the
+    # create, its error and admin_change_authorization.
+    def redirect_to_created(set)
+      redirect_to permission_forge.permission_set_path(set), notice: t('permission_forge.flash.permission_sets.created', name: pf_record_name(set))
     end
 
-    # The group the id the lock judged names, or nil.
-    def requested_group
-      @requested_group ||= requested_group_id && PermissionForge::PermissionSetGroup.find_by(id: requested_group_id)
-    end
-
-    def build_set
-      group = requested_group
-      source = @sources.find { |ps| ps.id.to_s == @start_from && ps.is_muting == @muting }
-      PermissionForge::Admin::PermissionSetFactory.create({ name: @name, is_muting: @muting, permission_set_group: group },
-                                                          source: source)
+    # The set the create saves is built there once: the change hook is asked
+    # about a frozen copy of it, and #create saves that same object.
+    def new_set_request
+      @new_set_request ||= PermissionForge::Admin::NewSetRequest.new(params, name: pf_text_param(:name))
     end
   end
 end

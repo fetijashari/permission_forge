@@ -99,8 +99,8 @@ Viewing, exporting and refused requests. Written by `Audit.record`.
 | `admin.effective_access_viewed` | the person (`subject_user_id`) whose effective access was opened (Person page, Effective tab, or the field drawer's "Explain for a person") |
 | `audit.viewed` | `data.scope` (`log`, `event`, `person`, `permission_set`, `api`) and the filters used; the 2xx response only |
 | `audit.exported` | `data.scope` (`log`, `holdings`, `person`, `permission_set`), `data.format`, the filters |
-| `admin.auth_failed` | `data.reason` (`invalid_credentials`, `basic_auth_not_configured`, `assignment_not_authorized`, `audit_log_not_authorized`, `tenant_missing`), `method`, `path`, `endpoint`; for a Basic sign-in the typed username as actor label, never the password. An assignment refusal adds `hook`, `action`, `user_ids` (at most 100) and `user_count`. `tenant_missing`: tenancy is on, the request has no current tenant and `admin_tenantless_access` is not `:allow` |
-| `api.auth_failed` | `data.reason` (`api_auth_not_configured`, `api_auth_denied`, `action_not_authorized`, `assignment_not_authorized`, `audit_log_not_authorized`, `stats_not_authorized`, `tenant_missing`), `hook` (the option that refused), `method`, `path`, `endpoint`; `status` for the two `api_auth` reasons; `action` for an action refusal; `user_ids` (at most 100) and `user_count` for an assignment refusal |
+| `admin.auth_failed` | `data.reason` (`invalid_credentials`, `basic_auth_not_configured`, `assignment_not_authorized`, `change_not_authorized`, `audit_log_not_authorized`, `tenant_missing`), `method`, `path`, `endpoint`; for a Basic sign-in the typed username as actor label, never the password. An assignment refusal adds `hook`, `action`, `user_ids` (at most 100) and `user_count`. A change refusal (`admin_change_authorization`) adds `hook` and `action`; the record is the one changed, or for a create its class (`record_type`). `tenant_missing`: tenancy is on, the request has no current tenant and `admin_tenantless_access` is not `:allow` |
+| `api.auth_failed` | `data.reason` (`api_auth_not_configured`, `api_auth_denied`, `action_not_authorized`, `assignment_not_authorized`, `change_not_authorized`, `audit_log_not_authorized`, `stats_not_authorized`, `tenant_missing`), `hook` (the option that refused), `method`, `path`, `endpoint`; `status` for the two `api_auth` reasons; `action` for an action or change refusal; `user_ids` (at most 100) and `user_count` for an assignment refusal |
 | `admin.lock_refused` | a change refused because a record is locked (`is_editable: false`), from the admin screens or the API: `method`, `path`, `endpoint`; the event's record is the locked one, which may be the changed record itself or what holds it (its Resource, its Permission Set, or a membership's Permission Set Group). A change to a locked set's holders is refused only when it widens access: adding holders or extending/clearing end dates on a granting set, removing holders or ending them sooner on a Muting Permission Set |
 
 ### Runtime (access) events (10)
@@ -257,7 +257,7 @@ PermissionForge::Audit.correlate { change_set.apply! }
 
 ## Configuration
 
-All ten options live in `PermissionForge::Configuration::AuditSettings`; the Settings page of the admin lists them (all but `admin_assignment_authorization` under "Audit log"). The older `audit_trail_enabled`, `audit_user_class`, `on_rule_bypass` and `on_field_filtered` still work (see [legacy hooks](#notifications-the-log-subscriber-and-legacy-hooks)).
+All eleven options live in `PermissionForge::Configuration::AuditSettings`; the Settings page of the admin lists them (all but `admin_assignment_authorization` and `admin_change_authorization` under "Audit log"; those two under "Admin access"). The older `audit_trail_enabled`, `audit_user_class`, `on_rule_bypass` and `on_field_filtered` still work (see [legacy hooks](#notifications-the-log-subscriber-and-legacy-hooks)).
 
 | Option | Default | Values and effect |
 |---|---|---|
@@ -271,6 +271,7 @@ All ten options live in `PermissionForge::Configuration::AuditSettings`; the Set
 | `audit_retention_period` | `nil` | `nil` keeps events forever; a Duration (`2.years`) or a number of seconds; zero, negative or anything else raises `ConfigurationError`. |
 | `audit_log_authorization` | `nil` | `lambda(controller)`; the audit pages, exports and API endpoint are shown only when it returns exactly `true`. `nil`: anyone who can reach the admin. |
 | `admin_assignment_authorization` | `nil` | `lambda(controller, target, user_ids, action)`; see [configuration.md](configuration.md#admin_assignment_authorization). |
+| `admin_change_authorization` | `nil` | `lambda(controller, action, record)`; see [configuration.md](configuration.md#admin_change_authorization). |
 
 ```ruby fragment
 PermissionForge.configure do |config|

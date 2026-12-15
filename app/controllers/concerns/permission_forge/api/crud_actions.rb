@@ -41,8 +41,9 @@ module PermissionForge
         end
       end
 
+      # A switch of is_active also asks admin_change_authorization :toggle.
       def update
-        guard_mutation!(:update, current_record)
+        guard_mutation!(:update, current_record) { pf_toggle_requests(current_record, record_params) }
         return if performed?
 
         if current_record.update(record_params)

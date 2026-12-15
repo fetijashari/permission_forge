@@ -18,11 +18,17 @@ module PermissionForge
       # fields without edit. A Resource named after no model this app can
       # load (PermissionForge::ModelLookup: `Kernel`, a model without its
       # table) has no columns: a 422 keyed by name.
+      # The gates run outside the rescue below: a raising authorization
+      # lambda raises, as on every other endpoint.
       def generate_fields
         guard_mutation!(:generate_fields, @resource)
         refuse_no_model unless performed?
-        return if performed?
+        generate_rows unless performed?
+      end
 
+      private
+
+      def generate_rows
         fields = PermissionForge::Services::ResourceFieldGenerator.call(
           resource: @resource,
           grant_all: pf_boolean_param(:grant_all)
@@ -37,8 +43,6 @@ module PermissionForge
         Rails.logger.error("[PermissionForge] generate_fields failed for #{@resource&.name}: #{e.class}: #{e.message}")
         render_unprocessable('base' => [I18n.t('permission_forge.api.errors.field_generation_failed')])
       end
-
-      private
 
       def collection_scope = @permission_set.resources
       def current_record = @resource

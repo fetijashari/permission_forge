@@ -10,6 +10,7 @@ module PermissionForge
 
     before_action :load_field
     before_action :reject_locked, only: %i[update acknowledge apply_recommendation]
+    pf_authorize_changes update: :update, acknowledge: :update, apply_recommendation: :update
 
     def show
       row = @rows.row(@key)
@@ -23,13 +24,8 @@ module PermissionForge
     end
 
     def update
-      attrs = pf_boolean_attributes(pf_require_hash(:field).permit(:level, :mask_strategy, :label, :description, :is_active).to_h,
-                                    :is_active)
       applied = nil
-      outcome = cache_outcome do
-        applied = apply_field_changes(attrs)
-        finish_new_field(attrs) unless @field
-      end
+      outcome = cache_outcome { applied = field_change_set.tap(&:apply!) }
       redirect_to pf_back_or(resource_path), **pf_applied_flash(applied, outcome)
     rescue PermissionForge::Admin::ChangeSet::Invalid => e
       redirect_to field_path, alert: t('permission_forge.flash.permission_sets.save_failed', errors: e.message)
@@ -49,11 +45,9 @@ module PermissionForge
 
     # Applies the recommended mask for a sensitive column.
     def apply_recommendation
-      match = PermissionForge::SensitiveColumns.new.match(@key)
-      return redirect_to(field_path) unless match
+      return redirect_to(field_path) unless recommendation
 
-      level = @permission_set.is_muting ? 'mask' : 'masked'
-      applied = apply_field_changes('level' => level, 'mask_strategy' => match.strategy)
+      applied = field_change_set.tap(&:apply!)
       redirect_to pf_back_or(field_path),
                   **pf_save_flash(applied.changes.any?) { t('permission_forge.flash.fields.recommendation_applied', field: @key) }
     end
@@ -73,17 +67,31 @@ module PermissionForge
       @resource = @permission_set.resources.includes(:resource_fields, :permission_set_rules).find_by!(name: params[:resource_model])
     end
 
-    # Applies `attrs` to this field through a ChangeSet; an unconfigured column
-    # is created at attrs['level'].
+    # The change set this request applies, built once: the change hook is
+    # asked about its new row (a column with no row) and the action saves
+    # that same object. An unconfigured column is created at the level, with
+    # the label, description and mask strategy posted with it.
     #
-    # @return [PermissionForge::Admin::ChangeSet] the applied change set
-    def apply_field_changes(attrs)
-      change_params = if @field
-                        { fields: { @field.id.to_s => attrs } }
-                      else
-                        { new_fields: { @resource.id.to_s => { @key => { 'level' => attrs['level'] } } } }
-                      end
-      PermissionForge::Admin::ChangeSet.new(permission_set: @permission_set, params: change_params).tap(&:apply!)
+    # @return [PermissionForge::Admin::ChangeSet]
+    def field_change_set
+      @field_change_set ||= begin
+        attrs = field_save_attributes
+        change_params = @field ? { fields: { @field.id.to_s => attrs } } : new_field_params(attrs['level'])
+        PermissionForge::Admin::ChangeSet.new(permission_set: @permission_set, params: change_params)
+                                         .tap { |change_set| finish_new_fields(change_set, attrs) }
+      end
+    end
+
+    # What the request saves: the drawer's attributes (update), or the
+    # recommended mask (apply_recommendation).
+    def field_save_attributes
+      return field_params if action_name == 'update'
+
+      { 'level' => @permission_set.is_muting ? 'mask' : 'masked', 'mask_strategy' => recommendation&.strategy }
+    end
+
+    def recommendation
+      @recommendation ||= PermissionForge::SensitiveColumns.new.match(@key)
     end
 
     # Filter rules (no relationship) on this field.
@@ -96,6 +104,44 @@ module PermissionForge
       pf_reject_locked!(@field || @resource, field_path)
     end
 
+    # admin_change_authorization (ChangeAuthorization). A column with no row:
+    # its save creates the row (:create of the new field, at the posted
+    # level). "This is intended" is an :update, then :acknowledge.
+    def pf_change_requests(_action)
+      return pf_new_field_requests unless @field
+      return [[:update, @field], [:acknowledge, @field]] if action_name == 'acknowledge'
+      return [[:update, @field]] unless action_name == 'update'
+
+      [[:update, @field], *pf_toggle_requests(@field, field_params)]
+    end
+
+    # The row the save creates: the change set's own new record (privacy
+    # defaults and the posted label, description and mask strategy
+    # included), handed over as a frozen copy; nothing when the level makes
+    # no row.
+    def pf_new_field_requests
+      return [] if action_name == 'acknowledge' # nothing to acknowledge, nothing changes
+
+      new_fields(field_change_set).map { |field| [:create, pf_change_copy(field)] }
+    end
+
+    def new_fields(change_set)
+      change_set.changes.select { |change| change.kind == :new_field }.map(&:record)
+    end
+
+    # The drawer's attributes, read once (is_active by ParamShapes) for the
+    # change hook and the save.
+    def field_params
+      @field_params ||= pf_boolean_attributes(pf_require_hash(:field).permit(:level, :mask_strategy, :label, :description, :is_active).to_h,
+                                              :is_active).freeze
+    end
+
+    def new_field_params(level)
+      { new_fields: { @resource.id.to_s => { @key => { 'level' => level } } } }
+    end
+
+    def pf_change_refused_path = field_path
+
     def resource_path
       permission_forge.permission_set_resource_path(@permission_set, @resource.name)
     end
@@ -104,13 +150,16 @@ module PermissionForge
       permission_forge.permission_set_resource_field_path(@permission_set, @resource.name, @key)
     end
 
-    def finish_new_field(attrs)
-      field = @resource.resource_fields.reload.find { |candidate| candidate.name == @key }
-      return unless field
+    # The new row's label and description, and its mask strategy when it
+    # masks, assigned before it is saved: one insert, the hook asked about it.
+    def finish_new_fields(change_set, attrs)
+      return if @field
 
       extra = attrs.slice('label', 'description').compact_blank
-      extra['mask_strategy'] = attrs['mask_strategy'] if attrs['mask_strategy'].present? && field.mask_access
-      field.update!(extra) if extra.any?
+      new_fields(change_set).each do |field|
+        field.assign_attributes(extra)
+        field.mask_strategy = attrs['mask_strategy'] if attrs['mask_strategy'].present? && field.mask_access
+      end
     end
 
     # People holding a set with this Resource, or one of the STI bases its

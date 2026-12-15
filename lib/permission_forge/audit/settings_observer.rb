@@ -20,7 +20,7 @@ module PermissionForge
       OPTIONS = %i[
         audit_events audit_actor_resolver audit_request_context audit_change_failure_strategy
         audit_hook_failure_strategy audit_runtime_events audit_log_subscriber audit_retention_period
-        audit_log_authorization admin_assignment_authorization
+        audit_log_authorization admin_assignment_authorization admin_change_authorization
       ].freeze
 
       class << self

@@ -27,6 +27,7 @@ module PermissionForge
     include PermissionForge::ParamShapes
     include PermissionForge::HtmlFormat
     include PermissionForge::SaveNotice
+    include PermissionForge::ChangeAuthorization
 
     THEMES = %w[auto light dark].freeze
     FRAGMENT_HEADER = 'X-PF-Fragment'.freeze

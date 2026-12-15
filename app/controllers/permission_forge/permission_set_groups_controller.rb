@@ -8,6 +8,8 @@ module PermissionForge
 
     before_action :set_group, except: %i[index create]
     before_action :reject_locked, only: %i[update destroy confirm_destroy add_set remove_set]
+    pf_authorize_changes create: :create, update: :update, duplicate: :clone, destroy: :destroy, confirm_destroy: :destroy,
+                         add_set: :update, remove_set: :update
 
     def index
       load_index
@@ -15,7 +17,7 @@ module PermissionForge
     end
 
     def create
-      @group = PermissionForge::PermissionSetGroup.new(name: pf_text_param(:name), is_active: true, is_editable: true)
+      @group = new_group
       return render_blank_name if @group.name.blank?
 
       @group.save!
@@ -88,12 +90,45 @@ module PermissionForge
 
     def group_page = permission_forge.group_path(@group)
 
+    # admin_change_authorization (ChangeAuthorization). Moving a set is an
+    # :update of the set, then :add_set / :remove_set of the groups; a copy
+    # also copies every set; deleting a group is one :destroy.
+    def pf_change_requests(action)
+      case action_name
+      when 'create' then [[:create, pf_change_copy(new_group)]]
+      when 'update' then [[:update, @group], *pf_toggle_requests(@group, group_params)]
+      when 'duplicate' then pf_group_clone_requests(@group)
+      when 'add_set', 'remove_set' then pf_set_move_requests
+      else [[action, @group]]
+      end
+    end
+
+    def pf_set_move_requests
+      if action_name == 'add_set'
+        set = PermissionForge::PermissionSet.find(params[:permission_set_id])
+        [[:update, set], *pf_group_move_requests(set.permission_set_group_id, @group.id)]
+      else
+        set = @group.permission_sets.find(params[:permission_set_id])
+        [[:update, set], [:remove_set, @group]]
+      end
+    end
+
+    def pf_change_refused_path
+      @group ? group_page : permission_forge.groups_path
+    end
+
     def load_index
       @groups = PermissionForge::PermissionSetGroup.includes(:permission_sets, :permission_set_group_users).order(:name)
       @ungrouped = PermissionForge::PermissionSet.where(permission_set_group_id: nil).order(:name)
     end
 
     # Re-renders the index with the "new group" form open and an error.
+    # The group the form creates, built once: the change hook is asked about
+    # a frozen copy of it, and #create saves this same object.
+    def new_group
+      @new_group ||= PermissionForge::PermissionSetGroup.new(name: pf_text_param(:name), is_active: true, is_editable: true)
+    end
+
     def render_blank_name
       @new_error = t('permission_forge.errors.admin.group_blank')
       @new_open = true

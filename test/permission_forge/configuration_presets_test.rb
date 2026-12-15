@@ -12,7 +12,7 @@ module PermissionForge
     README = File.expand_path('../../README.md', __dir__)
 
     # Checklist rows that need host code, which no preset can supply.
-    HOST_SUPPLIED = %i[http_basic_auth_enabled admin_assignment_authorization audit_log_authorization
+    HOST_SUPPLIED = %i[http_basic_auth_enabled admin_assignment_authorization admin_change_authorization audit_log_authorization
                        base_controller_class user_active_check].freeze
 
     def config = @config ||= Configuration.new

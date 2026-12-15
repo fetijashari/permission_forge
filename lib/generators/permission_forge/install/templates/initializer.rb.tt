@@ -108,13 +108,12 @@ PermissionForge.configure do |config|
   # config.http_basic_auth_enabled = false
   # config.base_controller_class   = '::Admin::BaseController'  # must authenticate admins
   #
-  # Who may grant, revoke, extend or review an assignment, or change a group's members
-  # (admin screens and API). Example: no self-assignment. PermissionForge.current_user is
-  # current_user_resolver's user; under Option A your app's sign-in does not run (nil).
+  # Who may change an assignment or a group's members (example: no self-assignment), and who
+  # may change what a Permission Set or group contains (admin screens and API). current_user
+  # is current_user_resolver's user; under Option A your app's sign-in does not run (nil).
   # config.admin_assignment_authorization = ->(controller, target, user_ids, action) {
-  #   admin = PermissionForge.current_user
-  #   admin&.admin? && !user_ids.include?(admin.id)
-  # }
+  #   (admin = PermissionForge.current_user)&.admin? && !user_ids.include?(admin.id) }
+  # config.admin_change_authorization = ->(controller, action, record) { PermissionForge.current_user&.admin? }
   # Who may read the audit log pages, exports and API (nil: anyone with admin access).
   # config.audit_log_authorization = ->(controller) { PermissionForge.current_user&.auditor? }
 
