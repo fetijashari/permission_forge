@@ -44,6 +44,9 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/custom_permissions_test.rb#to_h answers the label and description as resolved for the locale -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#a Symbol, a Proc or a reserved-key text in the locale is no translation and never raises -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#a registry refuses an unbuilt, subclassed or non-Entry element -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a registry refuses a forged entry: allocate, instance variables and freeze -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a registry refuses an entry loaded from YAML and frozen -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a String subclass with a hostile to_s or inspect never makes a check raise -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#an entry or a registry cannot be marshaled -->
   <!-- pin: test/permission_forge/custom_permissions_test.rb#any object asked about answers, a BasicObject included -->
 - **`config.unknown_custom_permission_strategy`** (`:raise`, the default, or `:deny`), validated like the other

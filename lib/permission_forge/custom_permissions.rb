@@ -84,7 +84,7 @@ module PermissionForge
       # @return [String]
       # @raise [PermissionForge::ConfigurationError] for a malformed key
       def key!(value)
-        return String.new(value.to_s).freeze if key?(value)
+        return String.new(as_key(value)).freeze if key?(value)
 
         raise PermissionForge::ConfigurationError,
               "custom permission key #{shown(value)} is malformed: it must be two or more dot-separated segments of " \
@@ -100,7 +100,9 @@ module PermissionForge
       # @return [String, nil]
       # @api private
       def as_key(value)
-        value.to_s if string_like?(value)
+        if String === value then String.new(value) # rubocop:disable Style/CaseEquality -- any object answers
+        elsif Symbol === value then value.name # rubocop:disable Style/CaseEquality -- any object answers
+        end
       end
 
       # Whether `value` is a String or a Symbol, asked of the classes so any
@@ -141,14 +143,31 @@ module PermissionForge
       # @return [String]
       # @api private
       def shown(value)
-        quoted = if string_like?(value) then value.to_s
-                 elsif Kernel === value then value.inspect # rubocop:disable Style/CaseEquality -- a BasicObject has no inspect
-                 else '#<BasicObject>'
-                 end
-        quoted = quoted.inspect if string_like?(value)
+        quoted = string_like?(value) ? as_key(value).inspect : inspected(value)
         return quoted if quoted.length <= SHOWN_LENGTH + 2
 
         "#{quoted[0, SHOWN_LENGTH]}…"
+      end
+
+      # `value.inspect`; "#<ClassName>" when it has none or it raises.
+      #
+      # @return [String]
+      # @api private
+      def inspected(value)
+        text = value.inspect if Kernel === value # rubocop:disable Style/CaseEquality -- a BasicObject has no inspect
+        String === text ? text : placeholder(value) # rubocop:disable Style/CaseEquality -- any object answers
+      rescue StandardError
+        placeholder(value)
+      end
+
+      # "#<ClassName>", read past anything the object or its class overrides.
+      #
+      # @return [String]
+      # @api private
+      def placeholder(value)
+        "#<#{Module.instance_method(:name).bind_call(Kernel.instance_method(:class).bind_call(value)) || 'anonymous'}>"
+      rescue StandardError
+        '#<BasicObject>'
       end
 
       # The registry; read it through `PermissionForge.custom_permissions`.
@@ -319,12 +338,46 @@ module PermissionForge
         entries.dup
       end
 
-      # An Entry built by its constructor: of the class itself (a subclass
-      # could answer another key), frozen, with a well-formed key.
+      # Whether `entry` is what Entry.new builds: an Entry of the class
+      # itself (a subclass could answer another key), frozen, without
+      # singleton methods, whose key and texts are plain frozen Strings (or
+      # nil for a text, so none can be changed later), and which equals an
+      # Entry built again from its own values (so every check of
+      # Entry#initialize holds: an object made with allocate,
+      # instance_variable_set or YAML/Marshal loading and then frozen fails
+      # unless its values are exactly what the constructor stores).
       #
       # @api private
       def self.sound?(entry)
-        Entry === entry && entry.instance_of?(Entry) && entry.frozen? && CustomPermissions.key?(entry.key) # rubocop:disable Style/CaseEquality -- any object answers
+        built_shape?(entry) && rebuilds?(entry)
+      end
+
+      # An Entry of the class itself, frozen, without singleton methods,
+      # whose key and texts are frozen Strings (the key never nil).
+      #
+      # @api private
+      def self.built_shape?(entry)
+        return false unless Entry === entry && entry.instance_of?(Entry) && entry.frozen? # rubocop:disable Style/CaseEquality -- any object answers
+        return false unless entry.singleton_methods.empty?
+
+        values = [entry.key, entry.declared_label, entry.declared_description, entry.category]
+        !values.first.nil? && values.all? { |value| frozen_text?(value) }
+      end
+
+      # Whether Entry.new, given the entry's own values, builds an equal entry.
+      #
+      # @api private
+      def self.rebuilds?(entry)
+        entry == Entry.new(key: entry.key, label: entry.declared_label, description: entry.declared_description, category: entry.category)
+      rescue PermissionForge::ConfigurationError
+        false
+      end
+
+      # nil, or a frozen String of the class itself.
+      #
+      # @api private
+      def self.frozen_text?(value)
+        NilClass === value || (String === value && value.instance_of?(String) && value.frozen?) # rubocop:disable Style/CaseEquality -- any object answers
       end
 
       # The entries by key, frozen.

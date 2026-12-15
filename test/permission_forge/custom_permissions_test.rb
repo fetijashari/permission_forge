@@ -2,6 +2,7 @@
 
 require 'test_helper'
 require 'open3'
+require 'yaml'
 
 module PermissionForge
   # Custom permissions, declaration only: `config.custom_permission` checks
@@ -338,6 +339,63 @@ module PermissionForge
         assert_match(/Entry objects only/, error.message)
       end
       assert_equal %w[reports.view], build.call([entry]).keys
+    end
+
+    test 'a registry refuses a forged entry: allocate, instance variables and freeze' do
+      build = ->(entries) { CustomPermissions::Registry.__send__(:new, entries) }
+      forge = lambda do |**ivars|
+        CustomPermissions::Entry.allocate.tap do |entry|
+          ivars.each { |name, value| entry.instance_variable_set(:"@#{name}", value) }
+        end.freeze
+      end
+
+      [forge.call(key: 'Admin.ALL'),
+       forge.call(key: +'reports.view'),
+       forge.call(key: 'reports.view', declared_label: +'Mutable'),
+       forge.call(key: 'reports.view', declared_label: '  '),
+       forge.call(key: 'reports.view', category: :reports),
+       forge.call(key: 'reports.view.label'),
+       forge.call(key: Class.new(String).new('reports.view').freeze)].each do |forged|
+        assert_raises(ArgumentError, forged.key.inspect) { build.call([forged]) }
+      end
+      assert_equal %w[reports.view], build.call([forge.call(key: 'reports.view', declared_label: 'View')]).keys,
+                   'what the constructor would store is accepted'
+    end
+
+    test 'a registry refuses an entry loaded from YAML and frozen' do
+      build = ->(entries) { CustomPermissions::Registry.__send__(:new, entries) }
+      %w[Admin.ALL reports.view].each do |key|
+        loaded = YAML.unsafe_load("--- !ruby/object:PermissionForge::CustomPermissions::Entry\nkey: #{key}\n").freeze
+
+        assert_instance_of CustomPermissions::Entry, loaded
+        assert_raises(ArgumentError, key) { build.call([loaded]) }
+      end
+    end
+
+    test 'a String subclass with a hostile to_s or inspect never makes a check raise' do
+      hostile = Class.new(String) do
+        def to_s = raise('to_s')
+        def inspect = raise('inspect')
+      end
+      declare('reports.view')
+
+      assert CustomPermissions.key?(hostile.new('reports.view'))
+      assert PermissionForge.custom_permissions.declared?(hostile.new('reports.view'))
+      assert_equal String, declare(hostile.new('reports.edit')).key.class
+      error = assert_raises(PermissionForge::ConfigurationError) { declare(hostile.new('Bad')) }
+      assert_includes error.message, '"Bad"'
+    end
+
+    test 'an error message names a value whose inspect raises by its class' do
+      loud = Class.new { def inspect = raise('inspect') }
+      stub_const = 'PfLoudValue'
+      Object.const_set(stub_const, loud)
+
+      error = assert_raises(PermissionForge::ConfigurationError) { declare(loud.new) }
+      assert_includes error.message, '#<PfLoudValue>'
+      assert_includes CustomPermissions.shown(Class.new { def inspect = raise('x') }.new), '#<anonymous>'
+    ensure
+      Object.__send__(:remove_const, stub_const) if Object.const_defined?(stub_const)
     end
 
     test 'an entry or a registry cannot be marshaled' do
