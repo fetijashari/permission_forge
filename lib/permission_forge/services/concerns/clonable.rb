@@ -15,9 +15,22 @@ module PermissionForge
       private
 
       def duplicate_record(record, **attrs)
+        build_duplicate(record, **attrs).tap(&:save!)
+      end
+
+      # `record` read again from the database, by the id it was stored
+      # under, in the current tenant's scope: a copy is built from the stored
+      # rows, never from an object a caller (or the change hook it handed
+      # that object to) may have changed in memory, nor from associations it
+      # loaded.
+      def fresh_from_database(record)
+        record.class.find(record.id_in_database)
+      end
+
+      # The copy #duplicate_record saves, not saved.
+      def build_duplicate(record, **attrs)
         cloned = record.dup
         cloned.assign_attributes(reset_on_copy(cloned).merge(attrs))
-        cloned.save!
         cloned
       end
 

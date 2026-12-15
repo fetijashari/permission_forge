@@ -38,6 +38,8 @@ Every finding that can be Medium or worse and is about a record the admin can op
 | Check | Finding | Severity | Meaning |
 |-------|---------|----------|---------|
 | `config` | `admin_ui_exposed` | Critical | `http_basic_auth_enabled` is false and `base_controller_class` is `ActionController::Base`: anyone who can reach the mount path can change permissions. |
+| `config` | `set_changes_unrestricted` | Low | `admin_change_authorization` is not set: anyone who passes the admin authentication (or, in the API, `api_action_authorization`) may change what a Permission Set or group contains, a set they hold included — widen it, switch a Muting Permission Set to granting, remove its conditions. Set it to a lambda that checks the acting admin (see [configuration.md](configuration.md#admin_change_authorization)). |
+| `config` | `assignments_unrestricted` | Low | `admin_assignment_authorization` is not set: anyone who passes the admin authentication (or, in the API, `api_assignment_authorization`) may assign anyone any Permission Set, themselves included. Set it to a lambda that checks the acting admin (see [configuration.md](configuration.md#admin_assignment_authorization)). |
 | `config` | `process_local_cache` | High | `cache_backend` is `:memory` in production: a revoked permission stays cached in other workers until the TTL ends. |
 | `config` | `unconfigured_fields_pass` | High | `unconfigured_field_strategy` is `:pass_through` or `:warn`. |
 | `config` | `write_protection_off` | High | `masked_write_protection` is `:off`. |

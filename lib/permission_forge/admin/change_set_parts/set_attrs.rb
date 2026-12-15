@@ -20,6 +20,8 @@ module PermissionForge
         }.freeze
 
         def call
+          return [] if @context.resource_scoped?
+
           section('set').slice(*SET_ATTRS).filter_map do |attr, value|
             to = cast(attr, value)
             next if to.equal?(NOT_A_GROUP)

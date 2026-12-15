@@ -242,7 +242,7 @@ through this list. `bin/rails permission_forge:audit` reports most of these sett
 wins over the preset. New installs get the safe part (`action_guard_nil_user_strategy = :deny`,
 `conditional_sets_strict_mode = true`, `cache_backend = :rails_cache`, `masked_attributes_nil_user_strategy =
 :hide_in_requests`) and the preset as a commented line with what it costs. The rows that need your code (`base_controller_class`,
-`admin_assignment_authorization`, `audit_log_authorization`, `user_active_check`) are not in a preset.
+`admin_assignment_authorization`, `admin_change_authorization`, `audit_log_authorization`, `user_active_check`) are not in a preset.
 `bin/rails permission_forge:audit` prints the preset and, under `:strict`, every option set looser. See
 [Presets](https://github.com/fetijashari/permission_forge/blob/main/docs/configuration.md#presets).
 
@@ -260,6 +260,7 @@ wins over the preset. New installs get the safe part (`action_guard_nil_user_str
 | `cache_backend = :memory` | Per process: invalidations and auto-applied masking do not reach other processes (boot warning in production) | `:rails_cache` over a shared store (Redis, Solid Cache, Memcached) |
 | `http_basic_auth_enabled = true` | Without credentials the admin answers 401 (closed). With credentials it is one shared login with full admin power. With Basic auth off and `base_controller_class` left as `ActionController::Base`, the admin is open to anyone | Set `base_controller_class` to your authenticated admin controller, then turn Basic auth off |
 | `admin_assignment_authorization = nil` | Every admin who reaches the admin can assign anyone to anything | A lambda that checks the acting admin |
+| `admin_change_authorization = nil` | Every admin who reaches the admin (and every API caller `api_action_authorization` admits) can change any Permission Set or group, one they hold included: widen it, switch a Muting Permission Set to granting, drop its conditions | A lambda that checks the acting admin |
 | `audit_log_authorization = nil` | Every admin (and every API caller `api_auth` admits) can read and export the whole audit log | A lambda that returns exactly `true` for those allowed |
 | `base_controller_class` / `api_base_controller_class` | With tenancy on, a request with no current tenant is refused (403) | Controllers that authenticate and set the tenant |
 | `user_active_check` | Only reported by the security audit; an inactive user keeps every grant | Revoke the assignments of users you deactivate |

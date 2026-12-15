@@ -179,6 +179,47 @@ module PermissionForge
         end
       end
 
+      # The database reads "7abc", "7.0", "7e0", "+7" and "7 abc" as 7; the
+      # lock reads them as no group. The set is written with the id the lock
+      # judged, so each spelling is refused, never created in group 7.
+      test 'a new set is not created inside a locked group through an id the database casts and the lock does not' do
+        @group.update!(is_editable: false)
+        id = @group.id
+        spellings = ["#{id}abc", "#{id}.0", "#{id}e0", "+#{id}", "#{id} abc", "#{id}_0", "0x#{id}", " #{id}", "0#{id}", "#{id}\n"]
+
+        spellings.each_with_index do |spelling, i|
+          assert_no_difference -> { PermissionForge::PermissionSet.count }, spelling.inspect do
+            post "#{ROOT}/permission_sets", params: { name: "Sneaky #{i}", type: 'granting', permission_set_group_id: spelling }
+          end
+          assert_includes [302, 422], response.status, spelling.inspect
+        end
+        assert_empty PermissionForge::PermissionSet.where(permission_set_group_id: id)
+      end
+
+      test 'a new set naming a group that is not an id, or names no group, is refused with the form again' do
+        missing = PermissionForge::PermissionSetGroup.maximum(:id).to_i + 1000
+
+        [{ permission_set_group_id: "#{@group.id}abc" }, { permission_set_group_id: missing.to_s },
+         { permission_set_group_id: { 'x' => @group.id.to_s } }, { permission_set_group_id: [@group.id.to_s] }].each do |group|
+          assert_no_difference -> { PermissionForge::PermissionSet.count }, group.inspect do
+            post "#{ROOT}/permission_sets", params: { name: 'Refused', type: 'granting' }.merge(group)
+          end
+          assert_response :unprocessable_entity
+          assert_includes response.body, ERB::Util.html_escape(
+            PermissionForge::Admin::ErrorSentence.sentence(:permission_set_group,
+                                                           I18n.t('permission_forge.validations.permission_set.group_missing'))
+          )
+        end
+      end
+
+      test 'a new set goes into the group its id names, and into none when the group is left blank' do
+        post "#{ROOT}/permission_sets", params: { name: 'Grouped', type: 'granting', permission_set_group_id: " #{@group.id} " }
+        assert_equal @group.id, PermissionForge::PermissionSet.find_by!(name: 'Grouped').permission_set_group_id
+
+        post "#{ROOT}/permission_sets", params: { name: 'Loose', type: 'granting', permission_set_group_id: '' }
+        assert_nil PermissionForge::PermissionSet.find_by!(name: 'Loose').permission_set_group_id
+      end
+
       test 'on a locked set, choosing the same end date again is no change, not a widening' do
         @set.update!(is_editable: false)
         path = "#{ROOT}/assignments/#{@assignment.id}"

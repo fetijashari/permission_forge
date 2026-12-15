@@ -25,7 +25,8 @@ module PermissionForge
       def call
         PermissionForge::Audit.correlate do
           @group.class.transaction do
-            cloned = duplicate_record(@group, **@attrs)
+            @source = fresh_from_database(@group)
+            cloned = duplicate_record(@source, **@attrs)
             clone_permission_sets(cloned)
             record_clone(cloned)
             cloned
@@ -36,7 +37,7 @@ module PermissionForge
       private
 
       def clone_permission_sets(cloned_group)
-        @group.permission_sets.each do |ps|
+        @source.permission_sets.each do |ps|
           # Names are unique per tenant: each copy is "<name> (copy)", numbered when taken.
           attrs = { name: PermissionForge::PermissionSet.copy_name(ps.name), permission_set_group: cloned_group }
           attrs[:is_editable] = true if @unlock
@@ -46,7 +47,7 @@ module PermissionForge
 
       def record_clone(cloned)
         PermissionForge::Audit.record('permission_set_group.cloned', record: cloned,
-                                                                     data: { 'source_uuid' => @group.uuid, 'source_name' => @group.name })
+                                                                     data: { 'source_uuid' => @source.uuid, 'source_name' => @source.name })
       end
     end
   end

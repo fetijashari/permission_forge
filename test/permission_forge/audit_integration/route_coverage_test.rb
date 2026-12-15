@@ -84,11 +84,10 @@ module PermissionForge
                                                             events: %w[field.sensitive_acknowledged] },
         'permission_forge/resource_fields#apply_recommendation' => { verbs: %w[POST], drive: :apply_recommendation,
                                                                      events: %w[resource_field.updated] },
-        # A column not configured yet: created by a Review-and-save, then
-        # labelled in a second transaction — only the request's correlation
-        # id ties the two events together.
+        # A column not configured yet: created with its label in one insert,
+        # the row the change hook was asked about.
         'permission_forge/resource_fields#update' => { verbs: %w[PATCH PUT], drive: :field_update,
-                                                       events: %w[resource_field.created resource_field.updated] },
+                                                       events: %w[resource_field.created] },
         'permission_forge/resource_actions#create' => { verbs: %w[POST], drive: :action_create, events: %w[resource_action.created] },
         'permission_forge/resource_actions#update' => { verbs: %w[PATCH PUT], drive: :action_update, events: %w[resource_action.updated] },
         'permission_forge/resource_actions#destroy' => { verbs: %w[DELETE], drive: :action_destroy,
@@ -513,8 +512,7 @@ module PermissionForge
       def drive_field_update
         admin_request(:patch, "#{resource_path}/fields/domain", field: { level: 'read', label: 'Web domain' })
         field = @resource.resource_fields.find_by!(name: 'domain')
-        event_about('resource_field.created', field)
-        assert_equal 'Web domain', event_about('resource_field.updated', field).data.dig('changes', 'label', 1)
+        assert_equal 'Web domain', event_about('resource_field.created', field).data.dig('snapshot', 'label')
       end
 
       def drive_action_create

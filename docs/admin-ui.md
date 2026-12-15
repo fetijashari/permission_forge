@@ -135,7 +135,7 @@ config.http_basic_auth_enabled = false
 config.base_controller_class   = '::Admin::BaseController'
 ```
 
-`require_authentication` runs first (it is declared in `ApplicationController`) and resumes the session, so `Current.user`, and with it `PermissionForge.current_user`, is the signed-in admin in the admin screens and in the lambdas that receive the controller (`admin_assignment_authorization`, `audit_log_authorization`). After signing in, the generated `SessionsController` returns the admin to the page they asked for (`return_to_after_authenticating`).
+`require_authentication` runs first (it is declared in `ApplicationController`) and resumes the session, so `Current.user`, and with it `PermissionForge.current_user`, is the signed-in admin in the admin screens and in the lambdas that receive the controller (`admin_assignment_authorization`, `admin_change_authorization`, `audit_log_authorization`). After signing in, the generated `SessionsController` returns the admin to the page they asked for (`return_to_after_authenticating`).
 
 ### Using Devise Route Constraints
 
@@ -153,6 +153,34 @@ end
 | `true` (default) | Yes | HTTP Basic Auth challenge |
 | `true` (default) | No | **401 Unauthorized** (locked) |
 | `false` | N/A | No auth from gem — use `base_controller_class` or route constraints |
+
+### Who may change what
+
+Reaching the admin lets an admin change everything in it. Two hooks narrow that, each asked before the change and
+each refusing with a message, nothing changed, and an `admin.auth_failed` event:
+
+- `admin_assignment_authorization` — who holds a Permission Set or belongs to a group (assign, revoke, change an end
+  date, review, add or remove a member).
+- `admin_change_authorization` — what a Permission Set or group contains: creating, editing, copying and deleting
+  sets, groups, Resources, fields, actions and record rules, "Review and save", Sync fields, the field drawer's
+  "This is intended" and "Apply recommendation", switching between granting and muting, the Conditions tab, turning
+  anything on or off, and adding a set to or removing it from a group, and the confirmation pages of a deletion and
+  a mode switch. It is called with `(controller, action, record)`: first the base action (`:create`, `:update`,
+  `:destroy`, `:clone`, `:generate_fields`), then each specific action the change implies (`:switch_mode`,
+  `:change_conditions`, `:toggle`, `:add_set`, `:remove_set`, `:clone`, `:acknowledge`), the same as in the API.
+  `record` is the stored record changed, read again and frozen (for a create, a frozen copy of the new record, never
+  saved). A Resource page's "Review and save" changes that Resource only and asks `:update` of it. See
+  [configuration.md](configuration.md#admin_change_authorization) for the record each action gets.
+
+```ruby fragment
+config.admin_change_authorization = lambda { |_controller, action, _record|
+  admin = PermissionForge.current_user
+  admin&.admin? && (action != :switch_mode || admin.security_officer?)
+}
+```
+
+The editable lock is checked first: a locked record is refused as locked whatever the hook would answer. Until the
+hook is set, `bin/rails permission_forge:audit` reports `set_changes_unrestricted`.
 
 ### API-only applications
 

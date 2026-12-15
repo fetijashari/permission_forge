@@ -39,8 +39,8 @@ module PermissionForge
       test 'a default install gets notes (nil-user bypass, unused record rules, audit log defaults) and one medium' do
         report = audit(audit_actor_resolver: ->(_controller) {})
 
-        assert_equal %i[masked_nil_user_bypass nil_user_bypass unmanaged_actions_refused no_rules audit_runtime_default
-                        audit_kept_forever], codes(report)
+        assert_equal %i[masked_nil_user_bypass set_changes_unrestricted assignments_unrestricted nil_user_bypass
+                        unmanaged_actions_refused no_rules audit_runtime_default audit_kept_forever], codes(report)
         assert_equal %i[masked_nil_user_bypass], report.at_least(:medium).map(&:code)
 
         hardened = audit(audit_actor_resolver: ->(_controller) {}, masked_attributes_nil_user_strategy: :hide)
@@ -190,6 +190,22 @@ module PermissionForge
                             :api_authorization_unset
         opted_out = audit(api_enabled: true, api_auth: ->(_c) { true }, api_require_authorization: false, api_stats_require_admin: false)
         assert_not_includes codes(opted_out), :api_authorization_unset, 'api_mutations_unguarded says it'
+      end
+
+      test 'set_changes_unrestricted: admin_change_authorization unset is a low recommendation; set, it is gone' do
+        finding = item_for(audit, :set_changes_unrestricted)
+
+        assert_equal :low, finding.severity
+        assert_match(/admin_change_authorization/, finding.detail)
+        assert_not_includes codes(audit(admin_change_authorization: ->(*) { true })), :set_changes_unrestricted
+      end
+
+      test 'assignments_unrestricted: admin_assignment_authorization unset is a low recommendation; set, it is gone' do
+        finding = item_for(audit, :assignments_unrestricted)
+
+        assert_equal :low, finding.severity
+        assert_match(/admin_assignment_authorization/, finding.detail)
+        assert_not_includes codes(audit(admin_assignment_authorization: ->(*) { true })), :assignments_unrestricted
       end
 
       test 'conditional sets are flagged while strict mode is off' do
