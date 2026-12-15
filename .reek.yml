@@ -57,11 +57,13 @@ detectors:
       # Describes the record a copy refused, as the helpers describe theirs
       - PermissionForge::CopyRefusal#pf_copy_refused_record
       # Reads the request's attributes (or a change-set row) to tell which
-      # specific actions a change asks the change hook
+      # specific actions a change asks the change hook, and re-reads a stored
+      # record for it
       - PermissionForge::ChangeAuthorization#pf_toggle_requests
       - PermissionForge::ChangeAuthorization#pf_set_update_requests
       - PermissionForge::ChangeAuthorization#pf_group_move_requests
       - PermissionForge::ChangeAuthorization#pf_change_requests_of
+      - PermissionForge::ChangeAuthorization#pf_change_view
       - PermissionForge::ApplicationHelper
       - PermissionForge::AuditHelper
       - PermissionForge::AuditRecordsHelper

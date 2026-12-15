@@ -71,8 +71,22 @@ module PermissionForge
       requests.find do |action, record|
         raise ArgumentError, "unknown change action #{action.inspect}" unless ACTIONS.include?(action)
 
-        !hook.call(self, action, record)
+        !hook.call(self, action, pf_change_view(record))
       end
+    end
+
+    # What the hook is handed for `record`. A stored record is read again
+    # from the database (once per request), read-only and frozen: the hook
+    # never holds an object the request then writes through or reads from
+    # (its attributes, its loaded associations), so nothing it does to what
+    # it receives can reach the save. A create's record is already a frozen
+    # copy (#pf_change_copy).
+    def pf_change_view(record)
+      return record unless record.is_a?(ActiveRecord::Base) && record.persisted?
+
+      @pf_change_views ||= {}
+      @pf_change_views[[record.class, record.id_in_database]] ||=
+        record.class.find(record.id_in_database).tap(&:readonly!).freeze
     end
 
     # HTML admin: the before_action of pf_authorize_changes. A refusal goes

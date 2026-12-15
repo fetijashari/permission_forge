@@ -452,6 +452,74 @@ module PermissionForge
         assert_not @set.resources.exists?(name: 'Supplier')
       end
 
+      # A hook that writes to what it receives (and to what it loads from it)
+      # changes nothing a clone copies: the copy is the stored source.
+      WIDEN = lambda do |record|
+        sets = record.is_a?(PermissionForge::PermissionSetGroup) ? record.permission_sets.to_a : [record]
+        sets.each do |set|
+          set.resources.each do |resource|
+            resource.delete_access = true
+            resource.resource_fields.each { |field| field.assign_attributes(edit_access: true, mask_access: false) }
+          end
+        end
+      rescue FrozenError
+        nil
+      end
+
+      def mutating_clone_hook
+        calls = @calls
+        PermissionForge.configuration.admin_change_authorization = lambda { |_controller, action, record|
+          calls << [action, record]
+          WIDEN.call(record) if action == :clone
+          true
+        }
+      end
+
+      def copied_contents(set)
+        set.resources.order(:name).map do |resource|
+          [resource.name, resource.delete_access,
+           resource.resource_fields.order(:name).map { |f| [f.name, f.read_access, f.edit_access, f.mask_access, f.mask_strategy] }]
+        end
+      end
+
+      {
+        'a new set started from another' => lambda {
+          post pf('/permission_sets'), params: { name: 'From', type: 'granting', start_from_granting: @source.id }
+        },
+        'a set duplicate' => -> { post pf("/permission_sets/#{@source.id}/duplicate") },
+        'a group duplicate' => -> { post pf("/groups/#{@group.id}/duplicate") }
+      }.each do |name, request|
+        test "#{name}: a hook that changes the source it receives changes nothing in the copy" do
+          @source = @grouped
+          resource = create_resource(permission_set: @source, name: 'Customer', read_access: true)
+          create_resource_field(resource: resource, name: 'email', read_access: true, mask_access: true, mask_strategy: 'email')
+          expected = copied_contents(@source)
+          mutating_clone_hook
+          before = PermissionForge::PermissionSet.pluck(:id)
+
+          instance_exec(&request)
+
+          assert_includes @calls.map(&:first), :clone
+          copy = PermissionForge::PermissionSet.where.not(id: before).sole
+          assert_equal expected, copied_contents(copy)
+          assert_equal expected, copied_contents(@source.reload), 'the source is untouched'
+        end
+      end
+
+      test 'the hook gets a stored record read again, read-only: writing to it cannot reach the save' do
+        PermissionForge.configuration.admin_change_authorization = lambda { |_controller, _action, record|
+          record.name = 'Widened' unless record.frozen?
+          record.resources.each { |r| r.delete_access = true }
+          @calls << record
+          true
+        }
+
+        patch pf("#{instance_exec(&SET)}/apply"), params: { pf: { set: { description: 'New words' } } }
+
+        assert @calls.first.frozen? && @calls.first.readonly?
+        assert_equal ['Sales rep', 'New words', false], [@set.reload.name, @set.description, @resource.reload.delete_access]
+      end
+
       test 'a truthy answer lets the change through, and the controller is passed' do
         seen = nil
         PermissionForge.configuration.admin_change_authorization = lambda { |controller, action, _record|

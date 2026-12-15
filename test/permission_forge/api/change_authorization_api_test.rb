@@ -248,6 +248,31 @@ module PermissionForge
         assert_not PermissionForge::ResourceAction.find_by!(resource: @resource, name: 'archive').is_permitted
       end
 
+      {
+        'a set clone' => -> { post "#{ROOT}/permission_sets/#{id_of(@grouped)}/clone", as: :json },
+        'a group clone' => -> { post "#{ROOT}/permission_set_groups/#{id_of(@group)}/clone", as: :json }
+      }.each do |name, request|
+        test "#{name}: a hook that changes the source it receives changes nothing in the copy" do
+          resource = create_resource(permission_set: @grouped, name: 'Customer', read_access: true)
+          create_resource_field(resource: resource, name: 'email', read_access: true, mask_access: true, mask_strategy: 'email')
+          PermissionForge.configuration.admin_change_authorization = lambda { |_controller, action, record|
+            @calls << action
+            sets = record.is_a?(PermissionForge::PermissionSetGroup) ? record.permission_sets.to_a : [record]
+            sets.each { |set| set.resources.each { |r| r.resource_fields.each { |f| f.assign_attributes(edit_access: true, mask_access: false) } } }
+            true
+          }
+          before = PermissionForge::PermissionSet.pluck(:id)
+
+          instance_exec(&request)
+
+          assert_response :created
+          assert_includes @calls, :clone
+          copy = PermissionForge::PermissionSet.where.not(id: before).sole
+          assert_equal([['email', false, true, 'email']],
+                       copy.resources.sole.resource_fields.map { |f| [f.name, f.edit_access, f.mask_access, f.mask_strategy] })
+        end
+      end
+
       test 'generate_fields: a raising hook raises' do
         PermissionForge.configuration.admin_change_authorization = ->(*) { raise ArgumentError, 'policy down' }
 
