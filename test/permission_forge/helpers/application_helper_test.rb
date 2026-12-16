@@ -86,17 +86,15 @@ module PermissionForge
       assert_equal 'Alice #7', pf_user_option_label(NamedUser.new(7, 'Alice'))
     end
 
-    test 'pf_time_ago is deprecated and reads as pf_relative' do
-      PermissionForge::Deprecation.reset!
-      warnings = []
-      previous = PermissionForge.deprecator.behavior
-      PermissionForge.deprecator.behavior = ->(message, *) { warnings << message }
-      assert_equal pf_relative(2.days.ago), pf_time_ago(2.days.ago)
-      assert_equal pf_relative(nil), pf_time_ago(nil)
-      assert_equal 1, warnings.grep(/pf_time_ago is deprecated; use pf_relative/).size, 'warned once'
-    ensure
-      PermissionForge.deprecator.behavior = previous
-      PermissionForge::Deprecation.reset!
+    # Deprecated in 0.15, removed in 0.16: pf_relative is the one relative time.
+    test 'pf_time_ago is gone: no helper defines it and no view of the gem calls it' do
+      assert_not PermissionForge::ApplicationHelper.method_defined?(:pf_time_ago)
+      assert_not respond_to?(:pf_time_ago)
+      assert_raises(NoMethodError) { pf_time_ago(2.days.ago) }
+
+      root = File.expand_path('../../..', __dir__)
+      callers = Dir.glob(File.join(root, 'app', '**', '*.{rb,erb}')).select { |path| File.read(path).include?('pf_time_ago') }
+      assert_empty(callers.map { |path| path.delete_prefix("#{root}/") })
     end
 
     test 'pf_user_option_label combines name and email' do

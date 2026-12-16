@@ -334,6 +334,9 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 - **`PermissionForge::Admin::SensitiveColumns`** (deprecated in 0.15): use `PermissionForge::SensitiveColumns`, the
   same class. **BREAKING** for a host that still names the old constant: it now raises `NameError`.
   <!-- pin: test/permission_forge/sensitive_columns_test.rb#PermissionForge::Admin::SensitiveColumns is gone: the old name raises NameError -->
+- **`pf_time_ago`** (`ApplicationHelper`, deprecated in 0.15): use `pf_relative`, which it already answered as.
+  **BREAKING** for a host view or helper that still calls it: it now raises `NoMethodError`.
+  <!-- pin: test/permission_forge/helpers/application_helper_test.rb#pf_time_ago is gone: no helper defines it and no view of the gem calls it -->
 
 ### Fixed
 
@@ -1876,7 +1879,7 @@ read a masked model before sign-in).
   <!-- pin: test/permission_forge/sensitive_columns_test.rb#PermissionForge::Admin::SensitiveColumns is gone: the old name raises NameError -->
 - **`pf_time_ago`** (`ApplicationHelper`): it read Rails' `datetime.distance_in_words` keys, English without
   rails-i18n; it now answers as `pf_relative` and warns once through `PermissionForge.deprecator`. Removed in 0.16.
-  <!-- pin: test/permission_forge/helpers/application_helper_test.rb#pf_time_ago is deprecated and reads as pf_relative -->
+  <!-- pin: test/permission_forge/helpers/application_helper_test.rb#pf_time_ago is gone: no helper defines it and no view of the gem calls it -->
 
 ### Removed
 

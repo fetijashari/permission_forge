@@ -64,6 +64,7 @@ with `config.active_support.deprecation = :raise` first: whatever raises is on t
   are a 403.
 - **`PermissionForge::Admin::SensitiveColumns`.** Use `PermissionForge::SensitiveColumns`, the same class; the
   old name raises `NameError`.
+- **The `pf_time_ago` helper.** Use `pf_relative`, which it already answered as; a call raises `NoMethodError`.
 
 ## Upgrading to 0.15
 

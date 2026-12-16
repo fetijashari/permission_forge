@@ -60,13 +60,6 @@ module PermissionForge
       Rails.application.class.module_parent_name.to_s.titleize.presence
     end
 
-    # @deprecated Use {UiHelper#pf_relative}. Read Rails' datetime.distance_in_words keys
-    #   (English without rails-i18n); now the same as pf_relative, removed in 0.16.
-    def pf_time_ago(time)
-      PermissionForge::Deprecation.warn('pf_time_ago is deprecated; use pf_relative', key: :pf_time_ago)
-      pf_relative(time)
-    end
-
     def pf_available_locales
       allowed = PermissionForge.configuration.available_locales || PermissionForge::BUNDLED_LOCALES
       Array(allowed).map(&:to_sym)
