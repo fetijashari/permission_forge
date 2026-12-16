@@ -70,11 +70,8 @@ module PermissionForge
                                'key (two or more dot-separated lower-case segments, such as reports.sales_dashboard.view)'
         end
 
-        name = CustomPermissions.as_key(key).freeze
-        return name if PermissionForge.custom_permissions.declared?(name)
-        raise UnknownCustomPermissionError, name unless PermissionForge.configuration.unknown_custom_permission_strategy == :deny
-
-        name
+        # kept under :deny, so each request checks it (and warns) again
+        (CustomPermissions.declared_key(key) || CustomPermissions.as_key(key)).freeze
       end
 
       # `only:` / `except:` as frozen action-name Strings; nil when not given.

@@ -182,12 +182,28 @@ module PermissionForge
       # @raise [PermissionForge::UnknownCustomPermissionError] for a key nobody declared, under :raise
       # @api private
       def checked_key(key)
-        return as_key(key) if registry.declared?(key)
-        raise UnknownCustomPermissionError, key unless PermissionForge.configuration.unknown_custom_permission_strategy == :deny
+        declared = declared_key(key)
+        return declared if declared
 
         PermissionForge::Warnings.emit(:unknown_custom_permission,
                                        "a check asked for the custom permission #{shown(key)}, which no " \
                                        'config.custom_permission declares: denied (unknown_custom_permission_strategy = :deny).')
+        nil
+      end
+
+      # The declared key (a frozen String), nil for a key nobody declared
+      # under `unknown_custom_permission_strategy = :deny`; a key nobody
+      # declared raises under :raise. Says nothing itself: each caller
+      # decides whether an undeclared key is worth a warning.
+      #
+      # @param key [String, Symbol]
+      # @return [String, nil]
+      # @raise [PermissionForge::UnknownCustomPermissionError] for a key nobody declared, under :raise
+      # @api private
+      def declared_key(key)
+        return as_key(key) if registry.declared?(key)
+        raise UnknownCustomPermissionError, key unless PermissionForge.configuration.unknown_custom_permission_strategy == :deny
+
         nil
       end
 
