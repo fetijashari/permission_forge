@@ -237,8 +237,8 @@ module PermissionForge
     # set. They go first, each through its callbacks (its destroy event).
     def destroy_custom_permissions_of_other_tenants
       model = PermissionForge::PermissionSetCustomPermission
-      column = model.tenant_column
-      return unless column && model.table?
+      column = model.shared_tenant_column
+      return unless column
 
       PermissionForge::Concerns::AutoPermissionScoping.internally_suspended do
         model.unscoped.where(permission_set_id: id).where.not(column => self[column]).find_each(&:destroy!)

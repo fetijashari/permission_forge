@@ -116,16 +116,10 @@ module PermissionForge
       # The rows of the sets by set id, past the ambient tenant's default
       # scope (the sets were chosen already; the tenant check is #own_tenant's).
       def pluck(model)
-        column = tenant_column(model)
+        column = model.shared_tenant_column
         relation = model.unscoped.where(permission_set_id: @permission_sets.map(&:id), is_active: true)
         rows = column ? own_tenant(relation.pluck(:permission_set_id, :key, :id, column), column) : relation.pluck(:permission_set_id, :key, :id)
         rows.group_by(&:first).transform_values { |set_rows| set_rows.map { |_set_id, key, id| [key, id] } }
-      end
-
-      # The tenant column when tenancy is on and both tables have it.
-      def tenant_column(model)
-        column = model.tenant_column
-        column if column && PermissionForge::SchemaRead.column?(model, column, ignored: false)
       end
 
       # The rows to take, without the tenant: a row whose tenant is its

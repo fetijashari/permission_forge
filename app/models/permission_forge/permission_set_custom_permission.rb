@@ -116,6 +116,19 @@ module PermissionForge
       column if PermissionForge::SchemaRead.column?(PermissionForge::PermissionSet, column, ignored: false)
     end
 
+    # The tenant column when tenancy is on and both tables have it: the
+    # column that says which tenant a row belongs to. nil while this table
+    # is missing. The one answer of the model, the permission hash
+    # (Services::CustomPermissionKeys), the security audit and a set's
+    # destroy.
+    #
+    # @api private
+    # @return [String, nil]
+    def self.shared_tenant_column
+      column = tenant_column
+      column if column && table? && PermissionForge::SchemaRead.column?(self, column, ignored: false)
+    end
+
     # The rows whose key no `config.custom_permission` declares (orphans),
     # by id: one query, the declared keys excluded (every row when nothing
     # is declared). Chains on a relation (`includes(:permission_set)`).
@@ -199,10 +212,7 @@ module PermissionForge
     end
 
     # The tenant column, when tenancy is on and both tables have it.
-    def tenant_column
-      column = self.class.tenant_column
-      column if column && has_attribute?(column)
-    end
+    def tenant_column = self.class.shared_tenant_column
 
     # The key and the set never change, nor the tenant: what a row grants
     # and where is decided when it is created.

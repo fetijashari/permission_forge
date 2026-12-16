@@ -192,8 +192,8 @@ module PermissionForge
         # without one); their sets whatever their tenant.
         def custom_permissions_of_another_tenant
           model = PermissionForge::PermissionSetCustomPermission
-          column = model.table? && model.tenant_column
-          return unless column && PermissionForge::SchemaRead.column?(model, column, ignored: false)
+          column = model.shared_tenant_column
+          return unless column
 
           rows = foreign_tenant_rows(model, column)
           return if rows.empty?
