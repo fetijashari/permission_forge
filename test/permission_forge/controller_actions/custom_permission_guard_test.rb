@@ -388,14 +388,31 @@ module PermissionForge
         PermissionForge.configuration.current_user_resolver = @old_resolver
       end
 
+      PROBE_ROUTES = lambda do
+        get 'pf_sales_dashboard', to: 'pf_sales_dashboards#index'
+        get 'pf_sales_dashboard/health', to: 'pf_sales_dashboards#health'
+      end
+
+      # `with_routing` reaches an integration test's requests from Rails 7.2
+      # on. On 7.1 the probe routes are appended to the app's own routes and
+      # the app's routes are drawn again afterwards.
       def with_probe_routes(&)
+        return with_appended_routes(&) if Rails.gem_version < Gem::Version.new('7.2')
+
         with_routing do |routes|
-          routes.draw do
-            get 'pf_sales_dashboard', to: 'pf_sales_dashboards#index'
-            get 'pf_sales_dashboard/health', to: 'pf_sales_dashboards#health'
-          end
+          routes.draw(&PROBE_ROUTES)
           yield
         end
+      end
+
+      def with_appended_routes
+        routes = Rails.application.routes
+        routes.disable_clear_and_finalize = true
+        routes.draw(&PROBE_ROUTES)
+        yield
+      ensure
+        routes.disable_clear_and_finalize = false
+        Rails.application.reload_routes!
       end
 
       test 'a request is refused (403) without the key and answered with it; a skipped action runs' do
