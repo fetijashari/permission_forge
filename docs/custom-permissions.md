@@ -1,8 +1,9 @@
 # Custom Permissions
 
-> **Status: declaration, storage, checks and the controller guard.** This release lets you declare custom
-> permissions, store them on a Permission Set ([Storage](#storage)), check them ([Checking](#checking)) and require
-> them in a controller ([Guarding a controller](#guarding-a-controller)). The admin screens arrive in a later release.
+> This release lets you declare custom permissions, store them on a Permission Set ([Storage](#storage)), check them
+> ([Checking](#checking)), require them in a controller ([Guarding a controller](#guarding-a-controller)) and manage
+> them in the admin ([In the admin](#in-the-admin)) and the
+> [JSON API](admin-api.md#custom-permissions-nested-under-permission-set).
 
 A custom permission is a permission that belongs to no model: "may view the sales dashboard", "may export the
 monthly report". Resources, fields and actions all hang off a model; a custom permission has a key of its own.
@@ -290,6 +291,25 @@ action must be held: `export` above needs both keys.
   published as `rule.bypassed` (`guard_bypass`, `via: custom_permission_guard`).
 - **Subclasses inherit the declarations** and may add their own; `skip_before_action :pf_require_custom_permissions!`
   removes the check, as for any callback.
+
+### Callback order
+
+The guard is one `before_action` (`pf_require_custom_permissions!`), added where the concern is included, and it
+reads the user from `config.current_user_resolver` when it runs. Include the concern **after** the callback that signs
+the user in, as for the [action guard](controller-actions.md#callback-order):
+
+```ruby fragment
+class ApplicationController < ActionController::Base
+  before_action :authenticate_user!                         # 1. sets Current.user
+  include PermissionForge::Concerns::CustomPermissionGuard  # 2. the guard
+end
+```
+
+In the opposite order the guard sees nobody signed in and refuses every request with `:nil_user_denied` (it never
+lets anyone through: a `nil` user holds no custom permission). On an action opened to signed-out visitors (Rails 8's
+`allow_unauthenticated_access`), resume the session ahead of the guard with `prepend_before_action :resume_session`,
+as the action guard's [Callback order](controller-actions.md#callback-order) shows. Callbacks declared after the
+`include` (a record lookup, a rate limit) run after the guard, so a refused request never reaches them.
 
 ### In views
 

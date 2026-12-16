@@ -349,7 +349,7 @@ retention. See [Audit Log](https://github.com/fetijashari/permission_forge/blob/
 | [Assignment Expiration](https://github.com/fetijashari/permission_forge/blob/main/docs/assignment-expiration.md) | Time-bound assignments and clean-up |
 | [Permission Set Groups](https://github.com/fetijashari/permission_forge/blob/main/docs/permission-set-groups.md) | Grouping Permission Sets |
 | [Controller Actions](https://github.com/fetijashari/permission_forge/blob/main/docs/controller-actions.md) | Permit or block controller actions per Permission Set |
-| [Custom Permissions](https://github.com/fetijashari/permission_forge/blob/main/docs/custom-permissions.md) | Declaring permissions that belong to no model (declaration only in this release) |
+| [Custom Permissions](https://github.com/fetijashari/permission_forge/blob/main/docs/custom-permissions.md) | Permissions that belong to no model: declaring, storing, checking, guarding a controller, the admin |
 | [Admin UI](https://github.com/fetijashari/permission_forge/blob/main/docs/admin-ui.md) | Mounting, authentication, screens |
 | [Admin JSON API](https://github.com/fetijashari/permission_forge/blob/main/docs/admin-api.md) | Authentication, CSRF, endpoints, pagination, serializers |
 | [Audit Log](https://github.com/fetijashari/permission_forge/blob/main/docs/audit-log.md) | What is recorded and what is not, exports, retention, protecting the table |

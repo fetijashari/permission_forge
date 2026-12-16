@@ -181,12 +181,19 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#custom_permission_guard_bypass is off by default and lets the chosen people through when set -->
   <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a bypass that raises counts as no bypass and is logged -->
 
-- **A set's Custom permissions tab grants or takes away each declared key.** One switch per key, saved with "Review and
-  save" (a new `Admin::ChangeSet` part, `custom_permissions: { key => "1" | "0" }`): on adds a row when the set has
-  none, off switches the row off; rows of keys nobody declares are listed apart, read-only; a locked set shows them
-  disabled; without the table the tab says how to upgrade. `admin_change_authorization` is asked `:update` of the
-  set, then `:toggle` of each row switched and `:create` of a frozen copy of each row added
-  ([In the admin](docs/custom-permissions.md#in-the-admin)).
+- **A set's Custom permissions tab grants or takes away each declared key, and removes rows of keys nobody
+  declares.** One switch per key, saved with "Review and save" (a new `Admin::ChangeSet` part,
+  `custom_permissions: { key => "1" | "0" }`): on adds a row when the set has none, off switches the row off. Rows of
+  keys nobody declares (orphans) are listed apart: the switches never change them, and ticking Remove on one deletes
+  it (`remove_custom_permissions: { key => "1" }`). A locked set shows the switches and Remove disabled and changes
+  nothing; without the table the tab says how to upgrade. `admin_change_authorization` is asked `:update` of the
+  set, then `:toggle` of each row switched, `:create` of a frozen copy of each row added and `:destroy` of each
+  orphan row removed (the stored row). `bin/rails permission_forge:custom_permissions:purge_orphans` removes every
+  orphan at once: a dry run that lists the rows and the count unless `DRY_RUN=false`, tenant-aware, idempotent,
+  never a declared key's row, and refused (exit 1, nothing removed) when nothing is declared at all unless
+  `FORCE=true`. Each row removed writes `permission_set_custom_permission.destroyed`; the task's run writes one
+  `cleanup.orphan_custom_permissions` (`Services::OrphanCustomPermissionPurger`). The Home card links to the tab and
+  names both ways ([In the admin](docs/custom-permissions.md#in-the-admin)).
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#the tab lists every declared key as a switch of the set form, on where the set holds an active row -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Review and save lists the switches, and saving creates or switches the rows -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a locked set shows the switches disabled and changes nothing -->
@@ -194,6 +201,15 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#without the table the tab shows a notice and the switches change nothing -->
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a custom permission switched in the set editor asks :toggle of its row; a new one :create of a frozen copy -->
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a refused custom permission :create or :toggle changes no row -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Review and save lists a removed orphan row, and saving removes it with its destroy event -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a declared key’s row is never removed, nor a row of a locked set -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#an orphan custom permission row removed in the set editor asks :destroy of the stored row; a refusal keeps it -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#by default a dry run: lists each orphan row and the count, removes nothing, writes no event -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#DRY_RUN=false removes the orphan rows only, each through the model with its event, then one summary -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#with nothing declared a real run is refused and removes nothing, unless FORCE=true -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#a second run finds nothing and writes nothing: the purge is idempotent -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#a declared key is never removed, also one declared again after the run listed its row -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#with a tenant current, only that tenant’s orphan rows; with none, every tenant’s -->
 - **Custom permissions over the JSON API.** `GET …/api/custom_permission_keys` lists the declared keys (key, label,
   description, category), paged; `GET`, `POST` and `DELETE …/api/permission_sets/:id/custom_permissions` list, add
   and remove a set's rows (`{ "permission_set_custom_permission": { "key": …, "is_active": … } }`, each attribute in
@@ -222,22 +238,6 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Effective access lists the keys a person holds or is blocked from, with the sets that decide -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a person with only custom permissions is not told they have no access -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Effective access names the muting sets of a key no set grants -->
-- **Rows of custom permission keys nobody declares can be removed.** In a set's Custom permissions tab, tick Remove
-  on such a row and Review and save deletes it (asking `admin_change_authorization` `:destroy` of the stored row; a
-  locked set refuses it), and `bin/rails permission_forge:custom_permissions:purge_orphans` removes every one: a dry
-  run that lists the rows and the count unless `DRY_RUN=false`, tenant-aware, idempotent, never a declared key's
-  row, and refused (exit 1, nothing removed) when nothing is declared at all unless `FORCE=true`. Each row removed writes `permission_set_custom_permission.destroyed`; the task's run writes one
-  `cleanup.orphan_custom_permissions` (`Services::OrphanCustomPermissionPurger`). The Home card links to the tab and
-  names both ways ([In the admin](docs/custom-permissions.md#in-the-admin)).
-  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Review and save lists a removed orphan row, and saving removes it with its destroy event -->
-  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a declared key’s row is never removed, nor a row of a locked set -->
-  <!-- pin: test/permission_forge/html/change_authorization_test.rb#an orphan custom permission row removed in the set editor asks :destroy of the stored row; a refusal keeps it -->
-  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#by default a dry run: lists each orphan row and the count, removes nothing, writes no event -->
-  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#DRY_RUN=false removes the orphan rows only, each through the model with its event, then one summary -->
-  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#with nothing declared a real run is refused and removes nothing, unless FORCE=true -->
-  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#a second run finds nothing and writes nothing: the purge is idempotent -->
-  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#a declared key is never removed, also one declared again after the run listed its row -->
-  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#with a tenant current, only that tenant’s orphan rows; with none, every tenant’s -->
 - **The switch between granting and muting lists the custom permissions whose meaning flips.** Its confirmation page
   names each key the set holds active and the application declares: granted now and taken away after the switch, or
   the other way round.

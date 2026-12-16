@@ -15,9 +15,12 @@ module PermissionForge
   # Permission Set and the tenant are fixed once the row exists: a different
   # permission is another row.
   #
-  # Code deployed before the migration that creates the table never fails
-  # on these rows: `PermissionSet#custom_permissions` reads none while the
-  # table is not there (.table?).
+  # Before the migration that creates the table has run, the gem's own
+  # paths skip these rows (destroying or copying a set, erasing a person,
+  # the security audit, the permission hash, the admin), each asking
+  # .table? first. `PermissionSet#custom_permissions` itself does not: read
+  # (or, with a tenant current, even built) on a missing table it raises,
+  # so code of your own asks .table? before it.
   #
   # @api public
   class PermissionSetCustomPermission < ActiveRecord::Base
