@@ -263,6 +263,7 @@ module PermissionForge
         PermissionForge.configure { |config| config.custom_permission 'reports.retired.view' }
         row = @set.custom_permissions.create!(key: 'reports.retired.view')
         PermissionForge.reset_custom_permissions!
+        PermissionForge.configure { |config| config.custom_permission 'reports.kept.view' }
         row
       end
 

@@ -24,6 +24,13 @@ module PermissionForge
     # the count, only when something was removed. A second run finds
     # nothing: the purge is idempotent. A dry run writes nothing.
     #
+    # With nothing declared at all every row is an orphan, which is far more
+    # often a boot that did not load the declarations (an initializer that
+    # did not run, a console or a task in the wrong environment) than a
+    # retirement of every key: a real run then raises ConfigurationError and
+    # removes nothing, unless `force: true` says it is meant. A dry run still
+    # lists the rows.
+    #
     # Tenants: with a tenant ambient, that tenant's rows. With none (the
     # rake task) every tenant's, and the summary is written in each tenant
     # that lost rows plus once without a tenant (Concerns::AcrossTenants).
@@ -41,8 +48,12 @@ module PermissionForge
       #   else while the table is missing
       def self.call(...) = new(...).call
 
-      def initialize(dry_run: true, actor: nil, reason: nil)
+      # @param force [Boolean] remove the rows even when nothing is declared
+      # @raise [PermissionForge::ConfigurationError] a real run with nothing
+      #   declared and no `force`
+      def initialize(dry_run: true, actor: nil, reason: nil, force: false)
         @dry_run = dry_run
+        @force = force
         @actor = actor
         @reason = reason
       end
@@ -51,6 +62,7 @@ module PermissionForge
       def call
         return { table: false } unless table.table?
 
+        refuse_with_nothing_declared!
         across_tenants do
           orphans = table.includes(:permission_set).undeclared
           next result(orphans, removed: orphans.size) if @dry_run
@@ -62,6 +74,14 @@ module PermissionForge
       private
 
       def table = PermissionForge::PermissionSetCustomPermission
+
+      def refuse_with_nothing_declared!
+        return if @dry_run || @force || !PermissionForge::CustomPermissions.registry.empty?
+
+        raise PermissionForge::ConfigurationError,
+              'no custom permission is declared, so every row would be removed: declare the keys first ' \
+              '(or force the removal if every key was retired)'
+      end
 
       def purge(orphans)
         removed = orphans.filter_map { |row| destroy_if_still_orphan(row.id) }

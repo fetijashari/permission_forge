@@ -117,6 +117,38 @@ module PermissionForge
         ActsAsTenant.test_tenant = DEFAULT_TEST_ACCOUNT
       end
 
+      test 'with nothing declared a real run is refused and removes nothing, unless FORCE=true' do
+        declare(RETIRED)
+        @set.custom_permissions.create!(key: RETIRED)
+        PermissionForge.reset_custom_permissions!
+        ENV['DRY_RUN'] = 'false'
+
+        _out, err, status = run_task(TASK)
+
+        assert_equal 1, status
+        assert_match(/Refused: no custom permission is declared/, err)
+        assert_equal 1, TABLE.count
+        assert_empty events('permission_set_custom_permission.destroyed')
+        assert_raises(PermissionForge::ConfigurationError) { Services::OrphanCustomPermissionPurger.call(dry_run: false) }
+
+        ENV['FORCE'] = 'true'
+        out, = run_task(TASK)
+
+        assert_match(/\ARemoved 1 custom permission row\(s\):/, out)
+        assert_equal 0, TABLE.count
+      end
+
+      test 'with nothing declared a dry run still lists the rows' do
+        declare(RETIRED)
+        @set.custom_permissions.create!(key: RETIRED)
+        PermissionForge.reset_custom_permissions!
+
+        out, _err, status = run_task(TASK)
+
+        assert_nil status
+        assert_match(/\ADry run — would remove 1 custom permission row\(s\):/, out)
+      end
+
       test 'without the table it says so and changes nothing' do
         skip 'needs DDL that rolls back with the test (MySQL commits it)' unless TABLE.connection.supports_ddl_transactions?
 

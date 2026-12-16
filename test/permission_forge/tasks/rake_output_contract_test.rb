@@ -72,6 +72,7 @@ module PermissionForge
           PermissionForge.configure { |config| config.custom_permission 'reports.retired.view' }
           @set.custom_permissions.create!(key: 'reports.retired.view')
           PermissionForge.reset_custom_permissions!
+          PermissionForge.configure { |config| config.custom_permission 'reports.kept.view' }
         end,
         'permission_forge:audit_events:purge' => lambda do
           PermissionForge.configuration.audit_retention_period = 30.days

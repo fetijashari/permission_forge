@@ -226,7 +226,7 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   on such a row and Review and save deletes it (asking `admin_change_authorization` `:destroy` of the stored row; a
   locked set refuses it), and `bin/rails permission_forge:custom_permissions:purge_orphans` removes every one: a dry
   run that lists the rows and the count unless `DRY_RUN=false`, tenant-aware, idempotent, never a declared key's
-  row. Each row removed writes `permission_set_custom_permission.destroyed`; the task's run writes one
+  row, and refused (exit 1, nothing removed) when nothing is declared at all unless `FORCE=true`. Each row removed writes `permission_set_custom_permission.destroyed`; the task's run writes one
   `cleanup.orphan_custom_permissions` (`Services::OrphanCustomPermissionPurger`). The Home card links to the tab and
   names both ways ([In the admin](docs/custom-permissions.md#in-the-admin)).
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Review and save lists a removed orphan row, and saving removes it with its destroy event -->
@@ -234,6 +234,7 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#an orphan custom permission row removed in the set editor asks :destroy of the stored row; a refusal keeps it -->
   <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#by default a dry run: lists each orphan row and the count, removes nothing, writes no event -->
   <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#DRY_RUN=false removes the orphan rows only, each through the model with its event, then one summary -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#with nothing declared a real run is refused and removes nothing, unless FORCE=true -->
   <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#a second run finds nothing and writes nothing: the purge is idempotent -->
   <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#a declared key is never removed, also one declared again after the run listed its row -->
   <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#with a tenant current, only that tenant’s orphan rows; with none, every tenant’s -->

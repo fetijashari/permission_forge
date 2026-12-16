@@ -16,7 +16,7 @@ module RakeTasks
   FILES = %w[permission_forge permission_forge_expiration permission_forge_gdpr permission_forge_audit_events
              permission_forge_cache permission_forge_rls permission_forge_custom_permissions].freeze
   # The ENV the tasks read; cleared around every test.
-  ENV_KEYS = %w[ACTOR REASON USER_ID DRY_RUN FAIL_ON FORMAT THRESHOLD_DAYS].freeze
+  ENV_KEYS = %w[ACTOR REASON USER_ID DRY_RUN FAIL_ON FORMAT THRESHOLD_DAYS FORCE].freeze
   # A literal read of a variable in a task body.
   ENV_READ = /\bENV(?:\.fetch\(|\[|\.key\?\()\s*['"]([A-Z_]+)['"]/
   # What PermissionForge::RakeAudit reads for a task that runs through it.

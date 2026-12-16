@@ -331,8 +331,11 @@ for the current user (`user:` to ask for another), the bypass included, so a lin
   `cleanup.orphan_custom_permissions` event names the keys, the sets and the count. A row whose key is declared
   again before it is reached is left alone, and a second run finds nothing. `ACTOR=` and `REASON=` say who ran it and
   why. With a tenant current it removes that tenant's rows; with none, every tenant's
-  ([multi-tenancy](multi-tenancy.md)). `PermissionForge::Services::OrphanCustomPermissionPurger.call(dry_run: false)`
-  does the same from code.
+  ([multi-tenancy](multi-tenancy.md)). **With nothing declared at all** (every row would go, which more often means
+  the declarations did not load than that every key was retired) a real run removes nothing, prints `Refused:` and
+  exits with status 1; add `FORCE=true` if every key was really retired. A dry run still lists the rows.
+  `PermissionForge::Services::OrphanCustomPermissionPurger.call(dry_run: false)` does the same from code (it raises
+  `PermissionForge::ConfigurationError` where the task refuses; pass `force: true` to remove anyway).
 - **A person's Effective access** lists each key they hold or a set blocks, with the sets that grant and block it
   (`Admin::EffectiveAccess#custom_permissions`).
 - **A set's Audit trail** filters on custom permissions (the type "Custom permission", in the CSV too).

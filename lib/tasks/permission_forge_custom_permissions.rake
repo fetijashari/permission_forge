@@ -6,13 +6,21 @@ namespace :permission_forge do
     # cleanup.orphan_custom_permissions event records (RakeOutput), then the
     # rows one by one.
     desc 'Remove the custom permission rows whose key nobody declares any more. A dry run that lists them unless ' \
-         'DRY_RUN=false (or 0, no). ACTOR= names who ran it, REASON= why.'
+         'DRY_RUN=false (or 0, no). With nothing declared a real run is refused unless FORCE=true. ' \
+         'ACTOR= names who ran it, REASON= why.'
     task purge_orphans: :environment do
       task_name = 'permission_forge:custom_permissions:purge_orphans'
       dry_run = PermissionForge::RakeDryRun.dry_run?(ENV.fetch('DRY_RUN', nil), default: true)
-      purge = -> { PermissionForge::Services::OrphanCustomPermissionPurger.call(dry_run: dry_run) }
-      # a dry run changes nothing and writes no event, so it needs no actor
-      result = dry_run ? purge.call : PermissionForge::RakeAudit.changing(task_name, &purge)
+      force = ENV.fetch('FORCE', nil).to_s.strip.casecmp?('true')
+      purge = -> { PermissionForge::Services::OrphanCustomPermissionPurger.call(dry_run: dry_run, force: force) }
+      result = begin
+        # a dry run changes nothing and writes no event, so it needs no actor
+        dry_run ? purge.call : PermissionForge::RakeAudit.changing(task_name, &purge)
+      rescue PermissionForge::ConfigurationError => e
+        warn "Refused: #{e.message}. Run with FORCE=true if every key was retired."
+        PermissionForge::RakeAudit.log(task_name, "refused: #{e.message}")
+        exit 1
+      end
       PermissionForge::RakeAudit.log(task_name, "dry_run=#{dry_run}: #{result.except(:rows).to_json}")
 
       if result[:table] == false
