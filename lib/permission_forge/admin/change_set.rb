@@ -38,6 +38,8 @@ module PermissionForge
 
       # kind: :set_attr | :resource_flag | :resource_text | :field_level | :field_attr | :new_field | :action |
       #       :new_action | :custom_permission | :new_custom_permission | :remove_custom_permission
+      # A :remove_custom_permission names its record only (no attribute, from
+      # or to): the record is marked for destruction.
       Change = Struct.new(:kind, :record, :attribute, :from, :to, :cascaded, :resource, keyword_init: true) do
         # Blank-ish values (nil, "") are equal; false is a real value.
         def unchanged?

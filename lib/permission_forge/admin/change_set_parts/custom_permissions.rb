@@ -50,7 +50,8 @@ module PermissionForge
             next unless row && truthy?(value) && !row.declared?
 
             row.mark_for_destruction
-            change(kind: :remove_custom_permission, record: row, attribute: 'is_active', from: row.is_active, to: nil)
+            # no attribute changes: the row goes (ChangeSet#save! destroys it)
+            change(kind: :remove_custom_permission, record: row)
           end
         end
 
