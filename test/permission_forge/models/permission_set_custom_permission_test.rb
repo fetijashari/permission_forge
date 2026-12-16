@@ -80,7 +80,7 @@ module PermissionForge
 
       orphan = PermissionSetCustomPermission.find(stored.id)
       assert_not orphan.declared?
-      assert_equal [orphan], PermissionSetCustomPermission.undeclared
+      assert_equal [orphan], PermissionSetCustomPermission.undeclared_rows
 
       orphan.update!(is_active: false)
       assert_not orphan.reload.is_active

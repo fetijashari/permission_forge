@@ -6,6 +6,11 @@ module PermissionForge
   # view shows a link only to the people the guarded action lets in
   # (CustomPermissions::Guard: the bypass included, a nil user refused).
   #
+  # It is not `user.custom_permission?`, which shares its name: that one
+  # answers what the person's Permission Sets grant and never asks
+  # `custom_permission_guard_bypass`. Someone the bypass lets through gets
+  # true here and false there.
+  #
   # A controller that includes Concerns::CustomPermissionGuard gets it in its
   # views; add it to every view with `helper PermissionForge::CustomPermissionHelper`
   # in ApplicationController.

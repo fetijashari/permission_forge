@@ -190,30 +190,30 @@ module PermissionForge
       assert_not_equal orphan.id, copy.custom_permissions.find_by(key: OTHER).id
     end
 
-    test 'undeclared is one query, the declared keys excluded, and chains with includes' do
+    test 'undeclared_rows is one query, the declared keys excluded, and chains with includes' do
       orphan = @set.custom_permissions.create!(key: OTHER)
       PermissionForge.reset_custom_permissions!
       PermissionForge.configure { |config| config.custom_permission KEY }
 
       rows = nil
-      queries = count_queries { rows = PermissionSetCustomPermission.undeclared }
+      queries = count_queries { rows = PermissionSetCustomPermission.undeclared_rows }
       assert_equal [orphan], rows
       assert_equal 1, queries
 
       PermissionForge.reset_custom_permissions!
-      rows = PermissionSetCustomPermission.includes(:permission_set).undeclared
+      rows = PermissionSetCustomPermission.includes(:permission_set).undeclared_rows
       assert_equal [@row, orphan], rows, 'nothing declared: every row'
       assert(rows.all? { |row| row.association(:permission_set).loaded? })
     end
 
-    test 'undeclared matches a key exactly: a case variant of a declared key stored past the model is undeclared' do
+    test 'undeclared_rows matches a key exactly: a case variant of a declared key stored past the model is undeclared' do
       variant = KEY.sub('reports', 'Reports')
       set = create_permission_set(name: 'Variant') # a set without KEY: a case-insensitive unique index allows the row
       now = Time.current
       PermissionSetCustomPermission.insert_all!([{ uuid: SecureRandom.uuid, permission_set_id: set.id, key: variant, is_active: true,
                                                    account_id: set.account_id, created_at: now, updated_at: now }])
 
-      assert_equal [variant], PermissionSetCustomPermission.undeclared.map(&:key)
+      assert_equal [variant], PermissionSetCustomPermission.undeclared_rows.map(&:key)
     end
 
     private

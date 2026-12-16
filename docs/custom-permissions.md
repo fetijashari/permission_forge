@@ -151,7 +151,7 @@ What a row may be:
   `custom_permission_tenant_mismatch` (Medium).
 - **A key that is no longer declared** (its declaration was removed) leaves an *orphan* row. An orphan still loads, can
   be switched off and destroyed, and is copied with its set: removing a declaration never makes a row unreadable or a
-  set impossible to copy. `PermissionSetCustomPermission.undeclared` lists the orphans, and the
+  set impossible to copy. `PermissionSetCustomPermission.undeclared_rows` lists the orphans (an Array, loaded in one query; it chains after a relation such as `includes(:permission_set)`), and the
   [security audit](security-audit.md) reports them as `undeclared_custom_permissions` (Low when one is active on a
   granting set, else Info). **Declaring the key again brings the orphans back as they are stored**: every active
   orphan on a granting set grants again, for each holder as soon as their cached permissions are rebuilt
@@ -323,8 +323,17 @@ for the current user (`user:` to ask for another), the bypass included, so a lin
 <% end %>
 ```
 
-`PermissionForge::CustomPermissions::Guard.call(key:, user:, controller:)` answers the full decision (`allowed?`,
-`reason`: `:granted`, `:guard_bypassed`, `:nil_user_denied` or `:custom_permission_denied`).
+**The helper and `user.custom_permission?` answer different questions.** The view helper (and `Guard`) answers
+whether the request may open the page, so a person `custom_permission_guard_bypass` lets through gets `true`.
+`user.custom_permission?(key)` and `PermissionForge.custom_permission?(user, key)` answer whether the person's
+Permission Sets grant the key, and never ask the bypass. Use the helper for what a page shows next to a guarded
+action, and the model check where only a real grant counts (an export the bypass must not reach, a report of who holds
+what).
+
+`PermissionForge::CustomPermissions::Guard.call(key:, user:, controller:)` answers the full decision, a
+`Guard::Decision`: `allowed?` / `denied?`, `reason` (`:granted`, `:guard_bypassed`, `:nil_user_denied` or
+`:custom_permission_denied`), `key` (the key asked) and `bypass_reason` (`'guard_bypass'` when the bypass let it
+through, else `nil`).
 
 ## In the admin
 

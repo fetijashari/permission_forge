@@ -3,7 +3,7 @@
 module PermissionForge
   module Services
     # Removes the custom permission rows whose key no `config.custom_permission`
-    # declares any more (orphans, PermissionSetCustomPermission.undeclared):
+    # declares any more (orphans, PermissionSetCustomPermission.undeclared_rows):
     # rows that grant or take away nothing now, and would come back as they
     # are stored if the key were declared again.
     #
@@ -64,7 +64,7 @@ module PermissionForge
 
         refuse_with_nothing_declared!
         across_tenants do
-          orphans = table.includes(:permission_set).undeclared
+          orphans = table.includes(:permission_set).undeclared_rows
           next result(orphans, removed: orphans.size) if @dry_run
 
           audited(actor: @actor, reason: @reason) { purge(orphans) }

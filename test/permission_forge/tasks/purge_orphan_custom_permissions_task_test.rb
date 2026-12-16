@@ -87,7 +87,7 @@ module PermissionForge
 
       test 'a declared key is never removed, also one declared again after the run listed its row' do
         retire!(@set)
-        listed = TABLE.undeclared
+        listed = TABLE.undeclared_rows
         declare(KEPT, RETIRED) # between the listing and the removal
         purger = Services::OrphanCustomPermissionPurger.new(dry_run: false)
 

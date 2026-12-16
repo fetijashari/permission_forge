@@ -14,7 +14,9 @@ module PermissionForge
       # Whether this user holds the custom permission `key`: only an exact
       # `true` in the hash grants (a granting set holds an active row of the
       # key, and no muting set does). Nobody bypasses it, an administrator
-      # included. A hash without the custom permission section (one the
+      # included, and `custom_permission_guard_bypass` is not asked: the
+      # view helper of the same name (CustomPermissionHelper) answers the
+      # guard's question instead, the bypass included. A hash without the custom permission section (one the
       # build could not complete, or a cached entry of another shape)
       # denies. A key nobody declared follows
       # `config.unknown_custom_permission_strategy`.

@@ -81,7 +81,7 @@ module PermissionForge
       end
 
       # A custom permission row whose key no `config.custom_permission`
-      # declares any more (PermissionSetCustomPermission.undeclared, the
+      # declares any more (PermissionSetCustomPermission.undeclared_rows, the
       # audit's undeclared_custom_permissions): it grants or mutes nothing
       # now, and comes back as stored when the key is declared again.
       UndeclaredCustomPermissionFinding = Struct.new(:row, :people_count, keyword_init: true) do
@@ -199,7 +199,7 @@ module PermissionForge
       def undeclared_custom_permissions
         @undeclared_custom_permissions ||= begin
           model = PermissionForge::PermissionSetCustomPermission
-          (model.table? ? model.includes(:permission_set).undeclared : []).map do |row|
+          (model.table? ? model.includes(:permission_set).undeclared_rows : []).map do |row|
             UndeclaredCustomPermissionFinding.new(row: row, people_count: people_counts.fetch(row.permission_set_id, 0))
           end
         end

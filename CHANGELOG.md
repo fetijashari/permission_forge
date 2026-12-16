@@ -65,7 +65,7 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   against the set as stored (a set whose tenant was changed in memory only does not pass). A grant of another tenant
   than its set, written by SQL, grants nothing, such a mute still mutes, and the security audit reports both
   (`custom_permission_tenant_mismatch`, Medium); only the copy services can mark a row as a copy (`pf_copy_of` is
-  private); `undeclared` matches keys exactly (binary on MySQL); declaring a removed key again brings its orphan rows back, so the
+  private); `undeclared_rows` matches keys exactly (binary on MySQL); declaring a removed key again brings its orphan rows back, so the
   docs say to delete them first. A row whose key is no longer declared stays loadable, can be switched off, destroyed and copied, and the
   security audit reports it (`undeclared_custom_permissions`, Low or Info). Every change is an audit event
   (`permission_set_custom_permission.created` / `.updated` / `.destroyed`, sentences in en, sq and mk) and
@@ -90,11 +90,11 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#update_attribute cannot move a row to another tenant's set -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a row of another tenant than its set, written past the model, grants nobody and the audit reports it -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a dup of an orphan is checked like a new row: it cannot carry the undeclared key into a set -->
-  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#undeclared is one query, the declared keys excluded, and chains with includes -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#undeclared_rows is one query, the declared keys excluded, and chains with includes -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a mute of another tenant than its set, written past the model, still mutes; such a grant does not grant -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#save(validate: false) checks the set as stored, not a target whose tenant was changed in memory -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#only the copy services can mark a row as a copy: pf_copy_of is private -->
-  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#undeclared matches a key exactly: a case variant of a declared key stored past the model is undeclared -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#undeclared_rows matches a key exactly: a case variant of a declared key stored past the model is undeclared -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#destroying a Permission Set destroys its custom permissions, an event each -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a row of a locked Permission Set is locked: no add, edit or delete is offered -->
   <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a change invalidates the cached permissions of the holders after the commit -->
@@ -358,6 +358,10 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   key declared later is denied until the person's permissions are rebuilt; `bin/rails permission_forge:cache:clear`
   after the deploy makes it take effect at once. A removed declaration stops granting at once.
   <!-- pin: docs/custom-permissions.md#declarations-and-the-cache -->
+- **The view helper `custom_permission?` and `user.custom_permission?` answer different questions**: the helper what
+  the guard decides (`custom_permission_guard_bypass` included), the model check what the Permission Sets grant (no
+  bypass). `CustomPermissions::Guard::Decision`, what `Guard.call` answers, is public API.
+  <!-- pin: docs/custom-permissions.md#in-views -->
 
 ## [0.15.1] - 2026-11-17
 

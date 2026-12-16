@@ -121,7 +121,7 @@ module PermissionForge
     # is declared). Chains on a relation (`includes(:permission_set)`).
     #
     # @return [Array<PermissionSetCustomPermission>]
-    def self.undeclared
+    def self.undeclared_rows
       registry = PermissionForge.custom_permissions
       keys = registry.keys
       # BINARY on MySQL: a case-insensitive collation would take a case

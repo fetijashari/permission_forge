@@ -37,9 +37,17 @@ module PermissionForge
       # Permission Sets.
       BYPASS_REASONS = { guard_bypassed: 'guard_bypass' }.freeze
 
-      # @api private
+      # What {.call} answers: `allowed?` / `denied?`, `reason` (a key of
+      # REASONS), `key` (the key asked, as a String) and `bypass_reason`.
+      # Read through these methods; `allowed` is the raw flag behind
+      # `allowed?`.
+      #
+      # @api public
       Decision = Struct.new(:allowed, :reason, :key, keyword_init: true) do
+        # @return [Boolean] whether the request may run the action
         def allowed? = allowed == true
+
+        # @return [Boolean]
         def denied? = !allowed?
 
         # @return [String, nil] the rule.bypassed reason, when the bypass let it through

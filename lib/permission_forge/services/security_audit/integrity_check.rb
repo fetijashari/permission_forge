@@ -172,7 +172,7 @@ module PermissionForge
           model = PermissionForge::PermissionSetCustomPermission
           return unless model.table?
 
-          rows = model.includes(:permission_set).undeclared
+          rows = model.includes(:permission_set).undeclared_rows
           return if rows.empty?
 
           severity = rows.any? { |row| granting_custom_permission?(row) } ? :low : :info
