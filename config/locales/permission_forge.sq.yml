@@ -2803,5 +2803,7 @@ sq:
         invalid_mask_strategy: nuk është strategji e vlefshme maskimi
         mask_strategy_required: duhet të jetë e pranishme kur aksesi i maskimit është
           i aktivizuar
+      set_changed_meanwhile: Grupi i lejeve u kalua në mënyrën tjetër ose u kyç ndërkohë.
+        Hapeni faqen përsëri dhe rishikoni ndryshimet.
       taken: është marrë tashmë
       too_long: është shumë i gjatë (të shumtën %{count} karaktere)

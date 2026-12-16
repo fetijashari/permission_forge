@@ -49,6 +49,36 @@ module PermissionForge
         assert_equal I18n.t('permission_forge.validations.changed_meanwhile'), flash[:alert].split(': ', 2).last
       end
 
+      test 'a set switched to muting after the hook was asked is not saved: changed meanwhile' do
+        hook_asking { |action| PermissionForge::PermissionSet.where(id: @set.id).update_all(is_muting: true) if action == :create }
+
+        patch pf("/permission_sets/#{@set.id}/apply"), params: { pf: { custom_permissions: { KEY => '1' } } }
+
+        assert_empty TABLE.all, 'a grant the hook allowed is never saved as a mute it was not asked about'
+        assert_equal I18n.t('permission_forge.validations.set_changed_meanwhile'), flash[:alert].split(': ', 2).last
+      end
+
+      test 'a set locked after the hook was asked is not saved: changed meanwhile' do
+        row = @set.custom_permissions.create!(key: KEY, is_active: false)
+        hook_asking { |action| PermissionForge::PermissionSet.where(id: @set.id).update_all(is_editable: false) if action == :toggle }
+
+        patch pf("/permission_sets/#{@set.id}/apply"), params: { pf: { custom_permissions: { KEY => '1' } } }
+
+        assert_not row.reload.is_active
+        assert_equal I18n.t('permission_forge.validations.set_changed_meanwhile'), flash[:alert].split(': ', 2).last
+      end
+
+      test 'a row added meanwhile, with a header change in the same save, says changed meanwhile' do
+        hook_asking { |action| TABLE.create!(permission_set_id: @set.id, key: KEY, is_active: false) if action == :create }
+
+        patch pf("/permission_sets/#{@set.id}/apply"),
+              params: { pf: { set: { description: 'Changed' }, custom_permissions: { KEY => '1' } } }
+
+        assert_equal [[KEY, false]], TABLE.pluck(:key, :is_active)
+        assert_not_equal 'Changed', @set.reload.description
+        assert_equal I18n.t('permission_forge.validations.changed_meanwhile'), flash[:alert].split(': ', 2).last
+      end
+
       test 'the hook and the save share one change set: the save reads the request once' do
         hook_asking { nil }
 

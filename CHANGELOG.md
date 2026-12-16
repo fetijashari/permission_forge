@@ -334,8 +334,13 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   Resource page built their change set twice, once for the hook and once for the save, so a row another request added
   or removed in between could be saved without the hook being asked about it (a custom permission created after only
   its switch was asked). The change set is now built once per request, and a row added or removed between the hook
-  and the save refuses the whole save: nothing is saved and no change event is written.
+  and the save refuses the whole save: nothing is saved and no change event is written. So does a set switched to the
+  other mode or locked meanwhile (the save locks the set's row and reads `is_muting` and `is_editable` again), and a
+  row added meanwhile in a save that also changes the set's header says so instead of "custom permissions is invalid".
   <!-- pin: test/permission_forge/html/change_set_race_test.rb#a custom permission row removed after its :toggle was asked is not created again -->
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#a set switched to muting after the hook was asked is not saved: changed meanwhile -->
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#a set locked after the hook was asked is not saved: changed meanwhile -->
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#a row added meanwhile, with a header change in the same save, says changed meanwhile -->
   <!-- pin: test/permission_forge/html/change_set_race_test.rb#a custom permission row added after its :create was asked is not switched on -->
   <!-- pin: test/permission_forge/html/change_set_race_test.rb#a field row removed after the Resource page was asked is not written back -->
   <!-- pin: test/permission_forge/html/change_set_race_test.rb#the hook and the save share one change set: the save reads the request once -->

@@ -77,6 +77,7 @@ module PermissionForge
       #   set header and every other Resource are left out
       def initialize(permission_set:, params:, sensitive: SensitiveColumns.new, catalog: nil, resource: nil)
         @permission_set = permission_set
+        @set_state = self.class.state_of(permission_set)
         @context = ChangeSetParts::Context.new(permission_set: permission_set, params: normalize(params),
                                                sensitive: sensitive, catalog: catalog, resource: resource)
       end
@@ -101,11 +102,18 @@ module PermissionForge
       # before a failing one — and their audit events — also when the caller's
       # transaction rescues Invalid and goes on to commit.
       #
+      # The set's row is locked first and its mode and lock read again: a set
+      # switched to the other mode or locked since this change set read it
+      # (after the change hook was asked about it, so a grant could be saved
+      # as a mute nobody was asked about) is refused whole.
+      #
       # @return [Array<Change>]
-      # @raise [Invalid] a record failed validation; nothing was saved
+      # @raise [Invalid] a record failed validation, or the set changed
+      #   meanwhile; nothing was saved
       def apply!
         PermissionForge::Audit.correlate do
           ActiveRecord::Base.transaction(requires_new: true) do
+            refuse_changed_set!
             pending_records.each { |record| save!(record) }
           end
         end
@@ -123,9 +131,29 @@ module PermissionForge
       end
 
       # @api private
-      def self.changed_meanwhile(record)
-        record.errors.add(:base, I18n.t('permission_forge.validations.changed_meanwhile'))
+      def self.changed_meanwhile(record, message = 'changed_meanwhile')
+        record.errors.add(:base, I18n.t("permission_forge.validations.#{message}"))
         record
+      end
+
+      # What decides how a set's rows are read (granting or muting) and
+      # whether they may change, as stored: compared again under a row lock
+      # when the change set is saved.
+      #
+      # @api private
+      SET_STATE = %w[is_muting is_editable].freeze
+
+      # @api private
+      def self.state_of(permission_set)
+        SET_STATE.map { |name| permission_set.attribute_in_database(name) }
+      end
+
+      # The set's stored state, its row locked; nil when it is gone.
+      #
+      # @api private
+      def self.locked_state_of(permission_set)
+        model = permission_set.class
+        model.where(model.primary_key => permission_set.id_in_database).lock.pick(*SET_STATE)
       end
 
       private
@@ -139,14 +167,31 @@ module PermissionForge
         hash.deep_stringify_keys
       end
 
+      def refuse_changed_set!
+        return if permission_set.new_record? || self.class.locked_state_of(permission_set) == @set_state
+
+        raise Invalid, self.class.changed_meanwhile(permission_set, 'set_changed_meanwhile')
+      end
+
       # A record marked for destruction (a removed custom permission row) is
       # destroyed through its callbacks; any other is saved.
       def save!(record)
         raise Invalid, self.class.changed_meanwhile(record) unless self.class.stored?(record)
-        raise Invalid, record unless record.marked_for_destruction? ? record.destroy : record.save
+        raise Invalid, refusal_of(record) unless record.marked_for_destruction? ? record.destroy : record.save
       rescue ActiveRecord::RecordNotUnique
         # the same row added by another request after the validation read
         raise Invalid, self.class.changed_meanwhile(record)
+      end
+
+      # Why `record` was not saved. A set saved with a header change also
+      # saves the custom permission rows built on it; one that fails there
+      # (the same row added by another request after this change set read
+      # the rows) says so, not "custom permissions is invalid".
+      def refusal_of(record)
+        return record unless record == permission_set && record.errors.attribute_names.any? { |name| name.start_with?('custom_permissions') }
+
+        record.errors.clear
+        self.class.changed_meanwhile(record)
       end
 
       # Records with assigned-but-unsaved attributes, in dependency order.

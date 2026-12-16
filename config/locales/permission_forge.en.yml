@@ -2729,5 +2729,7 @@ en:
       resource_field:
         invalid_mask_strategy: is not a valid mask strategy
         mask_strategy_required: must be present when mask access is enabled
+      set_changed_meanwhile: The set was switched to the other mode or locked meanwhile.
+        Open the page again and review your changes.
       taken: has already been taken
       too_long: is too long (at most %{count} characters)
