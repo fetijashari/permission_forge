@@ -344,6 +344,10 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 - **`docs/controller-actions.md` no longer says a controller without a model can only borrow a model's Resource**: its
   Limits point such a controller to `require_custom_permission`.
   <!-- pin: docs/controller-actions.md#limits -->
+- **Declarations and the permission cache**: a cached entry keeps the declarations of the process that built it, so a
+  key declared later is denied until the person's permissions are rebuilt; `bin/rails permission_forge:cache:clear`
+  after the deploy makes it take effect at once. A removed declaration stops granting at once.
+  <!-- pin: docs/custom-permissions.md#declarations-and-the-cache -->
 
 ## [0.15.1] - 2026-11-17
 

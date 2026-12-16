@@ -45,6 +45,14 @@ A fresh `bin/rails generate permission_forge:install` creates the table with the
   [After the deploy](#after-the-deploy-clear-the-permission-cache-once)). It is optional: without it the stale entries
   end at `cache_ttl`.
 
+### Declaring a custom permission later
+
+The permission cache does not follow a change of the declarations: an entry built before a key was declared denies
+that key until the person's permissions are rebuilt (at their next invalidation, or after `cache_ttl`). After a deploy
+that declares a new key, or declares an orphan's key again, run `bin/rails permission_forge:cache:clear` once if it
+must take effect at once ([Declarations and the cache](custom-permissions.md#declarations-and-the-cache)). Removing a
+declaration needs nothing: the key stops granting at once.
+
 ## Upgrading to 0.15
 
 1. **No generator to run from 0.14:** 0.15 adds no table and no column, so from 0.14 `bin/rails generate permission_forge:upgrade` has nothing to add for 0.15: its migrations from before 0.15 (the resource-field unique index, the admin-UI columns, the audit log) are for installs older than 0.13 and are all in a 0.13 or 0.14 install. Its custom permissions migration belongs to [0.16](#upgrading-to-016-custom-permission-storage). Coming from 0.13: [From 0.13](#from-013) (a revocation made on 0.15 does not reach 0.13's cache: two paths).

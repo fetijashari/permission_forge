@@ -153,8 +153,9 @@ What a row may be:
   set impossible to copy. `PermissionSetCustomPermission.undeclared` lists the orphans, and the
   [security audit](security-audit.md) reports them as `undeclared_custom_permissions` (Low when one is active on a
   granting set, else Info). **Declaring the key again brings the orphans back as they are stored**: every active
-  orphan on a granting set grants again, at once. If those grants are no longer meant, remove the orphan rows (the
-  audit lists them) before you declare the key again: in the set's Custom permissions tab, or all of them with
+  orphan on a granting set grants again, for each holder as soon as their cached permissions are rebuilt
+  ([Declarations and the cache](#declarations-and-the-cache)). If those grants are no longer meant, remove the orphan
+  rows (the audit lists them) before you declare the key again: in the set's Custom permissions tab, or all of them with
   `bin/rails permission_forge:custom_permissions:purge_orphans DRY_RUN=false` ([In the admin](#in-the-admin)).
 
 Every create, update and destroy is an [audit event](audit-log.md) (`permission_set_custom_permission.created`,
@@ -224,6 +225,21 @@ Changing a row, a set or an assignment invalidates the cached permissions of the
 grant. The hash keeps the answers under `permissions[:custom_permissions]` (see
 [architecture.md](architecture.md#cache-structure)); read them through `custom_permission?`, which grants only on an
 exact `true`.
+
+### Declarations and the cache
+
+The cached hash holds the declared keys of the process that built it, and a change of the declarations alone (a
+deploy) invalidates nothing. Both directions stay safe:
+
+- **A key declared since** is missing from an entry built before it, so that entry denies it, the grants too, until
+  the person's permissions are rebuilt: at their next invalidation, or when the entry ends after `cache_ttl`.
+- **A key no longer declared** never grants from an older entry: `custom_permission?` asks the declarations first, and
+  raises or denies as for [a key nobody declared](#the-unknown-key-option).
+
+To make a new key (or a declared-again orphan) take effect for everyone at once, run
+`bin/rails permission_forge:cache:clear` once the deploy that declares it is complete. The entries carry no digest of
+the declarations on purpose: during a rolling deploy, processes with different declarations would otherwise replace
+each other's entries on every request.
 
 ## Guarding a controller
 
