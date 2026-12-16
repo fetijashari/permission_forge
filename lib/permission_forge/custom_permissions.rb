@@ -64,6 +64,7 @@ module PermissionForge
 
     # Guards the registry swap.
     MUTEX = Mutex.new
+    private_constant :MISSING, :MUTEX
 
     class << self
       # Whether `value` is a well-formed key: a String or a Symbol, valid

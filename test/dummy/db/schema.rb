@@ -171,6 +171,8 @@ ActiveRecord::Schema.define do
     t.timestamps
 
     t.index %i[permission_set_id key], unique: true, name: 'idx_pf_pset_custom_perms_unique'
+    t.index :uuid, unique: true, name: 'idx_pf_pset_custom_perms_uuid'
+    t.index :account_id, name: 'idx_pf_pset_custom_perms_tenant'
   end
 
   create_table :permission_set_users, force: true do |t|
