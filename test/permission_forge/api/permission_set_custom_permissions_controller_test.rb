@@ -94,15 +94,57 @@ module PermissionForge
         assert_not User.find(@user.id).custom_permission?(KEY)
       end
 
-      test 'a locked set refuses a create and a destroy with the 403 envelope' do
+      test 'PATCH update switches is_active, audited, and the holder follows at once' do
+        row = @set.custom_permissions.create!(key: KEY)
+
+        patch "#{base}/#{row.uuid}", params: { permission_set_custom_permission: { is_active: false } }, as: :json
+
+        assert_response :ok
+        assert_equal [KEY, false], json['data'].values_at('key', 'is_active')
+        assert_not row.reload.is_active
+        assert_not User.find(@user.id).custom_permission?(KEY)
+        event = PermissionForge::AuditEvent.unscoped.where(event: 'permission_set_custom_permission.updated').sole
+        assert_equal row.id.to_s, event.record_id
+      end
+
+      test 'PATCH update never changes the key: another key is a 422, the row\'s own is accepted' do
+        row = @set.custom_permissions.create!(key: KEY, is_active: false)
+
+        patch "#{base}/#{row.uuid}", params: { permission_set_custom_permission: { key: EXPORT, is_active: true } }, as: :json
+
+        assert_response :unprocessable_entity
+        assert json.dig('error', 'messages', 'key').present?
+        assert_equal [KEY, false], row.reload.slice(:key, :is_active).values
+
+        patch "#{base}/#{row.uuid}", params: { permission_set_custom_permission: { key: KEY, is_active: true } }, as: :json
+
+        assert_response :ok
+        assert row.reload.is_active
+      end
+
+      test 'PATCH update reads is_active in its shape: a list or an object is a 422 keyed by it' do
+        row = @set.custom_permissions.create!(key: KEY)
+
+        [[1], { 'on' => true }].each do |value|
+          patch "#{base}/#{row.uuid}", params: { permission_set_custom_permission: { is_active: value } }, as: :json
+
+          assert_response :unprocessable_entity
+          assert json.dig('error', 'messages', 'is_active').present?, value.inspect
+        end
+        assert row.reload.is_active
+      end
+
+      test 'a locked set refuses a create, an update and a destroy with the 403 envelope' do
         row = @set.custom_permissions.create!(key: KEY)
         @set.update!(is_editable: false)
 
         post base, params: { permission_set_custom_permission: { key: EXPORT } }, as: :json
         assert_response :forbidden
+        patch "#{base}/#{row.uuid}", params: { permission_set_custom_permission: { is_active: false } }, as: :json
+        assert_response :forbidden
         delete "#{base}/#{row.uuid}"
         assert_response :forbidden
-        assert_equal [KEY], @set.custom_permissions.pluck(:key)
+        assert_equal [[KEY, true]], @set.custom_permissions.pluck(:key, :is_active)
       end
 
       test 'without the table every endpoint of a set answers 503; the declared keys still answer' do

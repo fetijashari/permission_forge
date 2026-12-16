@@ -55,6 +55,9 @@ module PermissionForge
         'permission_set_custom_permissions#create' => [:post, -> { "#{instance_exec(&SET)}/custom_permissions" },
                                                        -> { { permission_set_custom_permission: { key: 'reports.monthly.export' } } },
                                                        -> { [[:create, PermissionForge::PermissionSetCustomPermission]] }],
+        'permission_set_custom_permissions#update' => [:patch, -> { "#{instance_exec(&SET)}/custom_permissions/#{id_of(@custom_permission)}" },
+                                                       -> { { permission_set_custom_permission: { is_active: false } } },
+                                                       -> { [[:update, @custom_permission], [:toggle, @custom_permission]] }],
         'permission_set_custom_permissions#destroy' => [:delete, -> { "#{instance_exec(&SET)}/custom_permissions/#{id_of(@custom_permission)}" },
                                                         NONE, -> { [[:destroy, @custom_permission]] }],
         'permission_set_groups#create' => [:post, -> { '/permission_set_groups' }, -> { { permission_set_group: { name: 'G' } } },
@@ -203,9 +206,11 @@ module PermissionForge
         patch "#{ROOT}#{instance_exec(&RES)}/fields/#{id_of(@email)}", params: { resource_field: { is_active: false } }, as: :json
         patch "#{ROOT}#{instance_exec(&RES)}/actions/#{id_of(@action)}", params: { resource_action: { is_active: false } }, as: :json
         patch "#{ROOT}#{instance_exec(&RES)}/rules/#{id_of(@rule)}", params: { permission_set_rule: { is_active: false } }, as: :json
+        patch "#{ROOT}#{instance_exec(&SET)}/custom_permissions/#{id_of(@custom_permission)}",
+              params: { permission_set_custom_permission: { is_active: false } }, as: :json
 
         toggled = @calls.filter_map { |action, record| record if action == :toggle }
-        expected = [@set, @group, @resource, @email, @action, @rule]
+        expected = [@set, @group, @resource, @email, @action, @rule, @custom_permission]
         assert_equal(expected.map { |r| [r.class, r.id] }, toggled.map { |r| [r.class, r.id] })
       end
 
@@ -238,6 +243,18 @@ module PermissionForge
 
         assert_response :forbidden
         assert @rule.reload.is_active
+      end
+
+      test 'a custom permission row switched over the API hands the hook its stored row, read-only; a refused :toggle keeps it on' do
+        refuse(:toggle)
+
+        patch "#{ROOT}#{instance_exec(&SET)}/custom_permissions/#{id_of(@custom_permission)}",
+              params: { permission_set_custom_permission: { is_active: false } }, as: :json
+
+        assert_response :forbidden
+        assert @custom_permission.reload.is_active
+        assert_equal %i[update toggle], @calls.map(&:first)
+        assert(@calls.all? { |_, record| record.readonly? && record.frozen? && record.is_active }, 'the stored row, never the assigned one')
       end
 
       test 'a create hands the hook a frozen copy: a hook that writes to it cannot change the stored row' do

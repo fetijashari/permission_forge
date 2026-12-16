@@ -152,6 +152,9 @@ module PermissionForge
                                                              events: %w[resource_action.destroyed] },
         'permission_forge/api/permission_set_custom_permissions#create' => { verbs: %w[POST], drive: :api_custom_permission_create,
                                                                              events: %w[permission_set_custom_permission.created] },
+        'permission_forge/api/permission_set_custom_permissions#update' => {
+          verbs: %w[PATCH PUT], drive: :api_custom_permission_update, events: %w[permission_set_custom_permission.updated]
+        },
         'permission_forge/api/permission_set_custom_permissions#destroy' => {
           verbs: %w[DELETE], drive: :api_custom_permission_destroy, events: %w[permission_set_custom_permission.destroyed]
         },
@@ -702,6 +705,13 @@ module PermissionForge
         created = @set.custom_permissions.find_by!(key: 'reports.sales_dashboard.view')
         assert_equal 'reports.sales_dashboard.view',
                      event_about('permission_set_custom_permission.created', created).data.dig('snapshot', 'key')
+      end
+
+      def drive_api_custom_permission_update
+        PermissionForge.configure { |config| config.custom_permission 'reports.sales_dashboard.view' }
+        row = @set.custom_permissions.create!(key: 'reports.sales_dashboard.view')
+        api_request(:patch, "#{api_set_path}/custom_permissions/#{row.uuid}", permission_set_custom_permission: { is_active: false })
+        assert_change('permission_set_custom_permission.updated', row, :is_active, true, false)
       end
 
       def drive_api_custom_permission_destroy

@@ -599,16 +599,25 @@ curl -X POST http://localhost:3000/permissions/api/permission_sets/abc-123/custo
   -H "Content-Type: application/json" \
   -d '{ "permission_set_custom_permission": { "key": "reports.sales_dashboard.view" } }'
 
+# Switch a row off (or on again)
+PATCH /permissions/api/permission_sets/:ps_uuid/custom_permissions/:uuid
+
+curl -X PATCH http://localhost:3000/permissions/api/permission_sets/abc-123/custom_permissions/def-456 \
+  -H "Content-Type: application/json" \
+  -d '{ "permission_set_custom_permission": { "is_active": false } }'
+
 # Remove a row
 DELETE /permissions/api/permission_sets/:ps_uuid/custom_permissions/:uuid
 ```
 
 **Attributes** (`permission_set_custom_permission`, the name the rows serialize under and their
 `api_serializer_overrides` key): `key` (a declared key; a malformed key, one nobody declares or one the set
-already holds is a 422 keyed by `key`) and `is_active` (default `true`). A row's key and set never change, so there is
-no update: remove the row and add another. Creating and removing go through `api_action_authorization`, the editable
-lock (a locked set answers 403) and `admin_change_authorization` (`:create` with a frozen copy of the row, `:destroy`
-with the stored row), and invalidate the holders' cached permissions. While the table is missing (the upgrade
+already holds is a 422 keyed by `key`) and `is_active` (default `true`). An update (`PATCH` or `PUT`) changes
+`is_active` only: a row's key and set never change, so a `key` other than the row's own is a 422 keyed by `key`
+(remove the row and add another). Creating, switching and removing go through `api_action_authorization`, the
+editable lock (a locked set answers 403) and `admin_change_authorization` (`:create` with a frozen copy of the row;
+`:update`, then `:toggle` when `is_active` changes, and `:destroy`, each with the stored row), write the row's audit
+event and invalidate the holders' cached permissions. While the table is missing (the upgrade
 migration has not run) the endpoints under a set answer 503; `GET …/api/custom_permission_keys` needs no table.
 
 The keys are not stored rows but the application's declarations, held in memory: `GET …/api/custom_permission_keys`

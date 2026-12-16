@@ -185,7 +185,7 @@ module PermissionForge
         **prefixed.call('resource_actions', crud.call(:resource_action)),
         **prefixed.call('permission_set_rules', crud.call(:permission_set_rule)),
         **prefixed.call('permission_set_custom_permissions',
-                        crud.call(:permission_set_custom_permission).slice('index', 'create', 'destroy')),
+                        crud.call(:permission_set_custom_permission).slice('index', 'create', 'update', 'destroy')),
         'custom_permission_keys#index' => Endpoint.new(200, :collection, :custom_permission_key),
         **prefixed.call('permission_set_users', crud.call(:permission_set_user).slice('index')
                                                   .merge('create' => Endpoint.new(201, :single_with_cache, :permission_set_user),

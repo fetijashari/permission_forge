@@ -139,9 +139,9 @@ PermissionForge::Engine.routes.draw do
           resources :rules, param: :identifier, controller: 'permission_set_rules', except: %i[new edit]
         end
 
-        # A row's key and set never change: no update (remove it, add another).
+        # An update switches is_active only: a row's key and set never change.
         resources :custom_permissions, param: :identifier, controller: 'permission_set_custom_permissions',
-                                       only: %i[index create destroy]
+                                       only: %i[index create update destroy]
 
         resources :users, param: :identifier, controller: 'permission_set_users', only: %i[index create destroy] do
           collection do

@@ -3,20 +3,33 @@
 module PermissionForge
   module Api
     # The custom permission rows of one Permission Set: list, add a declared
-    # key, remove a row. A row is created with its key and is_active (the
-    # key must be declared, in the body section `permission_set_custom_permission`,
-    # the name of its serializer and override key; the key and the set never change afterwards, so
-    # there is no update: remove the row and add another). Every change goes
-    # through api_action_authorization, the editable lock and
+    # key, switch a row on or off, remove a row. A row is created with its
+    # key and is_active (the key must be declared, in the body section
+    # `permission_set_custom_permission`, the name of its serializer and
+    # override key). An update changes is_active only: the key and the set
+    # never change, so a key other than the row's own is a 422 (remove the
+    # row and add another). Every change goes through
+    # api_action_authorization, the editable lock and
     # config.admin_change_authorization (:create with a frozen copy of the
-    # row, :destroy with the stored row), as every nested record does. A 503
-    # while the table is missing (the upgrade migration has not run).
+    # row; :update, then :toggle when is_active changes, and :destroy, each
+    # with the stored row), as every nested record does. A 503 while the
+    # table is missing (the upgrade migration has not run).
     class PermissionSetCustomPermissionsController < BaseController
       include CrudActions
 
       before_action :require_custom_permission_table!
       before_action :set_permission_set
-      before_action :set_custom_permission, only: %i[destroy]
+      before_action :set_custom_permission, only: %i[update destroy]
+
+      # Switches the row's is_active. The key is read in its shape and must
+      # be the row's own; it is never assigned. The body is read after the
+      # authorization and the lock, as for every update.
+      def update
+        guard_mutation!(:update, current_record) { pf_toggle_requests(current_record, update_attributes) }
+        return if performed?
+
+        other_key? ? render_fixed_key : save_switch
+      end
 
       private
 
@@ -35,6 +48,26 @@ module PermissionForge
 
       def record_params
         pf_record_attributes(:permission_set_custom_permission, PermissionForge::PermissionSetCustomPermission, :key, :is_active)
+      end
+
+      def update_attributes = @update_attributes ||= record_params
+
+      def other_key?
+        update_attributes.key?('key') && update_attributes['key'] != current_record.key
+      end
+
+      def save_switch
+        if current_record.update(update_attributes.slice('is_active'))
+          render_record(current_record, serializer_for(serializer_type))
+        else
+          render_validation_errors(current_record)
+        end
+      end
+
+      def render_fixed_key
+        current_record.errors.add(:key, :immutable,
+                                  message: I18n.t('permission_forge.validations.permission_set_custom_permission.immutable'))
+        render_validation_errors(current_record)
       end
 
       def require_custom_permission_table!

@@ -211,17 +211,21 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#a declared key is never removed, also one declared again after the run listed its row -->
   <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#with a tenant current, only that tenant’s orphan rows; with none, every tenant’s -->
 - **Custom permissions over the JSON API.** `GET …/api/custom_permission_keys` lists the declared keys (key, label,
-  description, category), paged; `GET`, `POST` and `DELETE …/api/permission_sets/:id/custom_permissions` list, add
-  and remove a set's rows (`{ "permission_set_custom_permission": { "key": …, "is_active": … } }`, each attribute in
-  its shape; no update: a row's key and set never change). Writes go through `api_action_authorization`, the editable lock and
-  `admin_change_authorization` (`:create` with a frozen copy, `:destroy`); 503 while the table is missing. The rows
+  description, category), paged; `GET`, `POST`, `PATCH` and `DELETE …/api/permission_sets/:id/custom_permissions`
+  list, add, switch and remove a set's rows (`{ "permission_set_custom_permission": { "key": …, "is_active": … } }`,
+  each attribute in its shape; an update changes `is_active` only, another `key` is a 422: a row's key and set never
+  change). Writes go through `api_action_authorization`, the editable lock and `admin_change_authorization`
+  (`:create` with a frozen copy; `:update`, then `:toggle`, and `:destroy` with the stored row); 503 while the table
+  is missing. The rows
   serialize as `permission_set_custom_permission` (`api_serializer_overrides` takes that key)
   ([Custom Permissions](docs/admin-api.md#custom-permissions-nested-under-permission-set)).
   <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#POST create adds a declared key and the holder holds it at once -->
   <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#POST create refuses a key nobody declares, a malformed one and a second row of a key, each a 422 -->
   <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#POST create reads each attribute in its shape: a list, an object or a number is a 422 keyed by it -->
   <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#DELETE destroy removes the row and the holder no longer holds the key -->
-  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#a locked set refuses a create and a destroy with the 403 envelope -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#a locked set refuses a create, an update and a destroy with the 403 envelope -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#PATCH update switches is_active, audited, and the holder follows at once -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#PATCH update never changes the key: another key is a 422, the row's own is accepted -->
   <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#without the table every endpoint of a set answers 503; the declared keys still answer -->
   <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#GET /custom_permission_keys lists the declared keys in declaration order, with label, description and category -->
   <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#GET /custom_permission_keys pages the keys like every list; the old path is no endpoint -->
