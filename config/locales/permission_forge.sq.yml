@@ -653,6 +653,8 @@ sq:
         people:
           one: "%{count} person e ka këtë grup."
           other: "%{count} persona e kanë këtë grup."
+        set_not_visible: 'në një Grup lejesh të një qiramarrësi tjetër: nuk i jep
+          askujt asgjë (auditimi i sigurisë e liston)'
         title: Leje të personalizuara që askush nuk i deklaron
       ending_card:
         description: Caktime që përfundojnë në 7 ditët e ardhshme.

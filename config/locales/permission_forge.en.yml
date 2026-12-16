@@ -642,6 +642,8 @@ en:
         people:
           one: "%{count} person has this set."
           other: "%{count} people have this set."
+        set_not_visible: 'in a Permission Set of another tenant: it grants nobody
+          anything (the security audit lists it)'
         title: Custom permissions nobody declares
       ending_card:
         description: Assignments that end in the next 7 days.

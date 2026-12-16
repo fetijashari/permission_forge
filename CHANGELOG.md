@@ -213,7 +213,10 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 - **The admin shows custom permissions.** Home lists the rows whose key nobody declares any more, with whether each
   would grant again once its key is declared; a person's Effective access lists the keys they hold or a set blocks,
   with the sets that decide; a set's Audit trail and its CSV filter on the type "Custom permission". Nothing fails
-  while the table is missing ([In the admin](docs/custom-permissions.md#in-the-admin)).
+  while the table is missing, nor for a row written past the model for another tenant's set (Home names it without
+  a link; deleting a set removes such rows too) ([In the admin](docs/custom-permissions.md#in-the-admin)).
+  <!-- pin: test/permission_forge/html/custom_permissions_other_tenant_test.rb#Home draws a row nobody declares whose set this tenant cannot see, without a link to it -->
+  <!-- pin: test/permission_forge/html/custom_permissions_other_tenant_test.rb#destroying a set removes the rows of another tenant that name it, each with its destroy event -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Home lists each row nobody declares, says whether it would grant again, and links to its set -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Home and the attention count work without the table -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Effective access lists the keys a person holds or is blocked from, with the sets that decide -->

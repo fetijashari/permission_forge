@@ -16,13 +16,19 @@
       <div class="pf-stack pf-stack--tight pf-grow">
         <div class="pf-row pf-row--tight">
           <code class="pf-mono-key"><%= item.key %></code>
-          <span class="pf-fs-13 pf-text-2"><%= t('.in_set', set: pf_record_name(set)) %></span>
-          <%= pf_set_badges(set) %>
+          <% if set %>
+            <span class="pf-fs-13 pf-text-2"><%= t('.in_set', set: pf_record_name(set)) %></span>
+            <%= pf_set_badges(set) %>
+          <% else %>
+            <span class="pf-fs-13 pf-text-2"><%= t('.set_not_visible') %></span>
+          <% end %>
         </div>
         <span class="pf-fs-13 pf-text-2"><%= item.grants_again? ? t('.grants_again') : t('.inert') %></span>
         <span class="pf-fs-13 pf-text-2"><%= t('.people', count: item.people_count) %></span>
       </div>
-      <%= link_to t('.open'), permission_forge.permission_set_path(set, tab: 'custom_permissions'), class: 'pf-btn pf-btn--sm' %>
+      <% if set %>
+        <%= link_to t('.open'), permission_forge.permission_set_path(set, tab: 'custom_permissions'), class: 'pf-btn pf-btn--sm' %>
+      <% end %>
     </div>
   <% end %>
 </section>

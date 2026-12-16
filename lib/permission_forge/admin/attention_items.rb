@@ -88,8 +88,14 @@ module PermissionForge
         def permission_set = row.permission_set
         def key = row.key
 
-        # An active row on a granting set: declaring the key again grants it at once.
-        def grants_again? = row.is_active && !permission_set.is_muting
+        # An active row on a granting set: declaring the key again grants it
+        # at once. A row whose set this tenant cannot see (written past the
+        # model for another tenant's set: the audit's
+        # custom_permissions_of_another_tenant) grants nobody anything.
+        def grants_again?
+          set = permission_set
+          (row.is_active && set && !set.is_muting) == true
+        end
       end
 
       def self.acknowledgement_supported? = PermissionForge::ResourceField.acknowledgement_supported?
