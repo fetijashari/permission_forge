@@ -204,20 +204,22 @@ module PermissionForge
                   items: rows.map { |id, key, set_id| "row #{id} › #{key} · set #{set_id}" })
         end
 
-        # The connection is taken for the quoting only (never leased:
-        # permanent_connection_checkout = :disallowed).
+        # Built with Arel, so no SQL string is assembled and Active Record
+        # leases the connection itself (permanent_connection_checkout =
+        # :disallowed holds). A row differs from its set when both tenants are
+        # set and unequal, or exactly one of them is NULL.
         def foreign_tenant_rows(model, column)
-          model.connection_pool.with_connection { |connection| foreign_tenant_query(model, column, connection) }
+          sets = PermissionForge::PermissionSet.arel_table
+          rows = model.arel_table
+          join = rows.join(sets).on(sets[:id].eq(rows[:permission_set_id])).join_sources
+          model.joins(join).where(tenant_differs(sets[column], rows[column]))
+               .order(:id).pluck(:id, :key, :permission_set_id)
         end
 
-        def foreign_tenant_query(model, column, connection)
-          sets = connection.quote_table_name(PermissionForge::PermissionSet.table_name)
-          rows = connection.quote_table_name(model.table_name)
-          set_tenant = "#{sets}.#{connection.quote_column_name(column)}"
-          row_tenant = "#{rows}.#{connection.quote_column_name(column)}"
-          model.joins("INNER JOIN #{sets} ON #{sets}.#{connection.quote_column_name('id')} = #{rows}.permission_set_id")
-               .where("#{set_tenant} <> #{row_tenant} OR (#{set_tenant} IS NULL) <> (#{row_tenant} IS NULL)")
-               .order(:id).pluck(:id, :key, :permission_set_id)
+        def tenant_differs(set_tenant, row_tenant)
+          set_tenant.not_eq(row_tenant)
+                    .or(set_tenant.eq(nil).and(row_tenant.not_eq(nil)))
+                    .or(set_tenant.not_eq(nil).and(row_tenant.eq(nil)))
         end
 
         def granting_custom_permission?(row)
