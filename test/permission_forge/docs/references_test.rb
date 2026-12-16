@@ -67,7 +67,8 @@ module PermissionForge
 
       # Constants the docs name that are not defined in the gem; a stale entry fails.
       CONSTANTS_ALLOWED = {
-        'PermissionForge::Cache::RedisCache' => 'migration-guide.md names it as removed'
+        'PermissionForge::Cache::RedisCache' => 'migration-guide.md names it as removed',
+        'PermissionForge::Admin::SensitiveColumns' => 'migration-guide.md names it as removed in 0.16'
       }.freeze
 
       # A link to this repository on GitHub names a file of it: the repository's page (README.md) or a file on main.

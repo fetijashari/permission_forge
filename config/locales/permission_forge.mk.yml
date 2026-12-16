@@ -1519,11 +1519,6 @@ mk:
         unlinked: Не е поврзана со акција на контролер. Тоа е очекувано за акција
           што вашиот код ја проверува со can?.
         where: Каде се извршува
-      states:
-        blocked: Блокирано
-        not_permitted: Не е дозволено
-        permitted: Дозволено
-        unchanged: Непроменето
     resource_fields:
       explain:
         capped: Се прикажува како Само читање бидејќи Уредување не е дозволено на
@@ -2296,12 +2291,6 @@ mk:
         edited: Последно уредено од %{updated_by} · %{updated_at}
         edited_at: Последно уредено %{updated_at}
         history: Историја
-      crud_cell:
-        allowed: Дозволено
-        muted: Пригушено
-        needs_read_short: Бара Читање
-        'no': Не
-        unchanged: Непроменето
       expiry_picker:
         custom_label: Краен датум
         default: Стандардно
@@ -2649,12 +2638,18 @@ mk:
           mixed: Некои промени
           none: Без пристап
           takes_away: Одзема пристап
+        action:
+          not_permitted: Не е дозволено
+          permitted: Дозволено
         actor:
           api: API клиент
           basic_auth: Прозорец за лозинка
           system: Систем
           unknown: Непознат
           user: Лице
+        crud:
+          muted: Пригушено
+          needs_read: Бара Читање
         effective:
           blocked: Блокирано
           granted: Дозволено

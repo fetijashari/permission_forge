@@ -1521,11 +1521,6 @@ sq:
         unlinked: Nuk është i lidhur me një veprim kontrolluesi. Kjo pritet për një
           veprim që kodi yt e kontrollon me can?.
         where: Ku ekzekutohet
-      states:
-        blocked: I bllokuar
-        not_permitted: Nuk lejohet
-        permitted: I lejuar
-        unchanged: Pa ndryshim
     resource_fields:
       explain:
         capped: Shfaqet si Vetëm lexim sepse Ndrysho nuk lejohet për këtë burim.
@@ -2298,12 +2293,6 @@ sq:
         edited: Ndryshuar së fundi nga %{updated_by} · %{updated_at}
         edited_at: Ndryshuar së fundi %{updated_at}
         history: Historiku
-      crud_cell:
-        allowed: Lejohet
-        muted: I heshtur
-        needs_read_short: Kërkon Lexo
-        'no': Jo
-        unchanged: Pa ndryshim
       expiry_picker:
         custom_label: Data e përfundimit
         default: Parazgjedhje
@@ -2652,12 +2641,18 @@ sq:
           mixed: Disa ndryshime
           none: Pa qasje
           takes_away: Heq qasje
+        action:
+          not_permitted: Nuk lejohet
+          permitted: I lejuar
         actor:
           api: Klient API
           basic_auth: Dritarja e fjalëkalimit
           system: Sistemi
           unknown: I panjohur
           user: Person
+        crud:
+          muted: I heshtur
+          needs_read: Kërkon Lexo
         effective:
           blocked: I bllokuar
           granted: Lejohet

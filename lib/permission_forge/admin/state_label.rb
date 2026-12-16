@@ -14,10 +14,10 @@ module PermissionForge
     # and two keys with the same English word in the label namespaces fail
     # i18n_test.rb.
     #
-    # Two kinds keep their words where they were until the 0.16 merge
-    # (NAMESPACES): the CRUD cell (shared.crud_cell) and the action states
-    # (resource_actions.states). A state worded by another kind's key says so
-    # in SHARED (one word, one key).
+    # A state worded by another kind's key says so in SHARED (one word, one
+    # key): the CRUD cell's Allowed / No / Unchanged and the action states'
+    # Blocked / Unchanged are the effective outcome's and the field level's
+    # words.
     #
     #   StateLabel.for(:field_level, 'masked').to_s  # => "•• Masked"
     #   StateLabel.word(:actor, :unknown)            # => "Unknown"
@@ -37,15 +37,19 @@ module PermissionForge
         actor: { 'api' => nil, 'basic_auth' => nil, 'system' => nil, 'unknown' => nil, 'user' => nil }
       }.freeze
 
-      # Kinds whose words stay in their own namespace until 0.16 (allow-listed
-      # in i18n_test.rb's label lint).
-      NAMESPACES = { crud: 'permission_forge.shared.crud_cell', action: 'permission_forge.resource_actions.states' }.freeze
-      # Locale keys under a namespace that are not the state's own name.
-      KEY_NAMES = { [:crud, 'needs_read'] => 'needs_read_short' }.freeze
       # A state worded by another kind's key: an action no set configures is
-      # "Not configured", the field level's word.
-      # A set that allows only Read is "Read-only", the field level's word.
-      SHARED = { [:action, 'none'] => [:field_level, 'none'], [:access_profile, 'read_only'] => [:field_level, 'read'] }.freeze
+      # "Not configured", the field level's word; a set that allows only Read
+      # is "Read-only", the field level's word; a CRUD cell that allows is
+      # "Allowed" and one that does not "No", the effective outcome's words;
+      # a muting set's untouched cell or action is "Unchanged", the field
+      # level's word for a field it leaves; a blocked action is "Blocked",
+      # the effective outcome's word.
+      SHARED = {
+        [:action, 'none'] => [:field_level, 'none'], [:access_profile, 'read_only'] => [:field_level, 'read'],
+        [:crud, 'allowed'] => [:effective, 'granted'], [:crud, 'no'] => [:effective, 'none'],
+        [:crud, 'unchanged'] => [:field_level, 'leave'], [:action, 'blocked'] => [:effective, 'blocked'],
+        [:action, 'unchanged'] => [:field_level, 'leave']
+      }.freeze
 
       # One state: its glyph (nil when the kind has none) and its word.
       Label = Data.define(:kind, :state, :glyph, :word) do
@@ -88,8 +92,7 @@ module PermissionForge
         shared = SHARED[[kind, state]]
         return key(*shared) if shared
 
-        namespace = NAMESPACES.fetch(kind) { "permission_forge.ui.states.#{kind}" }
-        "#{namespace}.#{KEY_NAMES.fetch([kind, state], state)}"
+        "permission_forge.ui.states.#{kind}.#{state}"
       end
 
       # @return [Array<Array(Symbol, String)>] every [kind, state] of the registry

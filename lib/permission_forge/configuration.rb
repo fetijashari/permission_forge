@@ -187,8 +187,8 @@ module PermissionForge
 
     # Lambda that receives the controller and decides who may read GET
     # /api/stats while api_stats_require_admin is on; a truthy answer allows.
-    # When nil, stats are refused (until 0.16 an api_auth that sets @admin =
-    # true on the controller still allows, with a deprecation warning).
+    # When nil, stats are refused (an @admin = true set by api_auth, the
+    # 0.14 way in, is not read).
     # Example: ->(controller) { PermissionForge.current_user&.admin? }
     attr_accessor :api_stats_authorization
 

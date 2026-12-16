@@ -1493,11 +1493,6 @@ en:
         unlinked: Not linked to a controller action. That is expected for an action
           your code checks with can?.
         where: Where it runs
-      states:
-        blocked: Blocked
-        not_permitted: Not permitted
-        permitted: Permitted
-        unchanged: Unchanged
     resource_fields:
       explain:
         capped: It shows as Read-only because Edit isn't allowed on this resource.
@@ -2239,12 +2234,6 @@ en:
         edited: Last edited by %{updated_by} · %{updated_at}
         edited_at: Last edited %{updated_at}
         history: History
-      crud_cell:
-        allowed: Allowed
-        muted: Muted
-        needs_read_short: Needs Read
-        'no': 'No'
-        unchanged: Unchanged
       expiry_picker:
         custom_label: End date
         default: Default
@@ -2583,12 +2572,18 @@ en:
           mixed: Some changes
           none: No access
           takes_away: Takes access away
+        action:
+          not_permitted: Not permitted
+          permitted: Permitted
         actor:
           api: API client
           basic_auth: Password prompt
           system: System
           unknown: Unknown
           user: Person
+        crud:
+          muted: Muted
+          needs_read: Needs Read
         effective:
           blocked: Blocked
           granted: Allowed

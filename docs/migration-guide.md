@@ -53,6 +53,37 @@ that declares a new key, or declares an orphan's key again, run `bin/rails permi
 must take effect at once ([Declarations and the cache](custom-permissions.md#declarations-and-the-cache)). Removing a
 declaration needs nothing: the key stops granting at once.
 
+### Removed: what 0.15 deprecated
+
+0.15 deprecated these and warned through `PermissionForge.deprecator`; 0.16 removes them. Run your test suite on 0.15
+with `config.active_support.deprecation = :raise` first: whatever raises is on this list.
+
+- **An `api_auth` that sets `@admin = true` to open `GET /api/stats`.** The endpoint no longer reads `@admin`: set
+  `config.api_stats_authorization = ->(controller) { … }` ([Dashboard Stats](admin-api.md#dashboard-stats)), or
+  `config.api_stats_require_admin = false` to open the stats to every caller `api_auth` admits. Until then the stats
+  are a 403.
+- **`PermissionForge::Admin::SensitiveColumns`.** Use `PermissionForge::SensitiveColumns`, the same class; the
+  old name raises `NameError`.
+- **The `pf_time_ago` helper.** Use `pf_relative`, which it already answered as; a call raises `NoMethodError`.
+
+### If you override the gem's state words
+
+The CRUD cell's and the action states' words moved under `ui.states`, with every other state's; the words are
+unchanged. Only a host whose locale files override one of these keys (all under `permission_forge.`) renames it:
+
+| 0.15 key | 0.16 key |
+|----------|----------|
+| `shared.crud_cell.allowed` | `ui.states.effective.granted` |
+| `shared.crud_cell.no` | `ui.states.effective.none` |
+| `shared.crud_cell.unchanged`, `resource_actions.states.unchanged` | `ui.states.field_level.leave` |
+| `shared.crud_cell.muted` | `ui.states.crud.muted` |
+| `shared.crud_cell.needs_read_short` | `ui.states.crud.needs_read` |
+| `resource_actions.states.blocked` | `ui.states.effective.blocked` |
+| `resource_actions.states.permitted`, `.not_permitted` | `ui.states.action.permitted`, `.not_permitted` |
+
+A shared key words every state that uses it: an override of `ui.states.field_level.leave` changes the field level's,
+the CRUD cell's and the action's "Unchanged" alike.
+
 ## Upgrading to 0.15
 
 1. **No generator to run from 0.14:** 0.15 adds no table and no column, so from 0.14 `bin/rails generate permission_forge:upgrade` has nothing to add for 0.15: its migrations from before 0.15 (the resource-field unique index, the admin-UI columns, the audit log) are for installs older than 0.13 and are all in a 0.13 or 0.14 install. Its custom permissions migration belongs to [0.16](#upgrading-to-016-custom-permission-storage). Coming from 0.13: [From 0.13](#from-013) (a revocation made on 0.15 does not reach 0.13's cache: two paths).
@@ -160,7 +191,7 @@ Removed in 0.15:
 - `PermissionForge::Engine.apply_masked_attributes_to_managed_models` — call `PermissionForge::MaskedModels.apply(only:)`.
 - The 0.13 cache keys (`user_<id>`, `tenant_<t>_user_<id>`) are no longer removed by an invalidation. An app still on 0.13: [From 0.13](#from-013).
 
-Deprecated in 0.15, removed in 0.16 (each warns through `PermissionForge.deprecator`):
+Deprecated in 0.15, removed in [0.16](#removed-what-015-deprecated) (each warns through `PermissionForge.deprecator` in 0.15):
 
 - An `api_auth` that sets `@admin` on the controller to open `GET /api/stats` — set `config.api_stats_authorization`.
 - The `pf_time_ago` helper — use `pf_relative`.

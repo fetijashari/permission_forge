@@ -72,8 +72,9 @@ module PermissionForge
       end
 
       # Documented in 0.14: api_auth set @admin = true on the controller.
-      # Kept through 0.15 with a deprecation warning; removed in 0.16.
-      test 'an @admin set by api_auth still allows the stats, with a deprecation warning' do
+      # Deprecated in 0.15 and removed in 0.16: the flag opens nothing, and
+      # the refusal names api_stats_authorization as for any other caller.
+      test 'an @admin set by api_auth no longer allows the stats' do
         config = PermissionForge.configuration
         config.api_stats_require_admin = true
         config.api_auth = lambda { |controller|
@@ -88,9 +89,12 @@ module PermissionForge
 
         get '/permission_forge/api/stats'
 
-        assert_response :ok
-        assert_equal 1, warnings.size
-        assert_match 'config.api_stats_authorization', warnings.first
+        assert_response :forbidden
+        assert_equal I18n.t('permission_forge.api.errors.stats_authorization_missing', locale: :en),
+                     response.parsed_body.dig('error', 'messages')
+        assert_audit_event('api.auth_failed', data: { 'reason' => 'stats_not_authorized', 'hook' => 'api_stats_require_admin' })
+        assert_empty warnings, 'nothing is deprecated any more: the flag is simply not read'
+        assert_not PermissionForge::Api::DashboardController.private_method_defined?(:legacy_admin_flag?)
       ensure
         deprecator.behavior = saved if deprecator
         PermissionForge::Deprecation.reset!

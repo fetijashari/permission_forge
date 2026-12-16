@@ -320,6 +320,35 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   Resource of the set. **No opt-out:** the page offers no control for anything else; the set editor still saves the
   whole set.
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a Resource page saves its own Resource only: never the set header or another Resource -->
+- **The CRUD cell's and the action states' words moved under `ui.states`**, with every other state's, as 0.15
+  announced; no word changes in en, sq or mk. `shared.crud_cell.muted` and `.needs_read_short` are now
+  `ui.states.crud.muted` and `.needs_read`, `resource_actions.states.permitted` and `.not_permitted` are
+  `ui.states.action.*`, and the words another state already had use its key: `shared.crud_cell.allowed` →
+  `ui.states.effective.granted`, `.no` → `ui.states.effective.none`, `resource_actions.states.blocked` →
+  `ui.states.effective.blocked`, both `unchanged` keys → `ui.states.field_level.leave`. **Opt out:** a host that
+  overrides one of these keys in its own locale files renames it to the new key
+  ([table](https://github.com/fetijashari/permission_forge/blob/main/docs/migration-guide.md#if-you-override-the-gems-state-words));
+  the gem's own locales need nothing.
+  <!-- pin: test/permission_forge/i18n_test.rb#the CRUD cell and the action states are worded under ui.states in every locale: the 0.15 namespaces are gone -->
+  <!-- pin: test/permission_forge/i18n_test.rb#the merge kept every word: the CRUD cell and the action states read as in 0.15, in every locale -->
+  <!-- pin: test/permission_forge/i18n_test.rb#one state, one label: no English label repeats within the label namespaces -->
+
+### Removed
+
+- **An `api_auth` that sets `@admin = true` on the controller no longer opens `GET /api/stats`** (deprecated in
+  0.15). **BREAKING** for a host that still relies on it: while `api_stats_require_admin` is on (the default) and
+  `config.api_stats_authorization` is unset, the stats are a 403 for every caller, recorded as `api.auth_failed`
+  (reason `stats_not_authorized`). Set `config.api_stats_authorization = ->(controller) { … }` instead, or
+  `api_stats_require_admin = false` to open the stats to every caller `api_auth` admits. The security audit's
+  `api_authorization_unset` note no longer mentions the flag.
+  <!-- pin: test/permission_forge/api/dashboard_controller_test.rb#an @admin set by api_auth no longer allows the stats -->
+  <!-- pin: test/permission_forge/services/security_audit_test.rb#an API with api_auth whose authorization lambdas are unset gets an info note naming each and what it guards -->
+- **`PermissionForge::Admin::SensitiveColumns`** (deprecated in 0.15): use `PermissionForge::SensitiveColumns`, the
+  same class. **BREAKING** for a host that still names the old constant: it now raises `NameError`.
+  <!-- pin: test/permission_forge/sensitive_columns_test.rb#PermissionForge::Admin::SensitiveColumns is gone: the old name raises NameError -->
+- **`pf_time_ago`** (`ApplicationHelper`, deprecated in 0.15): use `pf_relative`, which it already answered as.
+  **BREAKING** for a host view or helper that still calls it: it now raises `NoMethodError`.
+  <!-- pin: test/permission_forge/helpers/application_helper_test.rb#pf_time_ago is gone: no helper defines it and no view of the gem calls it -->
 
 ### Fixed
 
@@ -1855,14 +1884,14 @@ read a masked model before sign-in).
 - **An `api_auth` that sets `@admin = true` on the controller to open `GET /api/stats`.** Set
   `config.api_stats_authorization = ->(controller) { … }` instead. While that option is unset, `@admin` still allows,
   warning once per process through `PermissionForge.deprecator`; once it is set, `@admin` is ignored. Removed in 0.16.
-  <!-- pin: test/permission_forge/api/dashboard_controller_test.rb#an @admin set by api_auth still allows the stats, with a deprecation warning -->
+  <!-- pin: test/permission_forge/api/dashboard_controller_test.rb#an @admin set by api_auth no longer allows the stats -->
   <!-- pin: test/permission_forge/api/dashboard_controller_test.rb#with api_stats_authorization set, @admin no longer decides -->
 - **`PermissionForge::Admin::SensitiveColumns`** — use `PermissionForge::SensitiveColumns`; the old constant answers
   with the new class and warns through `PermissionForge.deprecator`. Removed in 0.16.
-  <!-- pin: test/permission_forge/sensitive_columns_test.rb#PermissionForge::Admin::SensitiveColumns is a deprecated name for the same class -->
+  <!-- pin: test/permission_forge/sensitive_columns_test.rb#PermissionForge::Admin::SensitiveColumns is gone: the old name raises NameError -->
 - **`pf_time_ago`** (`ApplicationHelper`): it read Rails' `datetime.distance_in_words` keys, English without
   rails-i18n; it now answers as `pf_relative` and warns once through `PermissionForge.deprecator`. Removed in 0.16.
-  <!-- pin: test/permission_forge/helpers/application_helper_test.rb#pf_time_ago is deprecated and reads as pf_relative -->
+  <!-- pin: test/permission_forge/helpers/application_helper_test.rb#pf_time_ago is gone: no helper defines it and no view of the gem calls it -->
 
 ### Removed
 
