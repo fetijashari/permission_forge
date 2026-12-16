@@ -66,6 +66,24 @@ with `config.active_support.deprecation = :raise` first: whatever raises is on t
   old name raises `NameError`.
 - **The `pf_time_ago` helper.** Use `pf_relative`, which it already answered as; a call raises `NoMethodError`.
 
+### If you override the gem's state words
+
+The CRUD cell's and the action states' words moved under `ui.states`, with every other state's; the words are
+unchanged. Only a host whose locale files override one of these keys (all under `permission_forge.`) renames it:
+
+| 0.15 key | 0.16 key |
+|----------|----------|
+| `shared.crud_cell.allowed` | `ui.states.effective.granted` |
+| `shared.crud_cell.no` | `ui.states.effective.none` |
+| `shared.crud_cell.unchanged`, `resource_actions.states.unchanged` | `ui.states.field_level.leave` |
+| `shared.crud_cell.muted` | `ui.states.crud.muted` |
+| `shared.crud_cell.needs_read_short` | `ui.states.crud.needs_read` |
+| `resource_actions.states.blocked` | `ui.states.effective.blocked` |
+| `resource_actions.states.permitted`, `.not_permitted` | `ui.states.action.permitted`, `.not_permitted` |
+
+A shared key words every state that uses it: an override of `ui.states.field_level.leave` changes the field level's,
+the CRUD cell's and the action's "Unchanged" alike.
+
 ## Upgrading to 0.15
 
 1. **No generator to run from 0.14:** 0.15 adds no table and no column, so from 0.14 `bin/rails generate permission_forge:upgrade` has nothing to add for 0.15: its migrations from before 0.15 (the resource-field unique index, the admin-UI columns, the audit log) are for installs older than 0.13 and are all in a 0.13 or 0.14 install. Its custom permissions migration belongs to [0.16](#upgrading-to-016-custom-permission-storage). Coming from 0.13: [From 0.13](#from-013) (a revocation made on 0.15 does not reach 0.13's cache: two paths).

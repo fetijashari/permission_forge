@@ -191,7 +191,7 @@ module PermissionForge
           assert_match 'pf_stub_plain#create', response.body
           assert_select '.pf-badge--grant', text: /✓ #{I18n.t('permission_forge.resource_actions.endpoints.guarded')}/, count: 2
           assert_select '.pf-badge--warn', text: /⚠ #{I18n.t('permission_forge.resource_actions.endpoints.not_guarded')}/, count: 1
-          assert_select '.pf-badge--grant', text: /✓ #{I18n.t('permission_forge.resource_actions.states.permitted')}/, count: 1
+          assert_select '.pf-badge--grant', text: /✓ #{PermissionForge::Admin::StateLabel.word(:action, 'permitted')}/, count: 1
           assert_select '.pf-badge--block',
                         text: /⊘ #{I18n.t('permission_forge.resource_actions.effect.unmanaged_blocked')}/, count: 2
           assert_match I18n.t('permission_forge.resource_actions.managed_note.title_blocked'), response.body
@@ -478,11 +478,11 @@ module PermissionForge
           get pf("#{@base}/actions/#{@export.id}")
           assert_match 'GET /stub/export', response.body
           assert_match I18n.t('permission_forge.resource_actions.show.where'), response.body
-          assert_select '.pf-badge--grant', text: /✓ #{I18n.t('permission_forge.resource_actions.states.permitted')}/
+          assert_select '.pf-badge--grant', text: /✓ #{PermissionForge::Admin::StateLabel.word(:action, 'permitted')}/
 
           get pf("#{@base}/actions/#{sync.id}")
           assert_match I18n.t('permission_forge.resource_actions.show.unlinked'), response.body
-          assert_match I18n.t('permission_forge.resource_actions.states.not_permitted'), response.body
+          assert_match PermissionForge::Admin::StateLabel.word(:action, 'not_permitted'), response.body
         end
       end
 

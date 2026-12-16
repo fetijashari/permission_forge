@@ -320,6 +320,18 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   Resource of the set. **No opt-out:** the page offers no control for anything else; the set editor still saves the
   whole set.
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a Resource page saves its own Resource only: never the set header or another Resource -->
+- **The CRUD cell's and the action states' words moved under `ui.states`**, with every other state's, as 0.15
+  announced; no word changes in en, sq or mk. `shared.crud_cell.muted` and `.needs_read_short` are now
+  `ui.states.crud.muted` and `.needs_read`, `resource_actions.states.permitted` and `.not_permitted` are
+  `ui.states.action.*`, and the words another state already had use its key: `shared.crud_cell.allowed` →
+  `ui.states.effective.granted`, `.no` → `ui.states.effective.none`, `resource_actions.states.blocked` →
+  `ui.states.effective.blocked`, both `unchanged` keys → `ui.states.field_level.leave`. **Opt out:** a host that
+  overrides one of these keys in its own locale files renames it to the new key
+  ([table](https://github.com/fetijashari/permission_forge/blob/main/docs/migration-guide.md#if-you-override-the-gems-state-words));
+  the gem's own locales need nothing.
+  <!-- pin: test/permission_forge/i18n_test.rb#the CRUD cell and the action states are worded under ui.states in every locale: the 0.15 namespaces are gone -->
+  <!-- pin: test/permission_forge/i18n_test.rb#the merge kept every word: the CRUD cell and the action states read as in 0.15, in every locale -->
+  <!-- pin: test/permission_forge/i18n_test.rb#one state, one label: no English label repeats within the label namespaces -->
 
 ### Removed
 

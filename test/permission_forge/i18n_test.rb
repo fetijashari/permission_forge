@@ -278,8 +278,10 @@ module PermissionForge
     # the label namespaces: Admin::StateLabel's registry (ui.states.<kind>)
     # and the namespaces it replaced. A second key with the same English
     # value there is a second name for one state that can drift (R3 #38:
-    # "Unchanged 0 · Not configured 8" for one state). Two namespaces keep
-    # their own words until the 0.16 merge; the allow-list says why.
+    # "Unchanged 0 · Not configured 8" for one state). The CRUD cell's and
+    # the action states' words joined ui.states in 0.16 (shared.crud_cell,
+    # resource_actions.states are gone); a namespace that must keep a word
+    # another kind has goes in the allow-list with its reason.
     #
     # Left out on purpose (review R4 P2-2), though a word of theirs equals a
     # state's: the list filters (people.index.filters, permission_sets.index
@@ -289,14 +291,11 @@ module PermissionForge
     # presets (resources.new.presets: "Read-only" names a preset, with its
     # description) and column headings ("Person"). None renders a state.
 
-    LABEL_NAMESPACES = %w[ui.states ui.levels ui.badges shared.crud_cell resource_actions.states
-                          resources.fields_tab.filters audit_log.actor_types].freeze
-    LABEL_ALLOWLIST = {
-      'shared.crud_cell' => 'the CRUD toggle cell keeps its words (StateLabel kind :crud reads them) until the ' \
-                            '0.16 merge into ui.states.crud; its Allowed / No / Muted / Unchanged repeat other kinds',
-      'resource_actions.states' => 'the action states keep their words (StateLabel kind :action reads them) until ' \
-                                   'the 0.16 merge into ui.states.action; Blocked / Unchanged repeat other kinds'
-    }.freeze
+    LABEL_NAMESPACES = %w[ui.states ui.levels ui.badges resources.fields_tab.filters audit_log.actor_types].freeze
+    # { namespace => why it keeps a word another kind has }; none today.
+    LABEL_ALLOWLIST = {}.freeze
+    # Where the CRUD cell and the action states were worded through 0.15.
+    MERGED_STATE_NAMESPACES = %w[shared.crud_cell resource_actions.states].freeze
 
     def in_namespace?(key, namespaces)
       namespaces.any? { |namespace| key.start_with?("permission_forge.#{namespace}.") }
@@ -328,6 +327,53 @@ module PermissionForge
         assert reason.to_s.strip.present?, "#{namespace}: give the allow-list entry a reason"
         assert en_values.keys.any? { |key| key.start_with?("permission_forge.#{namespace}.") },
                "stale allow-list entry #{namespace}: the namespace is gone (merged), remove it"
+      end
+      assert_empty LABEL_ALLOWLIST.keys & MERGED_STATE_NAMESPACES, 'the merged namespaces need no allow-list entry'
+    end
+
+    # The 0.16 merge moved keys, not words: each CRUD cell and action state
+    # reads as it read in 0.15, in every bundled locale.
+    STATE_WORDS_0_15 = {
+      en: { crud: { 'allowed' => 'Allowed', 'no' => 'No', 'muted' => 'Muted', 'unchanged' => 'Unchanged',
+                    'needs_read' => 'Needs Read' },
+            action: { 'permitted' => 'Permitted', 'not_permitted' => 'Not permitted', 'blocked' => 'Blocked',
+                      'unchanged' => 'Unchanged', 'none' => 'Not configured' } },
+      sq: { crud: { 'allowed' => 'Lejohet', 'no' => 'Jo', 'muted' => 'I heshtur', 'unchanged' => 'Pa ndryshim',
+                    'needs_read' => 'Kërkon Lexo' },
+            action: { 'permitted' => 'I lejuar', 'not_permitted' => 'Nuk lejohet', 'blocked' => 'I bllokuar',
+                      'unchanged' => 'Pa ndryshim', 'none' => 'E pakonfiguruar' } },
+      mk: { crud: { 'allowed' => 'Дозволено', 'no' => 'Не', 'muted' => 'Пригушено', 'unchanged' => 'Непроменето',
+                    'needs_read' => 'Бара Читање' },
+            action: { 'permitted' => 'Дозволено', 'not_permitted' => 'Не е дозволено', 'blocked' => 'Блокирано',
+                      'unchanged' => 'Непроменето', 'none' => 'Не е конфигурирано' } }
+    }.freeze
+
+    test 'the merge kept every word: the CRUD cell and the action states read as in 0.15, in every locale' do
+      STATE_WORDS_0_15.each do |locale, kinds|
+        I18n.with_locale(locale) do
+          kinds.each do |kind, words|
+            assert_equal words.keys.sort, PermissionForge::Admin::StateLabel::GLYPHS.fetch(kind).keys.sort, kind.to_s
+            words.each do |state, word|
+              assert_equal word, PermissionForge::Admin::StateLabel.word(kind, state), "#{locale} #{kind}/#{state}"
+            end
+          end
+        end
+      end
+    end
+
+    test 'the CRUD cell and the action states are worded under ui.states in every locale: the 0.15 namespaces are gone' do
+      SUPPORTED_LOCALES.each do |locale|
+        keys = locale_keys(locale)
+        MERGED_STATE_NAMESPACES.each do |namespace|
+          assert_empty keys.select { |key| key.start_with?("permission_forge.#{namespace}.") }, "#{locale}: #{namespace}"
+        end
+        %i[crud action].each do |kind|
+          PermissionForge::Admin::StateLabel::GLYPHS.fetch(kind).each_key do |state|
+            key = PermissionForge::Admin::StateLabel.key(kind, state)
+            assert key.start_with?('permission_forge.ui.states.'), "#{kind}/#{state} reads #{key}"
+            assert_includes keys, key, "#{locale}: #{kind}/#{state}"
+          end
+        end
       end
     end
 
