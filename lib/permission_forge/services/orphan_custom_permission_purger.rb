@@ -76,7 +76,7 @@ module PermissionForge
       def table = PermissionForge::PermissionSetCustomPermission
 
       def refuse_with_nothing_declared!
-        return if @dry_run || @force || !PermissionForge::CustomPermissions.registry.empty?
+        return if @dry_run || @force || !PermissionForge.custom_permissions.empty?
 
         raise PermissionForge::ConfigurationError,
               'no custom permission is declared, so every row would be removed: declare the keys first ' \
