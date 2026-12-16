@@ -95,6 +95,18 @@ module PermissionForge
         assert_no_missing_translations
       end
 
+      test 'Effective access names the muting sets of a key no set grants' do
+        lockdown = create_permission_set(name: 'Lockdown', is_muting: true)
+        create_permission_set_user(user: @bo, permission_set: lockdown)
+        lockdown.custom_permissions.create!(key: EXPORT)
+
+        get pf("/people/#{@bo.id}"), params: { tab: 'effective' }
+
+        assert_response :success
+        text = Nokogiri::HTML(response.body).css("section[aria-labelledby='pf-eff-custom']").text.squish
+        assert_includes text, 'No Permission Set grants it; Lockdown would take it away.'
+      end
+
       test 'a person with only custom permissions is not told they have no access' do
         set = create_permission_set(name: 'Dashboards only')
         create_permission_set_user(user: @bo, permission_set: set)

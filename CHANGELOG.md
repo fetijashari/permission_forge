@@ -221,6 +221,7 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Home and the attention count work without the table -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Effective access lists the keys a person holds or is blocked from, with the sets that decide -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a person with only custom permissions is not told they have no access -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Effective access names the muting sets of a key no set grants -->
 - **Rows of custom permission keys nobody declares can be removed.** In a set's Custom permissions tab, tick Remove
   on such a row and Review and save deletes it (asking `admin_change_authorization` `:destroy` of the stored row; a
   locked set refuses it), and `bin/rails permission_forge:custom_permissions:purge_orphans` removes every one: a dry

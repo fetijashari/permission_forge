@@ -48,15 +48,16 @@ module PermissionForge
 
         # What #merge decides, with the sets behind it (the admin's
         # effective access): [key, the granting sets holding it, the muting
-        # sets holding it as set => key — none when no set grants it], for
-        # each declared key some set holds, in declaration order.
+        # sets holding it as set => key (also when no set grants it: they
+        # would take it away)], for each declared key some set holds, in
+        # declaration order.
         #
         # @return [Array<Array(String, Array<PermissionSet>, Hash)>]
         def sources(granting_sets, muting_sets)
           PermissionForge.custom_permissions.keys.filter_map do |key|
             granted_by = granting_sets.select { |ps| keys_of(ps).include?(key) }
             muted = muting_sets.select { |ps| keys_of(ps).include?(key) }
-            [key, granted_by, granted_by.empty? ? {} : muted.to_h { |ps| [ps, key] }] if (granted_by + muted).any?
+            [key, granted_by, muted.to_h { |ps| [ps, key] }] if (granted_by + muted).any?
           end
         end
       end
