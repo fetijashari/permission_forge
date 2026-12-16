@@ -289,7 +289,7 @@ config.api_stats_authorization = ->(controller) {
 
 While `api_stats_authorization` is not set the endpoint answers 403 with `"GET /api/stats needs config.api_stats_authorization, or config.api_stats_require_admin = false"`; a lambda that refuses answers 403 `"Forbidden"`. Both are recorded as `api.auth_failed` (reason `stats_not_authorized`, `hook` naming the option). `api_stats_require_admin = false` opens the stats to every caller `api_auth` admits.
 
-Through 0.14.1 the only way in was an `api_auth` that set `@admin = true` on the controller (`controller.instance_variable_set(:@admin, true)`). That still works while `api_stats_authorization` is not set, with a deprecation warning, and is removed in 0.16.
+Through 0.14.1 the only way in was an `api_auth` that set `@admin = true` on the controller (`controller.instance_variable_set(:@admin, true)`). 0.15 deprecated it and 0.16 removed it: the endpoint no longer reads `@admin`, so such an `api_auth` gets the 403 above until `api_stats_authorization` is set.
 
 ```bash fragment
 # Get overview counts

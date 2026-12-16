@@ -321,6 +321,17 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   whole set.
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a Resource page saves its own Resource only: never the set header or another Resource -->
 
+### Removed
+
+- **An `api_auth` that sets `@admin = true` on the controller no longer opens `GET /api/stats`** (deprecated in
+  0.15). **BREAKING** for a host that still relies on it: while `api_stats_require_admin` is on (the default) and
+  `config.api_stats_authorization` is unset, the stats are a 403 for every caller, recorded as `api.auth_failed`
+  (reason `stats_not_authorized`). Set `config.api_stats_authorization = ->(controller) { … }` instead, or
+  `api_stats_require_admin = false` to open the stats to every caller `api_auth` admits. The security audit's
+  `api_authorization_unset` note no longer mentions the flag.
+  <!-- pin: test/permission_forge/api/dashboard_controller_test.rb#an @admin set by api_auth no longer allows the stats -->
+  <!-- pin: test/permission_forge/services/security_audit_test.rb#an API with api_auth whose authorization lambdas are unset gets an info note naming each and what it guards -->
+
 ### Fixed
 
 - **A dup of a row the copy services made is checked like any new row.** The copy marker (which lets a copy keep a
@@ -1855,7 +1866,7 @@ read a masked model before sign-in).
 - **An `api_auth` that sets `@admin = true` on the controller to open `GET /api/stats`.** Set
   `config.api_stats_authorization = ->(controller) { … }` instead. While that option is unset, `@admin` still allows,
   warning once per process through `PermissionForge.deprecator`; once it is set, `@admin` is ignored. Removed in 0.16.
-  <!-- pin: test/permission_forge/api/dashboard_controller_test.rb#an @admin set by api_auth still allows the stats, with a deprecation warning -->
+  <!-- pin: test/permission_forge/api/dashboard_controller_test.rb#an @admin set by api_auth no longer allows the stats -->
   <!-- pin: test/permission_forge/api/dashboard_controller_test.rb#with api_stats_authorization set, @admin no longer decides -->
 - **`PermissionForge::Admin::SensitiveColumns`** — use `PermissionForge::SensitiveColumns`; the old constant answers
   with the new class and warns through `PermissionForge.deprecator`. Removed in 0.16.

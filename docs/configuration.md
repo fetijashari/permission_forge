@@ -1349,7 +1349,7 @@ A value the log cannot work with is refused with `PermissionForge::Configuration
 
 **Default:** `nil`
 
-**API stats check.** Decides who may read usage statistics through the API while `api_stats_require_admin` is on. Called with the controller; a truthy answer allows, anything else is a 403 recorded as `api.auth_failed` (reason `stats_not_authorized`). Not set: the stats are refused. Replaces an `api_auth` that sets `@admin = true` on the controller, which still allows while this is unset (deprecated, removed in 0.16).
+**API stats check.** Decides who may read usage statistics through the API while `api_stats_require_admin` is on. Called with the controller; a truthy answer allows, anything else is a 403 recorded as `api.auth_failed` (reason `stats_not_authorized`). Not set: the stats are refused. Replaces an `api_auth` that sets `@admin = true` on the controller, which no longer allows since 0.16.
 
 #### api_record_identifier
 
