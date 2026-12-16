@@ -40,6 +40,19 @@ module PermissionForge
         assert_equal 3, @set.custom_permissions.count, 'the original keeps its rows'
       end
 
+      test 'a copy reads the custom permissions of the source as stored, like its Resources' do
+        create_resource(permission_set: @set, read_access: true)
+        other = create_permission_set(name: 'Other')
+        other.custom_permissions.create!(key: KEY)
+        handed = PermissionForge::PermissionSet.find(@set.id)
+        handed.id = other.id # changed in memory only: the copy is of the stored set
+
+        copy = PermissionSetCloner.call(permission_set: handed, attrs: { name: 'Copy' })
+
+        assert_equal ['Customer'], copy.resources.reload.map(&:name)
+        assert_empty copy.custom_permissions.reload, 'the stored source holds none'
+      end
+
       test 'a copy is credited to whoever copies, with an event per copied row in the correlation of the copy' do
         @set.custom_permissions.create!(key: KEY)
         admin = create_user(name: 'Ada Admin')

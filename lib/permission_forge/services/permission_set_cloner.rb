@@ -114,7 +114,7 @@ module PermissionForge
       def clone_custom_permissions(target_set)
         return unless PermissionForge::PermissionSetCustomPermission.table?
 
-        @permission_set.custom_permissions.order(:id).each { |row| copy(row, permission_set: target_set) }
+        @source.custom_permissions.order(:id).each { |row| copy(row, permission_set: target_set) }
       end
 
       def copyable(rows)
