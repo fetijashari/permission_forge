@@ -153,8 +153,9 @@ What a row may be:
   set impossible to copy. `PermissionSetCustomPermission.undeclared` lists the orphans, and the
   [security audit](security-audit.md) reports them as `undeclared_custom_permissions` (Low when one is active on a
   granting set, else Info). **Declaring the key again brings the orphans back as they are stored**: every active
-  orphan on a granting set grants again, at once. If those grants are no longer meant, delete the orphan rows (the
-  audit lists them) before you declare the key again.
+  orphan on a granting set grants again, at once. If those grants are no longer meant, remove the orphan rows (the
+  audit lists them) before you declare the key again: in the set's Custom permissions tab, or all of them with
+  `bin/rails permission_forge:custom_permissions:purge_orphans DRY_RUN=false` ([In the admin](#in-the-admin)).
 
 Every create, update and destroy is an [audit event](audit-log.md) (`permission_set_custom_permission.created`,
 `.updated`, `.destroyed`) naming the set, and invalidates the cached permissions of the set's holders. Destroying a set
@@ -289,16 +290,28 @@ for the current user (`user:` to ask for another), the bypass included, so a lin
 - **A set's Custom permissions tab** lists every declared key, by category, as a switch: on grants the key to the
   set's holders (in a Muting Permission Set, takes it away). The switches save with the editor's "Review and save",
   which lists each change first. Switching a key on adds a row when the set has none; switching it off sets the row's
-  `is_active` to false (a row is never deleted here). Rows of keys nobody declares are listed apart, read-only. A
-  locked set shows the switches disabled. `config.admin_change_authorization` is asked `:update` of the set, then
-  `:toggle` of each row switched and `:create` of a frozen copy of each row added
+  `is_active` to false (a declared key's row is never deleted). Rows of keys nobody declares are listed apart, never
+  switched; tick Remove on one and Review and save deletes it (its `permission_set_custom_permission.destroyed`
+  event is written). A locked set shows the switches and the Remove boxes disabled.
+  `config.admin_change_authorization` is asked `:update` of the set, then `:toggle` of each row switched, `:create` of
+  a frozen copy of each row added and `:destroy` of each row removed, as stored
   ([admin_change_authorization](configuration.md#admin_change_authorization)).
 - **Switching a set between granting and muting** flips what its rows mean: a key it granted is taken away instead,
   or the other way round. The confirmation page lists those keys (the active rows of declared keys) before you
   confirm.
 - **Home** lists every row whose key nobody declares any more (the card "Custom permissions nobody declares", the
   same rows as the security audit's `undeclared_custom_permissions`), says whether the row would grant again once the
-  key is declared, and links to its set. Remove such rows before you declare the key again.
+  key is declared, and links to its set's Custom permissions tab. Remove such rows before you declare the key again:
+  one by one in the tab, or all of them with the rake task below.
+- **`bin/rails permission_forge:custom_permissions:purge_orphans`** removes every row whose key nobody declares. It is
+  a dry run by default: it lists each row (key, set, on or off) and the count and changes nothing. With
+  `DRY_RUN=false` (or `0`, `no`) it deletes them through the model, so each row writes its
+  `permission_set_custom_permission.destroyed` event and its holders' cached permissions are invalidated, then one
+  `cleanup.orphan_custom_permissions` event names the keys, the sets and the count. A row whose key is declared
+  again before it is reached is left alone, and a second run finds nothing. `ACTOR=` and `REASON=` say who ran it and
+  why. With a tenant current it removes that tenant's rows; with none, every tenant's
+  ([multi-tenancy](multi-tenancy.md)). `PermissionForge::Services::OrphanCustomPermissionPurger.call(dry_run: false)`
+  does the same from code.
 - **A person's Effective access** lists each key they hold or a set blocks, with the sets that grant and block it
   (`Admin::EffectiveAccess#custom_permissions`).
 - **A set's Audit trail** filters on custom permissions (the type "Custom permission", in the CSV too).

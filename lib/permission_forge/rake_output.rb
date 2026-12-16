@@ -39,6 +39,8 @@ module PermissionForge
       'invalidated' => ['People whose cached permissions were invalidated', 'People whose cached permissions would be invalidated'],
       'affected_user_ids' => 'People affected',
       'strategy' => 'Strategy', 'users' => ['User visits invalidated', 'User visits that would be invalidated'], 'tenants' => 'Tenants',
+      'custom_permissions_removed' => ['Custom permission rows removed', 'Custom permission rows that would be removed'],
+      'custom_permission_keys' => 'Keys nobody declares',
       'purged' => ['Audit events deleted', 'Audit events that would be deleted'],
       'count' => ['Audit events deleted', 'Audit events that would be deleted'],
       'cutoff' => ['Deleted when older than', 'Would delete the events older than'],

@@ -9,7 +9,8 @@ module PermissionForge
       set_attr: :pf_set_attr_change, resource_flag: :pf_resource_flag_change, resource_text: :pf_resource_text_change,
       field_level: :pf_field_level_change, new_field: :pf_field_level_change, field_attr: :pf_field_attr_change,
       action: :pf_action_change, new_action: :pf_new_action_change,
-      custom_permission: :pf_custom_permission_change, new_custom_permission: :pf_custom_permission_change
+      custom_permission: :pf_custom_permission_change, new_custom_permission: :pf_custom_permission_change,
+      remove_custom_permission: :pf_custom_permission_change
     }.freeze
 
     def pf_change_description(change)
@@ -19,6 +20,8 @@ module PermissionForge
 
     # "Custom permission View the sales dashboard granted" (taken away in a muting set).
     def pf_custom_permission_change(change)
+      return pf_ui('changes.custom_removed', permission: pf_custom_permission_text(change.record.key)) if change.kind == :remove_custom_permission
+
       muting = change.record.permission_set&.is_muting
       key = if muting then change.to ? 'changes.custom_muted' : 'changes.custom_unmuted'
             else change.to ? 'changes.custom_on' : 'changes.custom_off'

@@ -27,7 +27,8 @@ module PermissionForge
         names = self.class.tasks.map(&:name)
 
         assert_equal %w[permission_forge:audit permission_forge:audit_events:purge permission_forge:audit_masks
-                        permission_forge:cache:clear permission_forge:cleanup_expired_assignments permission_forge:erasure
+                        permission_forge:cache:clear permission_forge:cleanup_expired_assignments
+                        permission_forge:custom_permissions:purge_orphans permission_forge:erasure
                         permission_forge:expired_assignments permission_forge:rls:remove permission_forge:rls:status
                         permission_forge:rls:sync permission_forge:stale_assignments], names
         self.class.tasks.each { |task| assert task.comment.present?, "#{task.name} has no desc" }

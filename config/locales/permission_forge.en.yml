@@ -275,6 +275,8 @@ en:
             by %{actor}.
         cleanup:
           expired_assignments: "%{actor} removed expired assignments."
+          orphan_custom_permissions: "%{actor} removed the custom permission rows
+            whose key nobody declares."
         consent:
           withdrawn: "%{actor} recorded that %{person} withdrew consent; the access
             that needed it was removed."
@@ -627,9 +629,10 @@ en:
           other: "%{count} people have this set."
         title: Activation conditions nobody can judge
       custom_permissions_card:
-        description: 'No config.custom_permission declares these keys any more, so
+        description: No config.custom_permission declares these keys any more, so
           they grant or mute nothing now. Declaring a key again brings its rows back
-          as they are stored: remove the rows first.'
+          as they are stored. Remove a row in the Custom permissions tab of its set,
+          or every one with bin/rails permission_forge:custom_permissions:purge_orphans.
         grants_again: Active in a granting set — it grants again as soon as the key
           is declared.
         in_set: in “%{set}”
@@ -1213,10 +1216,12 @@ en:
         none_declared: Your application declares no custom permissions (config.custom_permission).
         orphan_active: 'On'
         orphan_inactive: 'Off'
+        orphan_remove: Remove
         orphans: Keys nobody declares
         orphans_desc: This set holds rows for keys your application no longer declares.
           They grant or take away nothing now, and come back as they are stored if
-          the key is declared again.
+          the key is declared again. Tick Remove, then Review and save, to remove
+          a row.
         uncategorized: Other permissions
       header:
         description: Description
@@ -2379,6 +2384,7 @@ en:
         custom_muted: Custom permission %{permission} taken away
         custom_off: Custom permission %{permission} no longer granted
         custom_on: Custom permission %{permission} granted
+        custom_removed: Custom permission %{permission} removed (nobody declares it)
         custom_unmuted: Custom permission %{permission} no longer taken away
         field_level: "%{resource} › %{field}: %{from} → %{to}"
         field_new: "%{resource} › %{field}: set to %{to}"

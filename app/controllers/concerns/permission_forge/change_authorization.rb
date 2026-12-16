@@ -232,7 +232,8 @@ module PermissionForge
 
     # The specific actions of an admin change set (Review and save): :toggle
     # for every is_active it switches, :add_set / :remove_set for a group
-    # move, :create for a custom permission row it adds. `change_set` is the
+    # move, :create for a custom permission row it adds and :destroy for one
+    # it removes. `change_set` is the
     # one the action then saves (built once per request), so what the hook
     # is asked about is what is saved. Stored records reach the hook as
     # #pf_change_view reads them, a new row as a frozen copy. Row-level
@@ -247,9 +248,13 @@ module PermissionForge
     end
 
     # A custom permission row the change set adds asks :create with a frozen
-    # copy of the row the change set saves.
+    # copy of the row the change set saves; one it removes (a key nobody
+    # declares) :destroy with the stored row.
     def pf_change_requests_of(change)
-      return [[:create, pf_change_copy(change.record)]] if change.kind == :new_custom_permission
+      case change.kind
+      when :new_custom_permission then return [[:create, pf_change_copy(change.record)]]
+      when :remove_custom_permission then return [[:destroy, change.record]]
+      end
 
       case change.attribute
       when 'is_active' then [[:toggle, change.record]]

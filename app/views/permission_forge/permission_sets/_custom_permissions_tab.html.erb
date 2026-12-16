@@ -43,10 +43,19 @@
           <p class="pf-card__desc"><%= t('.orphans_desc') %></p>
         </div>
       </div>
-      <% @undeclared_custom_permission_rows.each do |row| %>
+      <% @undeclared_custom_permission_rows.each_with_index do |row, index| %>
+        <% id = "pf-cp-remove-#{index}" %>
         <div class="pf-card__row">
-          <code class="pf-mono-key"><%= row.key %></code>
-          <span class="pf-fs-13 pf-text-2"><%= row.is_active ? t('.orphan_active') : t('.orphan_inactive') %></span>
+          <div class="pf-stack pf-stack--tight pf-grow">
+            <code class="pf-mono-key"><%= row.key %></code>
+            <span class="pf-fs-13 pf-text-2"><%= row.is_active ? t('.orphan_active') : t('.orphan_inactive') %></span>
+          </div>
+          <%# Removed with "Review and save" (ChangeSetParts::CustomPermissions#removals). %>
+          <label class="pf-row pf-row--tight pf-fs-13" for="<%= id %>">
+            <input id="<%= id %>" type="checkbox" name="pf[remove_custom_permissions][<%= row.key %>]" value="1" form="pf-set-form"
+                   <%= 'disabled' if locked %>>
+            <%= t('.orphan_remove') %>
+          </label>
         </div>
       <% end %>
     </section>

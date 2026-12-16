@@ -22,6 +22,7 @@ module PermissionForge
     #   new_actions:  { "<resource id>" => { "<key>" => { is_permitted: "1" } } }
     #   bulk_actions: { resource_id:, is_permitted: "1" } — every discovered action without a row
     #   custom_permissions: { "<declared key>" => "1" | "0" }
+    #   remove_custom_permissions: { "<key nobody declares>" => "1" } — removes the set's row
     class ChangeSet
       # Collaborators, in evaluation order: later parts see earlier parts'
       # in-memory edits (field levels depend on the resource's new Edit flag).
@@ -36,7 +37,7 @@ module PermissionForge
       ].freeze
 
       # kind: :set_attr | :resource_flag | :resource_text | :field_level | :field_attr | :new_field | :action |
-      #       :new_action | :custom_permission | :new_custom_permission
+      #       :new_action | :custom_permission | :new_custom_permission | :remove_custom_permission
       Change = Struct.new(:kind, :record, :attribute, :from, :to, :cascaded, :resource, keyword_init: true) do
         # Blank-ish values (nil, "") are equal; false is a real value.
         def unchanged?
@@ -138,9 +139,11 @@ module PermissionForge
         hash.deep_stringify_keys
       end
 
+      # A record marked for destruction (a removed custom permission row) is
+      # destroyed through its callbacks; any other is saved.
       def save!(record)
         raise Invalid, self.class.changed_meanwhile(record) unless self.class.stored?(record)
-        raise Invalid, record unless record.save
+        raise Invalid, record unless record.marked_for_destruction? ? record.destroy : record.save
       rescue ActiveRecord::RecordNotUnique
         # the same row added by another request after the validation read
         raise Invalid, self.class.changed_meanwhile(record)
@@ -152,7 +155,7 @@ module PermissionForge
       end
 
       def pending?(record)
-        record.new_record? || record.changed?
+        record.new_record? || record.changed? || record.marked_for_destruction?
       end
     end
   end

@@ -40,7 +40,10 @@ module PermissionForge
         assert_includes body, I18n.t('permission_forge.home.custom_permissions_card.grants_again')
         assert_includes body, I18n.t('permission_forge.home.custom_permissions_card.inert')
         assert_includes body, '1 person has this set.'
-        assert_select "a[href='#{pf("/permission_sets/#{@set.id}")}']", text: I18n.t('permission_forge.home.custom_permissions_card.open')
+        assert_select "a[href='#{pf("/permission_sets/#{@set.id}")}?tab=custom_permissions']",
+                      text: I18n.t('permission_forge.home.custom_permissions_card.open')
+        assert_includes body, 'purge_orphans', 'the card names both ways to remove them'
+
         assert_equal 2, PermissionForge::Admin::AttentionItems.new.undeclared_custom_permissions.size
         assert_no_missing_translations
       end
@@ -230,9 +233,43 @@ module PermissionForge
         get pf("/permission_sets/#{@set.id}"), params: { tab: 'custom_permissions' }
         assert_select '#pf-cp-orphans'
         assert_includes response.body, %(<code class="pf-mono-key">#{EXPORT}</code>)
+        assert_select "input[type=checkbox][name='pf[remove_custom_permissions][#{EXPORT}]'][form='pf-set-form']"
+        assert_select "label[for='pf-cp-remove-0']", text: I18n.t('permission_forge.permission_sets.custom_permissions_tab.orphan_remove')
 
         patch pf("/permission_sets/#{@set.id}/apply"), params: { pf: { custom_permissions: { EXPORT => '0' } } }
         assert TABLE.find_by(key: EXPORT).is_active
+      end
+
+      test 'Review and save lists a removed orphan row, and saving removes it with its destroy event' do
+        orphans_on(@set)
+        row = TABLE.find_by!(key: EXPORT)
+        params = { pf: { remove_custom_permissions: { EXPORT => '1' } } }
+
+        post pf("/permission_sets/#{@set.id}/review"), params: params
+        assert_response :success
+        assert_includes CGI.unescapeHTML(response.body), "Custom permission #{EXPORT} removed (nobody declares it)"
+        assert TABLE.exists?(row.id), 'the review changes nothing'
+
+        patch pf("/permission_sets/#{@set.id}/apply"), params: params
+
+        assert_response :redirect
+        assert_not TABLE.exists?(row.id)
+        event = PermissionForge::AuditEvent.where(event: 'permission_set_custom_permission.destroyed').sole
+        assert_equal [row.id.to_s, @set.id.to_s], [event.record_id, event.permission_set_id.to_s]
+      end
+
+      test 'a declared key’s row is never removed, nor a row of a locked set' do
+        row = @set.custom_permissions.create!(key: KEY)
+
+        patch pf("/permission_sets/#{@set.id}/apply"), params: { pf: { remove_custom_permissions: { KEY => '1' } } }
+        assert TABLE.exists?(row.id), 'a declared key is switched off, never removed'
+
+        orphans_on(@set)
+        @set.update!(is_editable: false)
+        get pf("/permission_sets/#{@set.id}"), params: { tab: 'custom_permissions' }
+        assert_select "input[name='pf[remove_custom_permissions][#{EXPORT}]'][disabled]"
+        patch pf("/permission_sets/#{@set.id}/apply"), params: { pf: { remove_custom_permissions: { EXPORT => '1' } } }
+        assert TABLE.exists?(key: EXPORT)
       end
 
       test 'with nothing declared the tab says so' do

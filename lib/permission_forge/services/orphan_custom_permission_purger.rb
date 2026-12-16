@@ -1,0 +1,110 @@
+# frozen_string_literal: true
+
+module PermissionForge
+  module Services
+    # Removes the custom permission rows whose key no `config.custom_permission`
+    # declares any more (orphans, PermissionSetCustomPermission.undeclared):
+    # rows that grant or take away nothing now, and would come back as they
+    # are stored if the key were declared again.
+    #
+    # @example Dry run (the default: lists, removes nothing; the count is what would go)
+    #   OrphanCustomPermissionPurger.call
+    #   # => { custom_permissions_removed: 1, custom_permission_keys: ["reports.old.view"],
+    #   #      permission_sets: ["Sales rep"], dry_run: true, rows: [{ key:, permission_set:, is_active: }] }
+    #
+    # @example Remove them
+    #   OrphanCustomPermissionPurger.call(dry_run: false, actor: 'ops', reason: 'keys retired')
+    #
+    # Each row is re-read, locked, when it is removed: a row already gone,
+    # or whose key was declared since the run listed it, is left alone, so a
+    # declared key is never touched. Rows are destroyed through the model,
+    # so each one writes its `permission_set_custom_permission.destroyed`
+    # event and invalidates its holders' cached permissions; then ONE
+    # `cleanup.orphan_custom_permissions` event names the keys, the sets and
+    # the count, only when something was removed. A second run finds
+    # nothing: the purge is idempotent. A dry run writes nothing.
+    #
+    # Tenants: with a tenant ambient, that tenant's rows. With none (the
+    # rake task) every tenant's, and the summary is written in each tenant
+    # that lost rows plus once without a tenant (Concerns::AcrossTenants).
+    #
+    # @api public
+    class OrphanCustomPermissionPurger
+      include Concerns::AuditedOperation
+      include Concerns::AcrossTenants
+
+      # The summary event of a run that removed rows.
+      EVENT = 'cleanup.orphan_custom_permissions'
+
+      # Lists (dry run) or removes the orphan rows.
+      # @return [Hash] see the class examples; `table: false` and nothing
+      #   else while the table is missing
+      def self.call(...) = new(...).call
+
+      def initialize(dry_run: true, actor: nil, reason: nil)
+        @dry_run = dry_run
+        @actor = actor
+        @reason = reason
+      end
+
+      # @return [Hash]
+      def call
+        return { table: false } unless table.table?
+
+        across_tenants do
+          orphans = table.includes(:permission_set).undeclared
+          next result(orphans, removed: orphans.size) if @dry_run
+
+          audited(actor: @actor, reason: @reason) { purge(orphans) }
+        end
+      end
+
+      private
+
+      def table = PermissionForge::PermissionSetCustomPermission
+
+      def purge(orphans)
+        removed = orphans.filter_map { |row| destroy_if_still_orphan(row.id) }
+        record_per_tenant(EVENT, removed) { |rows| Rows.new(rows).event_data } if removed.any?
+        result(removed, removed: removed.size)
+      end
+
+      # The row as it is now, locked until it is gone; nil when it is gone
+      # or its key is declared again.
+      def destroy_if_still_orphan(id)
+        table.transaction do
+          row = table.lock.find_by(id: id)
+          row.destroy! if row && !row.declared?
+        end
+      end
+
+      def result(rows, removed:)
+        Rows.new(rows).result(removed: removed, dry_run: @dry_run)
+      end
+
+      # What a run says about the rows it listed or removed.
+      #
+      # @api private
+      Rows = Struct.new(:rows) do
+        def keys = rows.map(&:key).uniq.sort
+
+        def sets = rows.filter_map(&:permission_set).uniq.sort_by(&:id)
+
+        # The summary event's data for these rows.
+        def event_data
+          { 'operation' => 'cleanup_orphan_custom_permissions', 'custom_permissions_removed' => rows.size,
+            'custom_permission_keys' => keys, 'set_uuids' => sets.map(&:uuid), 'set_names' => sets.map(&:name),
+            'dry_run' => false }
+        end
+
+        # The service's answer: the counts, then one entry per row for the
+        # task to print.
+        def result(removed:, dry_run:)
+          { custom_permissions_removed: removed, custom_permission_keys: keys, permission_sets: sets.map(&:name),
+            dry_run: dry_run, rows: rows.map { |row| row.slice(:key, :is_active).symbolize_keys.merge(permission_set: row.permission_set&.name) } }
+        end
+      end
+      private_constant :Rows
+    end
+  end
+end

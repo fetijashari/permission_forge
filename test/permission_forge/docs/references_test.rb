@@ -57,6 +57,7 @@ module PermissionForge
         'custom_permission_tenant_mismatch' => 'a SecurityAudit finding',
         'custom_permission_denied' => 'an action.denied reason (require_custom_permission)',
         'nil_user_denied' => 'an action.denied reason (nobody signed in)',
+        'custom_permission_keys' => 'a key of cleanup.orphan_custom_permissions (and Services::CustomPermissionKeys)',
         'gdpr_defaults_off' => 'a SecurityAudit finding', 'audit_trail_off' => 'a SecurityAudit finding',
         'nil_user_bypass' => 'a SecurityAudit finding', 'action_guard_missing' => 'a SecurityAudit finding',
         'audit_runtime_default' => 'a SecurityAudit finding'

@@ -50,6 +50,8 @@ module PermissionForge
         'gdpr_field_auditor' => { none: 'read-only report (the rake task records report.generated)' },
         'host_key_guard' => { none: 'reads the schema and refuses a column that would truncate a host key' },
         'mask_value' => { none: 'masks a value' },
+        'orphan_custom_permission_purger' => { events: %w[cleanup.orphan_custom_permissions permission_set_custom_permission.destroyed],
+                                               drive: :orphan_purger },
         'permission_cache_clearer' => { events: %w[cache.cleared], drive: :cache_clearer },
         'permission_hash_builder' => { none: 'builds the permission hash in memory' },
         'permission_rule_applier' => { none: 'builds a query (access.denied / rule.bypassed are runtime events)' },
@@ -89,6 +91,9 @@ module PermissionForge
         'permission_forge:cleanup_expired_assignments' => { events: %w[assignment.revoked cleanup.expired_assignments],
                                                             drive: :rake_cleanup },
         'permission_forge:erasure' => { events: %w[assignment.revoked cache.settled erasure.performed], drive: :rake_erasure },
+        'permission_forge:custom_permissions:purge_orphans' => {
+          events: %w[cleanup.orphan_custom_permissions permission_set_custom_permission.destroyed], drive: :rake_purge_orphans
+        },
         'permission_forge:audit' => { events: %w[report.generated], drive: :rake_audit },
         'permission_forge:audit_masks' => { events: %w[report.generated], drive: :rake_audit_masks },
         'permission_forge:expired_assignments' => { events: %w[report.generated], drive: :rake_expired_report },
@@ -253,6 +258,21 @@ module PermissionForge
         assert_audit_event('erasure.performed', subject_user_id: @ana.id.to_s, data: { 'dry_run' => false })
       end
 
+      # A row of a key that was declared, and is not any more.
+      def orphan_custom_permission
+        PermissionForge.configure { |config| config.custom_permission 'reports.retired.view' }
+        row = @set.custom_permissions.create!(key: 'reports.retired.view')
+        PermissionForge.reset_custom_permissions!
+        row
+      end
+
+      def drive_orphan_purger
+        row = orphan_custom_permission
+        capture { Services::OrphanCustomPermissionPurger.call(dry_run: false, actor: @admin, reason: REASON) }
+        assert_snapshot('permission_set_custom_permission.destroyed', row)
+        assert_audit_event('cleanup.orphan_custom_permissions', data: { 'custom_permissions_removed' => 1 })
+      end
+
       def drive_cache_clearer
         @ana.permissions_hash
         capture { Services::PermissionCacheClearer.call(actor: @admin, reason: REASON) }
@@ -362,6 +382,12 @@ module PermissionForge
         @assignment.update_columns(expires_at: 1.day.ago)
         run_rake('permission_forge:cleanup_expired_assignments')
         assert_snapshot('assignment.revoked', @assignment)
+      end
+
+      def drive_rake_purge_orphans
+        row = orphan_custom_permission
+        run_rake('permission_forge:custom_permissions:purge_orphans', 'DRY_RUN' => 'false')
+        assert_snapshot('permission_set_custom_permission.destroyed', row)
       end
 
       def drive_rake_erasure

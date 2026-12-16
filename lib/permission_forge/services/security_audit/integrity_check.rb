@@ -178,7 +178,8 @@ module PermissionForge
           severity = rows.any? { |row| granting_custom_permission?(row) } ? :low : :info
           finding(severity, :undeclared_custom_permissions, 'Custom permissions nobody declares',
                   'No config.custom_permission declares these keys any more, so the rows grant or mute nothing that is ' \
-                  'checked. Declaring the key again brings them back as stored: remove the rows, or declare the key ' \
+                  'checked. Declaring the key again brings them back as stored: remove the rows (the set\'s Custom ' \
+                  'permissions tab, or bin/rails permission_forge:custom_permissions:purge_orphans), or declare the key ' \
                   'again if they are still meant.',
                   items: rows.map { |row| undeclared_custom_permission_item(row) })
         end

@@ -5,22 +5,18 @@ module PermissionForge
     module ChangeSetParts
       # The set's custom permissions (`custom_permissions: { "<key>" => "1" }`):
       # "1" turns the key on in the set (grants it, or in a muting set takes it
-      # away), "0" turns it off. A key on with no row builds one; a row is
-      # switched with is_active and never destroyed here. Only declared keys
-      # count, and only a key whose row is not taken by the set already
-      # (orphan rows are shown, never edited). Nothing changes in a locked
-      # set, on a Resource page, or while the table is missing.
+      # away), "0" turns it off. A key on with no row builds one; a declared
+      # key's row is switched with is_active and never destroyed. Only
+      # declared keys are switched. A row whose key nobody declares (an
+      # orphan) is never switched; `remove_custom_permissions: { "<key>" =>
+      # "1" }` marks it for destruction, and only such a row: a declared
+      # key's row is never removed here. Nothing changes in a locked set, on
+      # a Resource page, or while the table is missing.
       class CustomPermissions < Base
         def call
           return [] unless changeable?
 
-          section('custom_permissions').filter_map do |key, value|
-            next unless PermissionForge.custom_permissions.declared?(key)
-
-            on = truthy?(value)
-            row = rows[key]
-            row ? switch(row, on) : (build(key) if on)
-          end
+          switches + removals
         end
 
         private
@@ -34,6 +30,28 @@ module PermissionForge
         # The set's stored rows by key.
         def rows
           @rows ||= permission_set.custom_permissions.index_by(&:key)
+        end
+
+        def switches
+          section('custom_permissions').filter_map do |key, value|
+            next unless PermissionForge.custom_permissions.declared?(key)
+
+            on = truthy?(value)
+            row = rows[key]
+            row ? switch(row, on) : (build(key) if on)
+          end
+        end
+
+        # The orphan rows the request removes (ChangeSet#apply! destroys a
+        # record marked for destruction).
+        def removals
+          section('remove_custom_permissions').filter_map do |key, value|
+            row = rows[key]
+            next unless row && truthy?(value) && !row.declared?
+
+            row.mark_for_destruction
+            change(kind: :remove_custom_permission, record: row, attribute: 'is_active', from: row.is_active, to: nil)
+          end
         end
 
         def switch(row, on)

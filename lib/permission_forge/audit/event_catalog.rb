@@ -104,7 +104,8 @@ module PermissionForge
 
       %w[erasure.performed consent.withdrawn cleanup.expired_assignments cache.cleared cache.settled]
         .each { |name| register(name, category: 'system', cache: true) }
-      %w[audit.purged audit.settings_observed report.generated].each { |name| register(name, category: 'system') }
+      %w[audit.purged audit.settings_observed report.generated cleanup.orphan_custom_permissions]
+        .each { |name| register(name, category: 'system') }
 
       %w[admin.effective_access_viewed audit.viewed audit.exported admin.auth_failed api.auth_failed admin.lock_refused]
         .each { |name| register(name, category: 'admin') }

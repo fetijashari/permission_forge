@@ -25,7 +25,9 @@ module PermissionForge
         'permission_forge:cache:clear' => { event: 'cache.cleared', env: {} },
         'permission_forge:cleanup_expired_assignments' => { event: 'cleanup.expired_assignments', env: {} },
         'permission_forge:erasure' => { event: 'erasure.performed', env: { 'DRY_RUN' => 'false' } },
-        'permission_forge:audit_events:purge' => { event: 'audit.purged', env: {} }
+        'permission_forge:audit_events:purge' => { event: 'audit.purged', env: {} },
+        'permission_forge:custom_permissions:purge_orphans' => { event: 'cleanup.orphan_custom_permissions',
+                                                                 env: { 'DRY_RUN' => 'false' } }
       }.freeze
 
       # Event data keys the output carries without a line of their own.
@@ -66,6 +68,11 @@ module PermissionForge
           create_permission_set_user(user: @user, permission_set: create_permission_set(name: "Rake #{SecureRandom.hex(2)}"))
         end,
         'permission_forge:erasure' => -> { ENV['USER_ID'] = @user.id.to_s },
+        'permission_forge:custom_permissions:purge_orphans' => lambda do
+          PermissionForge.configure { |config| config.custom_permission 'reports.retired.view' }
+          @set.custom_permissions.create!(key: 'reports.retired.view')
+          PermissionForge.reset_custom_permissions!
+        end,
         'permission_forge:audit_events:purge' => lambda do
           PermissionForge.configuration.audit_retention_period = 30.days
           PermissionForge::AuditEvent.unscoped.where(event: 'assignment.granted').update_all(occurred_at: 40.days.ago)

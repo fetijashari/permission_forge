@@ -215,6 +215,21 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Home and the attention count work without the table -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Effective access lists the keys a person holds or is blocked from, with the sets that decide -->
   <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a person with only custom permissions is not told they have no access -->
+- **Rows of custom permission keys nobody declares can be removed.** In a set's Custom permissions tab, tick Remove
+  on such a row and Review and save deletes it (asking `admin_change_authorization` `:destroy` of the stored row; a
+  locked set refuses it), and `bin/rails permission_forge:custom_permissions:purge_orphans` removes every one: a dry
+  run that lists the rows and the count unless `DRY_RUN=false`, tenant-aware, idempotent, never a declared key's
+  row. Each row removed writes `permission_set_custom_permission.destroyed`; the task's run writes one
+  `cleanup.orphan_custom_permissions` (`Services::OrphanCustomPermissionPurger`). The Home card links to the tab and
+  names both ways ([In the admin](docs/custom-permissions.md#in-the-admin)).
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Review and save lists a removed orphan row, and saving removes it with its destroy event -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a declared key’s row is never removed, nor a row of a locked set -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#an orphan custom permission row removed in the set editor asks :destroy of the stored row; a refusal keeps it -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#by default a dry run: lists each orphan row and the count, removes nothing, writes no event -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#DRY_RUN=false removes the orphan rows only, each through the model with its event, then one summary -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#a second run finds nothing and writes nothing: the purge is idempotent -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#a declared key is never removed, also one declared again after the run listed its row -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#with a tenant current, only that tenant’s orphan rows; with none, every tenant’s -->
 - **The switch between granting and muting lists the custom permissions whose meaning flips.** Its confirmation page
   names each key the set holds active and the application declares: granted now and taken away after the switch, or
   the other way round.

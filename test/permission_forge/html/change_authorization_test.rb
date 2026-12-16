@@ -362,6 +362,25 @@ module PermissionForge
         assert row.reload.is_active
       end
 
+      test 'an orphan custom permission row removed in the set editor asks :destroy of the stored row; a refusal keeps it' do
+        PermissionForge.configure { |config| config.custom_permission 'reports.retired.view' }
+        row = @set.custom_permissions.create!(key: 'reports.retired.view')
+        PermissionForge.reset_custom_permissions!
+        params = { pf: { remove_custom_permissions: { 'reports.retired.view' => '1' } } }
+        refuse(:destroy)
+
+        patch pf("#{instance_exec(&SET)}/apply"), params: params
+
+        assert_equal I18n.t('permission_forge.flash.change_not_authorized'), flash[:alert]
+        assert PermissionForge::PermissionSetCustomPermission.exists?(row.id)
+        @calls.clear
+        allow_all
+        patch pf("#{instance_exec(&SET)}/apply"), params: params
+        assert_requests [[:update, @set], [:destroy, row]]
+        assert @calls.last.last.frozen?, 'the stored row, read again and frozen'
+        assert_not PermissionForge::PermissionSetCustomPermission.exists?(row.id)
+      end
+
       test 'a create hands the hook a frozen copy of the posted record' do
         allow_all
         post pf("#{instance_exec(&SET)}/resources/Customer/actions"),
