@@ -155,12 +155,15 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   `custom_permission` (the key), and is stored as `action.denied` (`via: custom_permission_guard`,
   `data.custom_permission`, no model); nobody signed in is refused with `reason: :nil_user_denied`, as by the action
   guard, whatever `nil_user_strategy` says. Subclasses
-  inherit the declarations. The view helper `custom_permission?(key)` (`PermissionForge::CustomPermissionHelper`)
+  inherit the declarations. An `only:` / `except:` naming an action the controller lacks raises under
+  `raise_on_missing_callback_actions` and otherwise covers every action (never leaves one open). The view helper `custom_permission?(key)` (`PermissionForge::CustomPermissionHelper`)
   answers the same decision, and `PermissionForge::CustomPermissions::Guard.call` the full one
   ([Guarding a controller](docs/custom-permissions.md#guarding-a-controller)).
   <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a holder of the key runs the action -->
   <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a person without the key is refused with :custom_permission_denied and the key -->
   <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#nobody signed in is refused, whatever nil_user_strategy and action_guard_nil_user_strategy say -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#an only: naming an action the controller lacks raises under raise_on_missing_callback_actions -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#without that setting, an only: naming an action the controller lacks covers every action: refused, never open -->
   <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#every declaration that covers the action must be held -->
   <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a key nobody declared raises when the controller loads, under :raise -->
   <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a malformed key raises ArgumentError when the controller loads, under either strategy -->

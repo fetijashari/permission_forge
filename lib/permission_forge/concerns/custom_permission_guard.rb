@@ -65,11 +65,35 @@ module PermissionForge
       # @raise [PermissionForge::ActionNotAuthorizedError] when the current
       #   user does not hold a custom permission the action requires
       def pf_require_custom_permissions!
-        requirements = self.class.pf_custom_permission_requirements.select { |requirement| requirement.applies_to?(action_name) }
+        actions = self.class.action_methods
+        all = self.class.pf_custom_permission_requirements
+        pf_check_custom_permission_actions!(all, actions)
+        requirements = all.select { |requirement| requirement.applies_to?(action_name, actions) }
         return if requirements.empty?
 
         user = PermissionForge.current_user
         requirements.each { |requirement| pf_require_custom_permission!(requirement.key, user) }
+      end
+
+      # An `only:` or `except:` naming an action the controller does not
+      # have is a typo that would leave an action open. Under Rails'
+      # `raise_on_missing_callback_actions` it raises, as Rails does for a
+      # callback's own `only:`; otherwise the requirement covers every action
+      # (Requirement#applies_to?), so the typo refuses rather than opens.
+      #
+      # @raise [AbstractController::ActionNotFound]
+      def pf_check_custom_permission_actions!(requirements, actions)
+        return unless self.class.respond_to?(:raise_on_missing_callback_actions) && self.class.raise_on_missing_callback_actions
+
+        requirements.each do |requirement|
+          missing = requirement.missing_actions(actions).first
+          next unless missing
+
+          raise AbstractController::ActionNotFound.new(
+            "The #{missing} action could not be found for require_custom_permission #{requirement.key.inspect} " \
+            "in #{self.class.name}", self, missing
+          )
+        end
       end
 
       def pf_require_custom_permission!(key, user)

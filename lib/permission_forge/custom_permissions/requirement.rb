@@ -36,15 +36,29 @@ module PermissionForge
       end
 
       # Whether the requirement covers the controller action `action_name`.
+      # An `only:` that names an action the controller does not have (a
+      # typo: `only: :exprot`) would leave the action it meant open: such a
+      # requirement covers every action (fail closed) when `actions` is
+      # given.
       #
       # @param action_name [String, Symbol]
+      # @param actions [Enumerable<String>, nil] the controller's action names
       # @return [Boolean]
-      def applies_to?(action_name)
+      def applies_to?(action_name, actions = nil)
         name = action_name.to_s
-        return only.include?(name) if only
+        return only.include?(name) || (actions && missing_actions(actions).any?) if only
         return !except.include?(name) if except
 
         true
+      end
+
+      # The names in `only:` / `except:` that are not among `actions`.
+      #
+      # @param actions [Enumerable<String>] the controller's action names
+      # @return [Array<String>]
+      def missing_actions(actions)
+        names = only || except || []
+        names.reject { |name| actions.include?(name) }
       end
 
       # The key as the registry holds it, checked when the controller loads.

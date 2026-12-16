@@ -31,6 +31,8 @@ module PermissionForge
 
           def self.name = 'SalesDashboardsController'
 
+          %i[index show export download].each { |action| define_method(action) { head(:ok) } }
+
           class_eval(&) if block_given?
         end
       end
@@ -160,6 +162,27 @@ module PermissionForge
         assert_equal :ran, run_guard(controller, 'index')
         assert_raises(PermissionForge::ActionNotAuthorizedError) { run_guard(controller, 'export') }
         assert_raises(PermissionForge::ActionNotAuthorizedError) { run_guard(controller, 'download') }
+      end
+
+      test 'an only: naming an action the controller lacks raises under raise_on_missing_callback_actions' do
+        controller = guarded { require_custom_permission EXPORT, only: :exprot }
+        was = ActionController::Base.raise_on_missing_callback_actions
+        ActionController::Base.raise_on_missing_callback_actions = true
+
+        error = assert_raises(AbstractController::ActionNotFound) { run_guard(controller, 'export') }
+        assert_includes error.message, 'exprot'
+        assert_raises(AbstractController::ActionNotFound) { run_guard(guarded { require_custom_permission EXPORT, except: :indx }, 'index') }
+      ensure
+        ActionController::Base.raise_on_missing_callback_actions = was
+      end
+
+      test 'without that setting, an only: naming an action the controller lacks covers every action: refused, never open' do
+        controller = guarded { require_custom_permission EXPORT, only: :exprot }
+
+        assert_raises(PermissionForge::ActionNotAuthorizedError) { run_guard(controller, 'export') }
+        assert_raises(PermissionForge::ActionNotAuthorizedError) { run_guard(controller, 'index') }
+        grant(EXPORT)
+        assert_equal :ran, run_guard(controller, 'export')
       end
 
       test 'except: covers every action but the named ones' do

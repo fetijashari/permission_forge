@@ -251,6 +251,11 @@ action must be held: `export` above needs both keys.
   default), so a typo stops the application from booting (or the test from loading the controller). Under `:deny` the
   controller loads and every request to it is refused, with the `unknown_custom_permission` warning. `only:` together
   with `except:`, or a list that names no action, raises `ArgumentError`.
+- **An `only:` or `except:` naming an action the controller does not have** (a typo, `only: :exprot`) is caught on
+  the first request: under Rails' `raise_on_missing_callback_actions` (on by default in development and test for
+  applications created with Rails 7.1 or later) it raises `AbstractController::ActionNotFound`, as Rails does for a
+  callback's own `only:`; without it, the declaration covers every action of the controller, so the typo refuses
+  instead of leaving the action it meant open.
 - **A refusal raises `PermissionForge::ActionNotAuthorizedError`**, the error of the
   [action guard](controller-actions.md), with `reason` `:custom_permission_denied` (`:nil_user_denied` when nobody
   is signed in), the key in `custom_permission`, `user` (nil when nobody is signed in) and `controller_path`;
