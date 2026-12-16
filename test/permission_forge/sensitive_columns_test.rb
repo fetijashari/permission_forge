@@ -9,17 +9,6 @@ module PermissionForge
   # on. The admin (presets, Sync, the Fields tab, Home), the field generator,
   # the GDPR audit and the boot warning all ask it (decision_parity_test).
   class SensitiveColumnsTest < ActiveSupport::TestCase
-    setup do
-      @deprecator = PermissionForge.deprecator
-      @saved_behavior = @deprecator.behavior
-      @warnings = []
-      @deprecator.behavior = ->(message, *) { @warnings << message }
-    end
-
-    teardown do
-      @deprecator.behavior = @saved_behavior
-    end
-
     test 'matches gdpr patterns with the alternative that matched, its strategy and the source' do
       match = SensitiveColumns.new.match('national_id')
 
@@ -102,10 +91,13 @@ module PermissionForge
       assert_nil SensitiveColumns.new(configuration: configuration).match('email')
     end
 
-    test 'PermissionForge::Admin::SensitiveColumns is a deprecated name for the same class' do
-      assert_same PermissionForge::SensitiveColumns, PermissionForge::Admin::SensitiveColumns
-      assert_equal 1, @warnings.size
-      assert_match(/PermissionForge::Admin::SensitiveColumns is deprecated! Use PermissionForge::SensitiveColumns instead/, @warnings.first)
+    # Deprecated in 0.15, removed in 0.16. A lexical SensitiveColumns inside
+    # the Admin namespace still finds this class; the qualified old name does not.
+    test 'PermissionForge::Admin::SensitiveColumns is gone: the old name raises NameError' do
+      assert_not PermissionForge::Admin.const_defined?(:SensitiveColumns, false)
+      error = assert_raises(NameError) { PermissionForge::Admin.const_get(:SensitiveColumns, false) }
+      assert_match 'SensitiveColumns', error.message
+      assert_raises(NameError) { Object.const_get('PermissionForge::Admin::SensitiveColumns') }
     end
   end
 end

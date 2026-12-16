@@ -42,11 +42,6 @@ module OneDefinition
                    'the level edits of existing rows (FieldLevels) assign flags; a new row goes through the builder'],
                   ['lib/permission_forge/admin/change_set_parts/field_edit.rb', /@field\.assign_attributes\(FieldLevel\.flags_for\(level/,
                    'the field drawer changes the level of an existing row; a new row goes through the builder']],
-      fixture: 'field.assign_attributes(FieldLevel.flags_for(level, muting: false))' },
-    # No canonical file: the alias is declared by name in a string
-    # (deprecate_constant), which the scanner blanks.
-    { name: 'the deprecated PermissionForge::Admin::SensitiveColumns is not used by the gem itself',
-      globs: GEM_CODE, needle: /Admin::SensitiveColumns/, canonical: [], allowlist: [],
-      fixture: 'match = PermissionForge::Admin::SensitiveColumns.new.match(key)' }
+      fixture: 'field.assign_attributes(FieldLevel.flags_for(level, muting: false))' }
   ].freeze
 end

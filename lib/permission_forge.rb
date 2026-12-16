@@ -500,7 +500,6 @@ require_relative 'permission_forge/rls'
 
 # Admin UI support (read models + batched edits for the built-in admin screens)
 require_relative 'permission_forge/admin/field_level'
-require_relative 'permission_forge/admin/sensitive_columns'
 require_relative 'permission_forge/admin/model_catalog'
 require_relative 'permission_forge/admin/person_label'
 require_relative 'permission_forge/admin/state_label'

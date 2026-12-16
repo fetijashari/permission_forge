@@ -62,6 +62,8 @@ with `config.active_support.deprecation = :raise` first: whatever raises is on t
   `config.api_stats_authorization = ->(controller) { … }` ([Dashboard Stats](admin-api.md#dashboard-stats)), or
   `config.api_stats_require_admin = false` to open the stats to every caller `api_auth` admits. Until then the stats
   are a 403.
+- **`PermissionForge::Admin::SensitiveColumns`.** Use `PermissionForge::SensitiveColumns`, the same class; the
+  old name raises `NameError`.
 
 ## Upgrading to 0.15
 

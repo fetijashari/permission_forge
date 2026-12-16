@@ -331,6 +331,9 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   `api_authorization_unset` note no longer mentions the flag.
   <!-- pin: test/permission_forge/api/dashboard_controller_test.rb#an @admin set by api_auth no longer allows the stats -->
   <!-- pin: test/permission_forge/services/security_audit_test.rb#an API with api_auth whose authorization lambdas are unset gets an info note naming each and what it guards -->
+- **`PermissionForge::Admin::SensitiveColumns`** (deprecated in 0.15): use `PermissionForge::SensitiveColumns`, the
+  same class. **BREAKING** for a host that still names the old constant: it now raises `NameError`.
+  <!-- pin: test/permission_forge/sensitive_columns_test.rb#PermissionForge::Admin::SensitiveColumns is gone: the old name raises NameError -->
 
 ### Fixed
 
@@ -1870,7 +1873,7 @@ read a masked model before sign-in).
   <!-- pin: test/permission_forge/api/dashboard_controller_test.rb#with api_stats_authorization set, @admin no longer decides -->
 - **`PermissionForge::Admin::SensitiveColumns`** — use `PermissionForge::SensitiveColumns`; the old constant answers
   with the new class and warns through `PermissionForge.deprecator`. Removed in 0.16.
-  <!-- pin: test/permission_forge/sensitive_columns_test.rb#PermissionForge::Admin::SensitiveColumns is a deprecated name for the same class -->
+  <!-- pin: test/permission_forge/sensitive_columns_test.rb#PermissionForge::Admin::SensitiveColumns is gone: the old name raises NameError -->
 - **`pf_time_ago`** (`ApplicationHelper`): it read Rails' `datetime.distance_in_words` keys, English without
   rails-i18n; it now answers as `pf_relative` and warns once through `PermissionForge.deprecator`. Removed in 0.16.
   <!-- pin: test/permission_forge/helpers/application_helper_test.rb#pf_time_ago is deprecated and reads as pf_relative -->
