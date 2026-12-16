@@ -56,6 +56,7 @@ module PermissionForge
       ['lib/permission_forge/services/resource_field_generator.rb', /Rails\.logger&\.warn\("\[PermissionForge\] \#\{@resource\.name\} names no model/,
        "#{REQUEST_TIME} (field generation for a Resource whose name is no loadable model)"],
       ['lib/tasks/permission_forge_audit_events.rake', /warn "Refused: /, RAKE_ANSWER],
+      ['lib/tasks/permission_forge_custom_permissions.rake', /warn "Refused: /, RAKE_ANSWER],
       ['lib/tasks/permission_forge.rake', /warn "FAIL_ON must be one of/, RAKE_ANSWER],
       ['lib/tasks/permission_forge.rake', /warn "Failing: /, RAKE_ANSWER],
       ['lib/tasks/permission_forge_gdpr.rake', /warn message/, RAKE_ANSWER],
