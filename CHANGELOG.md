@@ -321,6 +321,13 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   whole set.
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a Resource page saves its own Resource only: never the set header or another Resource -->
 
+### Fixed
+
+- **A dup of a row the copy services made is checked like any new row.** The copy marker (which lets a copy keep a
+  value stored before a check existed) was copied by Ruby's `dup` too, so a `dup` of an unsaved copy skipped those
+  checks; it now starts unmarked.
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a dup of a copy is a bare dup: it does not inherit the copy marker past the checks -->
+
 ### Security
 
 - **Anyone who passed the admin authentication could change any Permission Set, one they hold included**: widen it,

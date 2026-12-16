@@ -171,6 +171,23 @@ module PermissionForge
       assert_not copy.save(validate: false), 'nor past the validations'
     end
 
+    test 'a dup of a copy is a bare dup: it does not inherit the copy marker past the checks' do
+      orphan = @set.custom_permissions.create!(key: OTHER)
+      PermissionForge.reset_custom_permissions!
+      PermissionForge.configure { |config| config.custom_permission KEY }
+      other = create_permission_set(name: 'Other')
+      copy = orphan.dup
+      copy.send(:pf_copy_of, orphan)
+      copy.assign_attributes(uuid: SecureRandom.uuid, permission_set: other)
+      assert copy.valid?, 'the copy itself keeps its original\'s key'
+
+      second = copy.dup
+      second.assign_attributes(uuid: SecureRandom.uuid, permission_set: create_permission_set(name: 'Third'))
+
+      assert_not second.save
+      assert second.errors.of_kind?(:key, :undeclared)
+    end
+
     test 'a dup of an unsaved row is checked: it cannot carry a malformed key' do
       unsaved = PermissionSetCustomPermission.new(permission_set: @set, key: 'Not A Key!')
       assert_not unsaved.valid?

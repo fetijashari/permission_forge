@@ -38,6 +38,15 @@ module PermissionForge
 
       private
 
+      # A dup of a copy is a bare dup: it starts unmarked, as #pf_copy_of
+      # never saw it (Ruby's dup copies instance variables, the marker
+      # included).
+      def initialize_dup(other)
+        super
+        @pf_copied = nil
+        @pf_copy_notes = nil
+      end
+
       # Marks this new row as the copy of a stored original. Private: only
       # Services::Clonable marks a copy (through send): while an attribute keeps the original's
       # value, its check-on-change validations are not due. An original that
@@ -49,11 +58,13 @@ module PermissionForge
         return unless new_record? && original.persisted?
 
         @pf_copied = original.attributes.slice(*pf_copied_attributes).freeze
-        pf_copied_from(original)
+        @pf_copy_notes = pf_copied_from(original)
       end
 
-      # A model's own record of what it copied (a hook, after #pf_copy_of).
-      def pf_copied_from(_original); end
+      # A model's own record of what it copied (a hook, after #pf_copy_of):
+      # what it returns is kept in @pf_copy_notes, which a dup forgets with
+      # the marker.
+      def pf_copied_from(_original) = nil
 
       # Whether this row is a copy and each attribute still holds what the
       # original held: a check-on-change validation is not due for it.

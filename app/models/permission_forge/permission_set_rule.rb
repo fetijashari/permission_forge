@@ -123,11 +123,9 @@ module PermissionForge
     # reports both. So is one whose operator, join type, field name or value
     # a check made since refuses (KeepsCopiedValues).
     #
-    # The column and value the copy names as its original did (#pf_copy_of).
-    def pf_copied_from(_original)
-      @copied_column = column_parts
-      @copied_value = value_parts
-    end
+    # The column and value the copy names as its original did (#pf_copy_of),
+    # kept as @pf_copy_notes (KeepsCopiedValues; a dup forgets them).
+    def pf_copied_from(_original) = { column: column_parts, value: value_parts }.freeze
 
     # What the rule names a column by: the name, its path, the join type (nil,
     # blank and 'filter' are one filter: the admin writes nil) and the model
@@ -159,7 +157,8 @@ module PermissionForge
     # its other attributes (it matches nothing; the audit reports it). A copy
     # keeps its original's value.
     def value_check_due?
-      return false if @copied_value && @copied_value == value_parts
+      copied = @pf_copy_notes&.fetch(:value)
+      return false if copied && copied == value_parts
 
       new_record? || will_save_change_to_field_value? || will_save_change_to_operator? || column_parts != column_parts_was
     end
@@ -180,7 +179,8 @@ module PermissionForge
     # a missing column stays editable in its other attributes (it matches
     # nothing; the audit reports it). A copy onto another model's Resource is checked.
     def column_check_due?
-      return false if @copied_column && @copied_column == column_parts
+      copied = @pf_copy_notes&.fetch(:column)
+      return false if copied && copied == column_parts
 
       new_record? || column_parts != column_parts_was
     end
@@ -209,7 +209,8 @@ module PermissionForge
       return false unless join_rule?
 
       parts = column_parts.drop(1)
-      return false if @copied_column && @copied_column.drop(1) == parts
+      copied = @pf_copy_notes&.fetch(:column)
+      return false if copied && copied.drop(1) == parts
 
       new_record? || parts != column_parts_was.drop(1)
     end
