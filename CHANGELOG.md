@@ -6,6 +6,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-16
+
 ### Added
 
 - **Custom permissions can be declared: permissions that belong to no model.** `config.custom_permission
