@@ -21,8 +21,7 @@
           <div class="pf-card__row pf-card__row--top">
             <div class="pf-stack pf-stack--tight pf-grow">
               <label class="pf-row pf-row--tight" for="<%= id %>">
-                <%= pf_custom_permission_label(entry.key) %>
-                <% if entry.label != entry.key %><code class="pf-mono-key"><%= entry.key %></code><% end %>
+                <%= pf_custom_permission_label_and_key(entry.key) %>
               </label>
               <% if entry.description %><span class="pf-fs-13 pf-text-2" data-pf-host-data><%= entry.description %></span><% end %>
             </div>

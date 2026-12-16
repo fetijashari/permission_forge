@@ -121,14 +121,12 @@
   <% if @custom_permissions.any? %>
     <section class="pf-card" aria-labelledby="pf-eff-custom">
       <div class="pf-card__header"><h2 class="pf-h2" id="pf-eff-custom"><%= t('.custom_permissions') %></h2></div>
-      <% registry = PermissionForge.custom_permissions %>
       <% @custom_permissions.each do |custom| %>
         <% outcome = custom.outcome %>
         <div class="pf-card__row pf-card__row--top">
           <div class="pf-stack pf-stack--tight pf-grow">
             <span class="pf-row pf-row--tight">
-              <%= pf_custom_permission_label(custom.key) %>
-              <% if registry.declared?(custom.key) && registry.fetch(custom.key).label != custom.key %><code class="pf-mono-key"><%= custom.key %></code><% end %>
+              <%= pf_custom_permission_label_and_key(custom.key) %>
             </span>
             <span class="pf-fs-12 pf-text-3">
               <% granting = pf_markup_sentence(outcome.granted_by.map { |set| pf_host_data(pf_record_name(set)) }) %>

@@ -38,6 +38,18 @@ module PermissionForge
       label.nil? || label == key ? tag.code(key, class: 'pf-mono-key') : pf_host_data(label)
     end
 
+    # The label of a custom permission key, then the key itself in <code>
+    # when the two differ: what a list of keys shows, so the key the code
+    # checks is always visible. An orphan, or a key with no label of its
+    # own, shows the key once.
+    def pf_custom_permission_label_and_key(key)
+      registry = PermissionForge.custom_permissions
+      label = registry.fetch(key).label if registry.declared?(key)
+      return pf_custom_permission_label(key) if label.nil? || label == key
+
+      safe_join([pf_host_data(label), ' ', tag.code(key, class: 'pf-mono-key')])
+    end
+
     # The label of a custom permission key as plain text: the declared label
     # (or translation), else the key.
     def pf_custom_permission_text(key)
