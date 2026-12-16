@@ -37,7 +37,7 @@ module PermissionForge
       models = PermissionForge::TestModels.all
 
       assert_equal PermissionForge::MODEL_NAMES.map { |name| "PermissionForge::#{name}" }, models.map(&:name)
-      assert_equal 9, models.size
+      assert_equal 10, models.size
     end
 
     test 'the user association of an assignment is the configured user class, declared once' do
@@ -52,7 +52,7 @@ module PermissionForge
     test 'created_by and updated_by are the configured audit user class on every audited model' do
       audited = PermissionForge::TestModels.all.select { |m| m.include?(PermissionForge::Concerns::HasAuditTrail) }
 
-      assert_equal 8, audited.size, 'every model but AuditEvent carries the audit trail'
+      assert_equal 9, audited.size, 'every model but AuditEvent carries the audit trail'
       audited.each do |model|
         %i[created_by updated_by].each do |name|
           assert_equal PermissionForge.configuration.audit_user_class, model.reflect_on_association(name).class_name,

@@ -142,8 +142,8 @@ module PermissionForge
         without = render_template('migration.rb.tt', migration_version: '[7.1]', table_prefix: 'permission_forge_',
                                                      tenant_column: nil)
 
-        assert_equal 9, with_tenant.scan(/t\.bigint\s+:account_id/).size
-        assert_equal 9, with_tenant.scan(/t\.index\s+:account_id/).size
+        assert_equal 10, with_tenant.scan(/t\.bigint\s+:account_id/).size
+        assert_equal 10, with_tenant.scan(/t\.index\s+:account_id/).size
         assert_no_match(/account_id/, without)
         assert RubyVM::InstructionSequence.compile(with_tenant)
       end

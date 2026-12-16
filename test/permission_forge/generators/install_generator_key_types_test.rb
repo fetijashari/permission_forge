@@ -44,8 +44,8 @@ module PermissionForge
         rendered = render_install_template('migration.rb.tt', user_id_type: 'uuid')
 
         assert_equal 2, rendered.scan('t.references :user, null: false, type: :uuid').size
-        assert_equal 8, rendered.scan(/t\.uuid\s+:created_by_id/).size
-        assert_equal 8, rendered.scan(/t\.uuid\s+:updated_by_id/).size
+        assert_equal 9, rendered.scan(/t\.uuid\s+:created_by_id/).size
+        assert_equal 9, rendered.scan(/t\.uuid\s+:updated_by_id/).size
         assert_no_match(/t\.bigint\s+:(?:created|updated)_by_id/, rendered)
         # the audit log's user references (reviewer, acknowledger) follow the user key too
         assert_match(/t\.uuid\s+:reviewed_by_id/, rendered)
@@ -56,8 +56,8 @@ module PermissionForge
       test 'the migration types the tenant column with the tenant id type' do
         rendered = render_install_template('migration.rb.tt', tenant_column: 'account_id', tenant_id_type: 'uuid')
 
-        assert_equal 9, rendered.scan(/t\.uuid\s+:account_id/).size # 8 permission tables + audit_events
-        assert_equal 9, rendered.scan(/t\.index\s+:account_id/).size
+        assert_equal 10, rendered.scan(/t\.uuid\s+:account_id/).size # 9 permission tables + audit_events
+        assert_equal 10, rendered.scan(/t\.index\s+:account_id/).size
         assert RubyVM::InstructionSequence.compile(rendered)
       end
 
@@ -65,8 +65,8 @@ module PermissionForge
         rendered = render_install_template('migration.rb.tt', tenant_column: 'account_id')
 
         assert_equal 2, rendered.scan('t.references :user, null: false, type: :bigint').size
-        assert_equal 16, rendered.scan(/t\.bigint\s+:(?:created|updated)_by_id/).size
-        assert_equal 9, rendered.scan(/t\.bigint\s+:account_id/).size
+        assert_equal 18, rendered.scan(/t\.bigint\s+:(?:created|updated)_by_id/).size
+        assert_equal 10, rendered.scan(/t\.bigint\s+:account_id/).size
       end
 
       private

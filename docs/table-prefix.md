@@ -1,6 +1,6 @@
 # Table Name Prefix
 
-PermissionForge creates 9 database tables: the 8 permission tables and the audit log. By default, all tables are prefixed with `permission_forge_` to avoid collisions with your application's existing tables.
+PermissionForge creates 10 database tables: the 9 permission tables and the audit log. By default, all tables are prefixed with `permission_forge_` to avoid collisions with your application's existing tables.
 
 ## Default Table Names
 
@@ -14,6 +14,7 @@ PermissionForge creates 9 database tables: the 8 permission tables and the audit
 | ResourceField | `permission_forge_resource_fields` |
 | ResourceAction | `permission_forge_resource_actions` |
 | PermissionSetRule | `permission_forge_permission_set_rules` |
+| PermissionSetCustomPermission | `permission_forge_permission_set_custom_permissions` |
 | AuditEvent | `permission_forge_audit_events` |
 
 ## Choosing a Prefix During Installation
@@ -59,6 +60,7 @@ class RenamePermissionForgeTables < ActiveRecord::Migration[7.2]
     rename_table :permission_forge_resource_fields, :pf_resource_fields
     rename_table :permission_forge_resource_actions, :pf_resource_actions
     rename_table :permission_forge_permission_set_rules, :pf_permission_set_rules
+    rename_table :permission_forge_permission_set_custom_permissions, :pf_permission_set_custom_permissions
     rename_table :permission_forge_permission_set_users, :pf_permission_set_users
     rename_table :permission_forge_permission_set_groups, :pf_permission_set_groups
     rename_table :permission_forge_permission_set_group_users, :pf_permission_set_group_users
@@ -71,7 +73,7 @@ Only table names carry the prefix. Foreign-key columns are always `permission_se
 
 ## How It Works
 
-All 9 models use dynamic `def self.table_name` methods instead of static `self.table_name =` assignments:
+All 10 models use dynamic `def self.table_name` methods instead of static `self.table_name =` assignments:
 
 ```ruby fragment
 # app/models/permission_forge/permission_set.rb
@@ -95,7 +97,7 @@ Use an empty prefix (`''`) when:
 - You prefer shorter table and column names
 - You're the only gem using these table names
 
-**Warning:** Without a prefix, ensure your app doesn't already have tables named `resources`, `permission_sets`, `resource_fields`, `resource_actions`, `permission_set_rules`, `permission_set_users`, `permission_set_groups`, `permission_set_group_users` or `audit_events`.
+**Warning:** Without a prefix, ensure your app doesn't already have tables named `resources`, `permission_sets`, `resource_fields`, `resource_actions`, `permission_set_rules`, `permission_set_custom_permissions`, `permission_set_users`, `permission_set_groups`, `permission_set_group_users` or `audit_events`.
 
 ## Foreign Keys
 

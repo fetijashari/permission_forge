@@ -119,7 +119,9 @@ module PermissionForge
         'ResourceField' => [->(t) { t.send(:create_resource_field, resource: t.atomic_resource, name: 'domain') }, { label: 'Web' }],
         'ResourceAction' => [->(t) { t.send(:create_resource_action, resource: t.atomic_resource, name: 'archive') }, { label: 'Archive' }],
         'PermissionSetRule' => [->(t) { t.send(:create_permission_set_rule, permission_set: t.atomic_set, resource: t.atomic_resource) },
-                                { name: 'Renamed' }]
+                                { name: 'Renamed' }],
+        'PermissionSetCustomPermission' => [->(t) { t.send(:create_permission_set_custom_permission, permission_set: t.atomic_set) },
+                                            { is_active: false }]
       }.freeze
 
       def atomic_user = @atomic_user ||= create_user(name: 'Atomic user')

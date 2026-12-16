@@ -154,7 +154,8 @@ module PermissionForge
           'PermissionSet' => [@granting, @muting], 'Resource' => [@resource, @muting_resource],
           'ResourceField' => [@fields[:email], @fields[:supplier_id], @muting_field], 'ResourceAction' => [@action],
           'PermissionSetRule' => [@filter_rule, @join_rule], 'PermissionSetUser' => [@assignment, @muting_assignment],
-          'PermissionSetGroup' => [@group], 'PermissionSetGroupUser' => [@membership]
+          'PermissionSetGroup' => [@group], 'PermissionSetGroupUser' => [@membership],
+          'PermissionSetCustomPermission' => [@custom_permission, @muting_custom_permission]
         }
       end
 
@@ -192,6 +193,7 @@ module PermissionForge
         @join_rule = create_permission_set_rule(permission_set: @granting, resource: @resource, name: 'Supplier owner',
                                                 field_name: 'owner_id', field_value: 'current_user', include_nulls: false,
                                                 join_type: 'joins', field_accessor_path: 'supplier')
+        @custom_permission = create_permission_set_custom_permission(permission_set: @granting)
         @orders = create_resource(permission_set: @granting, name: 'PfVariantOrder', read_access: true)
         create_resource_field(resource: @orders, name: 'owner_id', read_access: true)
       end
@@ -200,6 +202,7 @@ module PermissionForge
         @muting = create_permission_set(name: 'Lockdown', is_muting: true, allowed_ips: '10.0.0.0/8')
         @muting_resource = create_resource(permission_set: @muting, read_access: false)
         @muting_field = create_resource_field(resource: @muting_resource, name: 'domain', read_access: true, edit_access: true)
+        @muting_custom_permission = create_permission_set_custom_permission(permission_set: @muting, key: 'reports.monthly.export')
       end
 
       # The rows poisoned per model: the ones in effect for the user, in both
@@ -428,13 +431,21 @@ module PermissionForge
 
       def poison(record, attrs)
         original = record.attributes.slice(*attrs.keys)
-        record.update_columns(attrs)
+        write_columns(record, attrs)
         yield
       rescue ActiveRecord::StatementInvalid, ActiveModel::RangeError, RangeError
         # a value the database refuses: nothing to read
         nil
       ensure
-        record.update_columns(original)
+        write_columns(record, original)
+      end
+
+      # As SQL would: past the validations and past attr_readonly (the key
+      # and set of a custom permission row). In a savepoint, so a value the
+      # database refuses does not abort the test's transaction on PostgreSQL.
+      def write_columns(record, attrs)
+        record.class.transaction(requires_new: true) { record.class.unscoped.where(id: record.id).update_all(attrs) }
+        record.reload
       end
 
       def changed?(results)

@@ -80,6 +80,21 @@ module PermissionForge
         def locked? = !EditableLock.locked_record(rule).nil?
       end
 
+      # A custom permission row whose key no `config.custom_permission`
+      # declares any more (PermissionSetCustomPermission.undeclared_rows, the
+      # audit's undeclared_custom_permissions): it grants or mutes nothing
+      # now, and comes back as stored when the key is declared again.
+      UndeclaredCustomPermissionFinding = Struct.new(:row, :people_count, keyword_init: true) do
+        def permission_set = row.permission_set
+        def key = row.key
+
+        # An active row on a granting set: declaring the key again grants it
+        # again. A row whose set this tenant cannot see (written past the
+        # model for another tenant's set: the audit's
+        # custom_permissions_of_another_tenant) grants nobody anything.
+        def grants_again? = (row.is_active && permission_set && !permission_set.is_muting) == true
+      end
+
       def self.acknowledgement_supported? = PermissionForge::ResourceField.acknowledgement_supported?
 
       # The threshold of "due for review", in days: config.admin_stale_assignment_days,
@@ -107,7 +122,8 @@ module PermissionForge
       # order: the one list Home renders from (#cards).
       CARDS = { audit_findings: 'audit_card', broken_rules: 'broken_rules_card', privacy_findings: 'privacy_card',
                 unknown_mask_strategies: 'mask_strategies_card', broken_conditions: 'conditions_card',
-                secret_rules: 'secret_rules_card', unenforced_rules: 'rules_card', ending_soon: 'ending_card',
+                secret_rules: 'secret_rules_card', unenforced_rules: 'rules_card',
+                undeclared_custom_permissions: 'custom_permissions_card', ending_soon: 'ending_card',
                 expired: 'expired_card', stale: 'stale_card', tidy: 'tidy_card' }.freeze
 
       def total
@@ -168,6 +184,20 @@ module PermissionForge
           secrets = PermissionForge::SecretColumns.new(configuration: @configuration)
           rules_in_effect.select { |rule| secrets.rule?(rule) }.map do |rule|
             SecretRuleFinding.new(rule: rule, people_count: people_counts.fetch(rule.resource.permission_set_id, 0))
+          end
+        end
+      end
+
+      # --- Custom permissions nobody declares ------------------------------------
+
+      # Custom permission rows whose key nobody declares any more, in id
+      # order (the audit's undeclared_custom_permissions reads the same
+      # scope). None while the table is missing (the upgrade not run yet).
+      def undeclared_custom_permissions
+        @undeclared_custom_permissions ||= begin
+          model = PermissionForge::PermissionSetCustomPermission
+          (model.table? ? model.includes(:permission_set).undeclared_rows : []).map do |row|
+            UndeclaredCustomPermissionFinding.new(row: row, people_count: people_counts.fetch(row.permission_set_id, 0))
           end
         end
       end

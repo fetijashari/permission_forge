@@ -34,6 +34,17 @@ module PermissionForge
     has_many :resources, class_name: 'PermissionForge::Resource', dependent: :destroy, extend: Concerns::AuditedCollection
     has_many :permission_set_rules, class_name: 'PermissionForge::PermissionSetRule', dependent: :destroy,
                                     extend: Concerns::AuditedCollection
+    # The custom permissions the set holds (granted, or muted by a Muting
+    # Permission Set). Their table may not be there yet (code deployed
+    # before the migration), and with a current tenant even building this
+    # relation reads the table's columns: callers ask
+    # PermissionSetCustomPermission.table? first. Destroying a set does
+    # (the callback below, which runs before `dependent: :destroy`), so it
+    # never fails on a missing table.
+    before_destroy :no_custom_permissions_without_table
+    before_destroy :destroy_custom_permissions_of_other_tenants
+    has_many :custom_permissions, class_name: 'PermissionForge::PermissionSetCustomPermission', dependent: :destroy,
+                                  inverse_of: :permission_set, extend: Concerns::AuditedCollection
     has_many :permission_set_users, class_name: 'PermissionForge::PermissionSetUser', dependent: :destroy,
                                     inverse_of: :permission_set, extend: Concerns::AuditedCollection
     has_many :users, through: :permission_set_users, dependent: :destroy, extend: Concerns::AuditedCollection
@@ -210,6 +221,29 @@ module PermissionForge
     end
 
     private
+
+    # Without the table there is nothing to destroy: the association is
+    # marked loaded and empty, so `dependent: :destroy` asks no query.
+    def no_custom_permissions_without_table
+      return if PermissionForge::PermissionSetCustomPermission.table?
+
+      association(:custom_permissions).target = []
+    end
+
+    # Rows of another tenant that name this set (written past the model,
+    # which refuses them: the audit's custom_permissions_of_another_tenant)
+    # are not in the tenant-scoped association `dependent: :destroy` loads;
+    # left behind, they would block the delete (foreign key) or outlive the
+    # set. They go first, each through its callbacks (its destroy event).
+    def destroy_custom_permissions_of_other_tenants
+      model = PermissionForge::PermissionSetCustomPermission
+      column = model.shared_tenant_column
+      return unless column
+
+      PermissionForge::Concerns::AutoPermissionScoping.internally_suspended do
+        model.unscoped.where(permission_set_id: id).where.not(column => self[column]).find_each(&:destroy!)
+      end
+    end
 
     def normalize_allowed_ips
       self.allowed_ips = allowed_ip_list.join(',').presence

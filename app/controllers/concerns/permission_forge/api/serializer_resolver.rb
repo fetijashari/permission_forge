@@ -18,6 +18,7 @@ module PermissionForge
           resource: PermissionForge::Api::Serializers::ResourceSerializer,
           resource_field: PermissionForge::Api::Serializers::ResourceFieldSerializer,
           resource_action: PermissionForge::Api::Serializers::ResourceActionSerializer,
+          permission_set_custom_permission: PermissionForge::Api::Serializers::PermissionSetCustomPermissionSerializer,
           permission_set_rule: PermissionForge::Api::Serializers::PermissionSetRuleSerializer,
           permission_set_user: PermissionForge::Api::Serializers::PermissionSetUserSerializer,
           permission_set_group: PermissionForge::Api::Serializers::PermissionSetGroupSerializer,

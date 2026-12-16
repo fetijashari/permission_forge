@@ -53,6 +53,11 @@ module PermissionForge
         'api_auth_denied' => 'an api.auth_failed reason', 'api_auth_not_configured' => 'an api.auth_failed reason',
         'audit_log_not_authorized' => 'an auth_failed reason', 'no_read_access' => 'an access.denied reason',
         'conditional_sets_lenient' => 'a SecurityAudit finding', 'audit_hook_failures_logged' => 'a SecurityAudit finding',
+        'unknown_custom_permission' => 'a warning key (Warnings.emit)',
+        'custom_permission_tenant_mismatch' => 'a SecurityAudit finding',
+        'custom_permission_denied' => 'an action.denied reason (require_custom_permission)',
+        'nil_user_denied' => 'an action.denied reason (nobody signed in)',
+        'custom_permission_keys' => 'a key of cleanup.orphan_custom_permissions (and Services::CustomPermissionKeys)',
         'gdpr_defaults_off' => 'a SecurityAudit finding', 'audit_trail_off' => 'a SecurityAudit finding',
         'nil_user_bypass' => 'a SecurityAudit finding', 'action_guard_missing' => 'a SecurityAudit finding',
         'audit_runtime_default' => 'a SecurityAudit finding'

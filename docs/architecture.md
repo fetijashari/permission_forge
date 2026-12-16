@@ -14,7 +14,7 @@ graph TB
         direction TB
         AdminUI["HTML Admin UI<br/><i>controllers · admin read models</i>"]
         API["JSON Admin API<br/><i>opt-in (api_enabled)</i>"]
-        Models["8 Permission Models<br/><i>+ audit_events</i>"]
+        Models["9 Permission Models<br/><i>+ audit_events</i>"]
         Services["Services"]
         Cache["Cache Layer<br/><i>any Rails cache store / memory / null</i>"]
     end
@@ -557,7 +557,7 @@ graph TB
     end
 
     subgraph "app/"
-        Models["models/permission_forge/<br/><i>9 ActiveRecord models, autoloaded by the host</i>"]
+        Models["models/permission_forge/<br/><i>10 ActiveRecord models, autoloaded by the host</i>"]
         HTMLControllers["controllers/permission_forge/<br/><i>HTML admin controllers</i>"]
         APIControllers["controllers/permission_forge/api/<br/><i>JSON API controllers</i>"]
         Views["views/permission_forge/<br/><i>ERB templates</i>"]
@@ -643,10 +643,13 @@ When `user.regenerate_permissions` is called — or `user.permissions_hash` miss
         source_permission_sets: [{ uuid: "...", name: "Sales Team", ... }],
         permission_set_rules: [{ field_name: "owner_id", operator: "equal", field_value: "current_user", ... }]
       }
-    }
+    },
+    custom_permissions: { "reports.revenue.view" => true, "reports.export" => false }
   }
 }
 ```
+
+`custom_permissions` holds every declared custom permission a set of the user carries: `true` when an active row of an active granting set holds it and no active muting set mutes it, `false` when a muting set does (mute wins). It is always present, `{}` when the user holds none or when the build could not read them (then every custom permission is denied and the entry lives at most `PermissionHashBuilder::CUSTOM_PERMISSIONS_RETRY` seconds). Only declared keys enter it. In the cached and memoized hash its keys are Symbols, like every other key; read it through `user.custom_permission?(key)`, which grants only on an exact `true`.
 
 ### Keys, base entries and per-context variants
 
@@ -654,17 +657,18 @@ When `user.regenerate_permissions` is called — or `user.permissions_hash` miss
 
 | Key (after `cache_key_prefix`) | Holds |
 |---|---|
-| `v2:user_<id>` / `v2:tenant_<t>_user_<id>` | The **base entry**: the hash above built from the user's unconditional Permission Sets. For a user who holds conditional sets it also has `conditional_sets: { token:, sets: [{ id:, muting:, requires_session_flag:, allowed_ips:, allowed_hours_start:, allowed_hours_end: }] }`; for a user with an assignment that ends, `assignments_expire_at` (epoch seconds of the soonest `expires_at`). Neither is ever part of `permissions_hash` |
-| `v2:…_user_<id>_c_index` | The **index entry**: `true` — variants may be stored under this base key. Written after the variant's rebuild read the user's stamp and before the variant is stored; lives `cache_ttl` + 60 s, longer than any variant written after it. Read only by the enumerated `cache:clear` (`Cache::VariantRemoval`). A variant whose index entry cannot be written is not stored |
-| `v2:…_user_<id>_c_<1..63>` | A **variant**, in the slot of its sets (the bitmask of the passing sets among the user's conditional sets, sorted by id): the hash for that combination, plus `variant_of` (digest of the base's token and the set ids), checked on every read. Built read-through, verified against the user's stamp |
+| `v3:user_<id>` / `v3:tenant_<t>_user_<id>` | The **base entry**: the hash above built from the user's unconditional Permission Sets. For a user who holds conditional sets it also has `conditional_sets: { token:, sets: [{ id:, muting:, requires_session_flag:, allowed_ips:, allowed_hours_start:, allowed_hours_end: }] }`; for a user with an assignment that ends, `assignments_expire_at` (epoch seconds of the soonest `expires_at`). Neither is ever part of `permissions_hash` |
+| `v3:…_user_<id>_c_index` | The **index entry**: `true` — variants may be stored under this base key. Written after the variant's rebuild read the user's stamp and before the variant is stored; lives `cache_ttl` + 60 s, longer than any variant written after it. Read only by the enumerated `cache:clear` (`Cache::VariantRemoval`). A variant whose index entry cannot be written is not stored |
+| `v3:…_user_<id>_c_<1..63>` | A **variant**, in the slot of its sets (the bitmask of the passing sets among the user's conditional sets, sorted by id): the hash for that combination, plus `variant_of` (digest of the base's token and the set ids), checked on every read. Built read-through, verified against the user's stamp |
 | `user_<id>_invalidation` | The per-user invalidation stamp (one per user, whatever the tenant and version) |
+| `v2:user_<id>`, `v2:tenant_<t>_user_<id>` (and their `_c_` keys) | 0.14 and 0.15's entries, without `custom_permissions`. 0.16 never reads them (a v2 hash would deny every custom permission); invalidation and `cache:clear` still remove them (`PREVIOUS_ENTRY_NAMESPACES`), otherwise they expire with `cache_ttl` |
 | `user_<id>`, `tenant_<t>_user_<id>` | 0.13's keys: 0.14 removed them on every invalidation; 0.15 no longer reads, writes or removes them (they expire with `cache_ttl`) |
 
 Every read of a user who holds conditional sets evaluates the request context against the conditions in the base entry (`ConditionalSets`, `PermissionsPerContext`) and serves the base when no conditional set passes, else the variant. `permissions_hash` always returns the three public keys. A user who holds more than 6 conditional sets (`ConditionalSets::MAX_CACHED_SETS`) gets the variant built per request and kept on the instance only. An invalidation removes the base entries only and reads nothing: a variant is served only when its `variant_of` matches the current base entry, so the variants it leaves are unreachable and expire with `conditional_set_cache_ttl`. `DataSubjectErasure` (every slot, nothing read) and `cache:clear` remove them (`Cache::VariantRemoval`; see [Activation Conditions](activation-conditions.md#what-is-cached)). See [Activation Conditions](activation-conditions.md).
 
 ## Audit write path
 
-Every write to the 8 models that runs callbacks goes through `RecordsAuditEvents`, which turns each create, update and destroy into an `AuditEvent` row **inside the same transaction** (`after_create` / `after_update` / `after_destroy`, not `after_commit`), next to the cache invalidation that runs after the commit. A change whose event cannot be written raises `Audit::EventNotRecordedError` and rolls back (`audit_change_failure_strategy = :raise`); a caller that rescues the error cannot commit, because the transaction is made to fail at commit (`OpenTransaction#before_commit`). Each event is stored in a savepoint, so a failed INSERT cannot abort the caller's PostgreSQL transaction. The event is published as a notification after the commit.
+Every write to the 9 models that runs callbacks goes through `RecordsAuditEvents`, which turns each create, update and destroy into an `AuditEvent` row **inside the same transaction** (`after_create` / `after_update` / `after_destroy`, not `after_commit`), next to the cache invalidation that runs after the commit. A change whose event cannot be written raises `Audit::EventNotRecordedError` and rolls back (`audit_change_failure_strategy = :raise`); a caller that rescues the error cannot commit, because the transaction is made to fail at commit (`OpenTransaction#before_commit`). Each event is stored in a savepoint, so a failed INSERT cannot abort the caller's PostgreSQL transaction. The event is published as a notification after the commit.
 
 Paths that skip callbacks (`update_all`, `delete_all`, `update_column(s)`, `touch`, `insert_all`, raw SQL) write no event; the gem's own code does not use them on these models. The only `update_all` / `delete_all` on audit rows are the erasure scrub of name labels and the retention purge. See [audit-log.md](audit-log.md).
 
@@ -684,7 +688,7 @@ Paths that skip callbacks (`update_all`, `delete_all`, `update_column(s)`, `touc
 | `ModelBindings` | Compares what each loaded model declared (its `:user` class, `created_by` / `updated_by`, the tenant model) with the configuration and logs a warning per difference, from `configure` and after boot: a loaded class keeps what it declared. |
 | `BulkPermissionSetAssignment` | Service for bulk assign/revoke of users to permission sets; each changed assignment invalidates its user once, after the commit. |
 | `PermissionsRegenerator` | Include on permission models. Cascading cache invalidation when permission data changes (lazy read-through rebuild). Cache only: it records nothing. |
-| `RecordsAuditEvents` | Included in all 8 models. `after_create` / `after_update` / `after_destroy` call `Audit.record` inside the change's transaction (create and destroy carry a snapshot, update the saved changes). `record.audit_as` renames a row's own update event for a review or an acknowledgement. |
+| `RecordsAuditEvents` | Included in all 9 models. `after_create` / `after_update` / `after_destroy` call `Audit.record` inside the change's transaction (create and destroy carry a snapshot, update the saved changes). `record.audit_as` renames a row's own update event for a review or an acknowledgement. |
 | `Audit` (`Audit.record`, `Audit.instrument`) | The one emitter. `record` stores change, admin and system events; `instrument` publishes runtime events and stores them per `audit_runtime_events`. Both validate the name against `Audit::EventCatalog`. |
 | `ExecutionState` | The gem's per-execution state in one registry (`ExecutionState::KEYS`: scope, end-of-run behaviour, what each slot holds). Scoping and masking bypass flags, re-entrancy guards and the field-access frame are kept per fiber (another fiber of the thread, an Enumerator iterated with `next`, never sees them); the audit context, the open invalidation batch and the cache-failure count follow `ActiveSupport::IsolatedExecutionState` like ActiveRecord and `CurrentAttributes`. At the end of every executor run (request, job) whatever the run added is removed (a request ends with nothing set) and nothing is written back, so a block that ended before Rails completed the run (a middleware above `ActionDispatch::Executor`) stays ended, and a block that wraps a run (`with_audit_actor` around an inline job) keeps its value. On a fiber-based server (Falcon) set `config.active_support.isolation_level = :fiber`, as Rails requires: the scoping and masking flags are per fiber under every isolation level, the audit context follows the isolation level, like `CurrentAttributes`. |
 | `Audit::Context`, `Audit::ActorResolver`, `Audit::RequestContext` | Who, where and why: per-request (`ExecutionState`) actor, source, request id, IP, reason and correlation id, set by the around-action of both base controllers and by `PermissionForge.with_audit_actor`. |

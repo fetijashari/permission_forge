@@ -230,25 +230,32 @@ module PermissionForge
       requests
     end
 
-    # The specific actions of an admin change set (Review and save), judged
-    # on a copy of the set so nothing is assigned on the request's records:
-    # :toggle for every is_active it switches, :add_set / :remove_set for a
-    # group move. Each record is handed over as stored. Row-level detail
-    # (flags, levels, new rows) is in the change set and controller.params.
+    # The specific actions of an admin change set (Review and save): :toggle
+    # for every is_active it switches, :add_set / :remove_set for a group
+    # move, :create for a custom permission row it adds and :destroy for one
+    # it removes. `change_set` is the
+    # one the action then saves (built once per request), so what the hook
+    # is asked about is what is saved. Stored records reach the hook as
+    # #pf_change_view reads them, a new row as a frozen copy. Row-level
+    # detail (flags, levels, new rows) is in the change set and
+    # controller.params.
     #
-    # @param resource [PermissionForge::Resource, nil] the one Resource a
-    #   Resource page may change
-    def pf_change_set_requests(permission_set, params, resource: nil)
+    # @param change_set [PermissionForge::Admin::ChangeSet]
+    def pf_change_set_requests(change_set)
       return [] unless pf_change_hook
 
-      copy = PermissionForge::PermissionSet.find(permission_set.id)
-      changes = PermissionForge::Admin::ChangeSet.new(permission_set: copy, params: params, resource: resource).changes
-      requests = changes.flat_map { |change| pf_change_requests_of(change) }
-      changes.map(&:record).uniq.each { |record| record.restore_attributes if record.persisted? }
-      requests
+      change_set.changes.flat_map { |change| pf_change_requests_of(change) }
     end
 
+    # A custom permission row the change set adds asks :create with a frozen
+    # copy of the row the change set saves; one it removes (a key nobody
+    # declares) :destroy with the stored row.
     def pf_change_requests_of(change)
+      case change.kind
+      when :new_custom_permission then return [[:create, pf_change_copy(change.record)]]
+      when :remove_custom_permission then return [[:destroy, change.record]]
+      end
+
       case change.attribute
       when 'is_active' then [[:toggle, change.record]]
       when 'permission_set_group_id' then pf_group_move_requests(change.from, change.to)

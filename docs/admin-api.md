@@ -580,6 +580,50 @@ A `field_value` is text: a JSON number or boolean is stored as its text (`5` →
 
 Rule `field_value`s can contain sensitive data (user IDs, account numbers, business logic values). Set `config.api_redact_rule_field_values = true` (default: `false`) to have API responses replace `field_value` with `"[REDACTED]"` — useful for GDPR/HIPAA environments.
 
+#### Custom Permissions (nested under permission set)
+
+The [custom permissions](custom-permissions.md) a set holds: one row per declared key, which grants the key to the
+set's holders (in a Muting Permission Set, takes it away).
+
+```bash fragment
+# The keys your application declares (key, label, description, category), in declaration order, paged
+GET /permissions/api/custom_permission_keys
+
+# The set's rows, by key (rows of keys nobody declares any more included)
+GET /permissions/api/permission_sets/:ps_uuid/custom_permissions
+
+# Add a declared key to the set
+POST /permissions/api/permission_sets/:ps_uuid/custom_permissions
+
+curl -X POST http://localhost:3000/permissions/api/permission_sets/abc-123/custom_permissions \
+  -H "Content-Type: application/json" \
+  -d '{ "permission_set_custom_permission": { "key": "reports.sales_dashboard.view" } }'
+
+# Switch a row off (or on again)
+PATCH /permissions/api/permission_sets/:ps_uuid/custom_permissions/:uuid
+
+curl -X PATCH http://localhost:3000/permissions/api/permission_sets/abc-123/custom_permissions/def-456 \
+  -H "Content-Type: application/json" \
+  -d '{ "permission_set_custom_permission": { "is_active": false } }'
+
+# Remove a row
+DELETE /permissions/api/permission_sets/:ps_uuid/custom_permissions/:uuid
+```
+
+**Attributes** (`permission_set_custom_permission`, the name the rows serialize under and their
+`api_serializer_overrides` key): `key` (a declared key; a malformed key, one nobody declares or one the set
+already holds is a 422 keyed by `key`) and `is_active` (default `true`). An update (`PATCH` or `PUT`) changes
+`is_active` only: a row's key and set never change, so a `key` other than the row's own is a 422 keyed by `key`
+(remove the row and add another). Creating, switching and removing go through `api_action_authorization`, the
+editable lock (a locked set answers 403) and `admin_change_authorization` (`:create` with a frozen copy of the row;
+`:update`, then `:toggle` when `is_active` changes, and `:destroy`, each with the stored row), write the row's audit
+event and invalidate the holders' cached permissions. While the table is missing (the upgrade
+migration has not run) the endpoints under a set answer 503; `GET …/api/custom_permission_keys` needs no table.
+
+The keys are not stored rows but the application's declarations, held in memory: `GET …/api/custom_permission_keys`
+pages them itself (`page`, `per_page` and the `meta.pagination` of every list), not through `api_pagination_handler`,
+which is written for ActiveRecord scopes, and `api_serializer_overrides` has no key for them.
+
 #### Permission Set Users (assign users to sets)
 
 ```bash fragment
@@ -842,7 +886,7 @@ The base controller auto-detects AMS serializers and renders them with `render j
 
 AMS 0.10's default adapter (`:attributes`) ignores `root:` and `meta:`: the response is the bare serialized record or array, without the `data` envelope or the pagination metadata. Set `ActiveModelSerializers.config.adapter = :json` to keep the envelope.
 
-**Available override keys:** `permission_set`, `resource`, `resource_field`, `resource_action`, `permission_set_rule`, `permission_set_user`, `permission_set_group`, `permission_set_group_user`, `audit_event`
+**Available override keys:** `permission_set`, `resource`, `resource_field`, `resource_action`, `permission_set_rule`, `permission_set_custom_permission`, `permission_set_user`, `permission_set_group`, `permission_set_group_user`, `audit_event`
 
 ## Pagination
 
@@ -947,7 +991,7 @@ config.api_assignment_authorization = ->(controller, _target, _user_ids) {
 
 ### Change Authorization
 
-`config.admin_change_authorization`, when set, is asked after `api_action_authorization` and the editable lock by every endpoint that changes what a Permission Set or group contains: create, update, delete and clone of sets and groups, create, update and delete of Resources, fields, actions and rules, and `generate_fields`. It is the same hook the admin screens ask, asked the same way, with `(controller, action, record)`: first the action `api_action_authorization` gets (`:create`, `:update`, `:destroy`, `:clone`, `:generate_fields`), with the record changed (for a create, a read-only, frozen copy of the record built from the request, never the object saved); then, before anything is saved, each specific action the request implies. An update that sends a different `is_active` also asks `:toggle`; a `PATCH` of a Permission Set that changes `is_muting` `:switch_mode`, one that sends a different activation condition `:change_conditions`, and one that moves it between groups `:add_set` (the group it enters) and `:remove_set` (the group it leaves), so one `PATCH` may ask up to six times. A set created in a group asks `:add_set`; a set clone that lands in the source's group asks `:add_set`; a group clone asks `:clone` of the group and of each set it copies. The first falsy answer refuses the request. A falsy answer is a 403 in the error envelope (`change_not_authorized`, recorded as `api.auth_failed` with `hook: admin_change_authorization`); nothing changes. The assignment and group-member endpoints never ask it. See [configuration.md](configuration.md#admin_change_authorization).
+`config.admin_change_authorization`, when set, is asked after `api_action_authorization` and the editable lock by every endpoint that changes what a Permission Set or group contains: create, update, delete and clone of sets and groups, create, update and delete of Resources, fields, actions and rules, create and delete of a set's custom permission rows, and `generate_fields`. It is the same hook the admin screens ask, asked the same way, with `(controller, action, record)`: first the action `api_action_authorization` gets (`:create`, `:update`, `:destroy`, `:clone`, `:generate_fields`), with the record changed (for a create, a read-only, frozen copy of the record built from the request, never the object saved); then, before anything is saved, each specific action the request implies. An update that sends a different `is_active` also asks `:toggle`; a `PATCH` of a Permission Set that changes `is_muting` `:switch_mode`, one that sends a different activation condition `:change_conditions`, and one that moves it between groups `:add_set` (the group it enters) and `:remove_set` (the group it leaves), so one `PATCH` may ask up to six times. A set created in a group asks `:add_set`; a set clone that lands in the source's group asks `:add_set`; a group clone asks `:clone` of the group and of each set it copies. The first falsy answer refuses the request. A falsy answer is a 403 in the error envelope (`change_not_authorized`, recorded as `api.auth_failed` with `hook: admin_change_authorization`); nothing changes. The assignment and group-member endpoints never ask it. See [configuration.md](configuration.md#admin_change_authorization).
 
 ### Requiring Authorization Lambdas
 

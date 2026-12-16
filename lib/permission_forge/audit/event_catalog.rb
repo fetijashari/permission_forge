@@ -94,7 +94,8 @@ module PermissionForge
 
       # --- the catalogue of the first release ------------------------------------------
 
-      %w[permission_set resource resource_field resource_action permission_set_rule permission_set_group]
+      %w[permission_set resource resource_field resource_action permission_set_rule permission_set_group
+         permission_set_custom_permission]
         .product(%w[created updated destroyed]).each { |model, verb| register("#{model}.#{verb}", category: 'change') }
 
       %w[permission_set.cloned permission_set_group.cloned assignment.granted assignment.changed assignment.revoked assignment.reviewed
@@ -103,7 +104,8 @@ module PermissionForge
 
       %w[erasure.performed consent.withdrawn cleanup.expired_assignments cache.cleared cache.settled]
         .each { |name| register(name, category: 'system', cache: true) }
-      %w[audit.purged audit.settings_observed report.generated].each { |name| register(name, category: 'system') }
+      %w[audit.purged audit.settings_observed report.generated cleanup.orphan_custom_permissions]
+        .each { |name| register(name, category: 'system') }
 
       %w[admin.effective_access_viewed audit.viewed audit.exported admin.auth_failed api.auth_failed admin.lock_refused]
         .each { |name| register(name, category: 'admin') }

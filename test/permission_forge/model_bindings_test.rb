@@ -41,7 +41,7 @@ module PermissionForge
       sentence = ModelBindings.mismatches.sole
 
       assert_match(/config\.audit_user_class is "TextKeyUser"/, sentence)
-      assert_match(/PermissionForge::PermissionSet, .*PermissionForge::PermissionSetRule loaded with "User"/, sentence)
+      assert_match(/PermissionForge::PermissionSet, .*PermissionForge::PermissionSetCustomPermission loaded with "User"/, sentence)
       assert_no_match(/AuditEvent/, sentence)
     end
 

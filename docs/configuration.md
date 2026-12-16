@@ -647,7 +647,7 @@ with it.
 
 **When the cache store is unreachable** nothing is raised and access never widens: requests work with the hash they build. An invalidation that could not be made is reported (`config.on_cache_failure`), and the process that failed makes it when the store answers again — see [architecture.md](architecture.md#when-the-cache-store-fails) for what that does and does not cover.
 
-**Clearing everything.** Use `bin/rails permission_forge:cache:clear` (or `PermissionForge::Services::PermissionCacheClearer.call(actor:, reason:)`). It removes every user's cached permissions in every tenant, by key pattern where the store can (Redis, memory and file stores, checked with canary keys — an in-memory store, `cache_backend = :memory` or `:memory_store`, lives in each process, so the task clears only its own, and says so) and otherwise by invalidating every user, retires the memos of the process that runs it, and is recorded as `cache.cleared`. The cache is cold afterwards: each user rebuilds once on their next request. On Redis the pattern is a glob (`<cache_key_prefix>:user_*`, `<cache_key_prefix>:tenant_*_user_*` and the same under `v2:`), which also removes the invalidation stamps and any key of your own that matches it: keep `cache_key_prefix` to PermissionForge's keys.
+**Clearing everything.** Use `bin/rails permission_forge:cache:clear` (or `PermissionForge::Services::PermissionCacheClearer.call(actor:, reason:)`). It removes every user's cached permissions in every tenant, by key pattern where the store can (Redis, memory and file stores, checked with canary keys — an in-memory store, `cache_backend = :memory` or `:memory_store`, lives in each process, so the task clears only its own, and says so) and otherwise by invalidating every user, retires the memos of the process that runs it, and is recorded as `cache.cleared`. The cache is cold afterwards: each user rebuilds once on their next request. On Redis the pattern is a glob (`<cache_key_prefix>:user_*`, `<cache_key_prefix>:tenant_*_user_*` and the same under `v3:` and `v2:`), which also removes the invalidation stamps and any key of your own that matches it: keep `cache_key_prefix` to PermissionForge's keys.
 
 `PermissionForge.cache.clear` is the low-level call: it removes every key under `cache_key_prefix` (the invalidation stamps and the managed-actions index too) on Redis (a `<prefix>:*` glob) and on the memory and file stores (an anchored `/^<prefix>:/`; a store's own `namespace` is respected). It writes no audit event and does not retire memos already held by user instances. Solid Cache and Memcached stores cannot match keys: there it removes nothing, answers `false` and logs a warning. Under `cache_backend = :memory` (PermissionForge's own per-process hash) it empties that process's hash only.
 
@@ -722,14 +722,14 @@ The preset takes `:strict`, `:compat` or their String; anything else raises `Per
 
 ## Option values and hooks
 
-**Strategy options are checked when they are set.** `nil_user_strategy`, `no_read_access_strategy`, `response_filter_nil_user_strategy`, `masked_attributes_nil_user_strategy`, `masked_write_protection`, `action_guard_nil_user_strategy`, `admin_tenantless_access`, `unconfigured_action_strategy`, `extra_fields_default_access`, `auto_query_scoping`, `unscoped_query_detection` and the audit options take a Symbol from their list; a String is taken as its Symbol, and any other value raises `PermissionForge::ConfigurationError` in the initializer. (`action_guard_nil_user_strategy` also takes `nil` or blank.)
+**Strategy options are checked when they are set.** `nil_user_strategy`, `no_read_access_strategy`, `response_filter_nil_user_strategy`, `masked_attributes_nil_user_strategy`, `masked_write_protection`, `action_guard_nil_user_strategy`, `admin_tenantless_access`, `unconfigured_action_strategy`, `extra_fields_default_access`, `unknown_custom_permission_strategy`, `auto_query_scoping`, `unscoped_query_detection` and the audit options take a Symbol from their list; a String is taken as its Symbol, and any other value raises `PermissionForge::ConfigurationError` in the initializer. (`action_guard_nil_user_strategy` also takes `nil` or blank.)
 
 **What counts as "yes" in a hook.** Most hooks allow on any truthy answer, so a lambda that returns a relation, a String or `1` allows. Two require exactly `true`:
 
 | Hook | Allows on |
 |---|---|
 | `api_auth`, `api_action_authorization`, `api_assignment_authorization`, `admin_assignment_authorization`, `admin_change_authorization` | any truthy value |
-| `audit_log_authorization`, `action_guard_bypass` | exactly `true` (anything else does not allow: the audit log is refused, the action guard is not bypassed and the Permission Sets decide) |
+| `audit_log_authorization`, `action_guard_bypass`, `custom_permission_guard_bypass` | exactly `true` (anything else does not allow: the audit log is refused, the guard is not bypassed and the Permission Sets decide) |
 
 Return a real boolean from every hook (`current_user&.admin? == true`, `.exists?`), never a relation.
 
@@ -741,6 +741,18 @@ Return a real boolean from every hook (`current_user&.admin? == true`, `.exists?
 
 - **A relation** (the default `user_model.order(:id)`, or any `ActiveRecord::Relation`): search runs in SQL. It looks at whichever of the columns in `Admin::PeopleCandidates::Relation::SEARCH_COLUMNS` your user table has (`name`, `email`, `email_address`, `full_name`, `display_name`, `first_name`, `last_name`, `firstname`, `lastname`, `username`, `login`), case-insensitive and anywhere in the value. Every word of the query must match one of those columns, so "ana kras" finds Ana Krasniqi whether the name is one column or two. A query of digits also matches the id. A name that exists only as a method is not searched (search the columns it is built from), and `user_label_formatter` does not change what is searched. A column your User model encrypts holds ciphertext, so it is not searched for words: one encrypted with `deterministic: true` matches the whole query exactly (as typed, or lower-cased: `where(email: query)`), any other is not searched at all — and bulk assignment matches a pasted email or name the same way.
 - **An Array** (e.g. `-> { User.active.sort_by(&:name) }`): search runs in Ruby over each person's label and email (the label from `user_label_formatter` when set), as one case-insensitive substring of the whole query. The resolver runs each time the admin screens or the API list, search or look up people by id, so **every user it returns is loaded into memory** each time; `user_list_limit` caps only what a picker shows. Prefer a relation for large user tables: order and scope it in SQL (`-> { User.active.order(:last_name, :first_name) }`).
+
+## Custom permissions
+
+`config.custom_permission` declares a permission that belongs to no model (`'reports.sales_dashboard.view'`). It is a
+method you call once per permission, not an option, so it has no entry in the Option reference below; see
+[Custom Permissions](custom-permissions.md): a Permission Set holds it, and `user.custom_permission?(key)` checks it.
+
+```ruby fragment
+PermissionForge.configure do |config|
+  config.custom_permission 'reports.sales_dashboard.view', label: 'View sales dashboard', category: 'Reports'
+end
+```
 
 ## Option reference
 
@@ -799,14 +811,14 @@ One entry per option, in the order the admin **Settings** page shows them (its "
 
 | Action | Asked when | `record` |
 |---|---|---|
-| `:create` | A new set, group, Resource, field row, action or record rule; also saving a field that has no row yet | A read-only, frozen copy of the record the create then saves: the request builds it once, asks about the copy and saves that same object, so every attribute it writes is there — its parent's key (`record.permission_set` or `record.resource` reads the container), a new field row's label, description and mask strategy, a set started from another with that set's header. `record.new_record?` is true; the copy itself is never saved. A new Resource's model must be posted by exactly its name (`Customer`, not `::Customer`), else the form answers 422 |
+| `:create` | A new set, group, Resource, field row, action or record rule; also saving a field that has no row yet, and a custom permission switched on in a set's Custom permissions tab where the set has no row for it (after the change set's `:update`), or a custom permission row posted to the API (`POST …/permission_sets/:id/custom_permissions`) | A read-only, frozen copy of the record the create then saves: the request builds it once, asks about the copy and saves that same object, so every attribute it writes is there — its parent's key (`record.permission_set` or `record.resource` reads the container), a new field row's label, description and mask strategy, a set started from another with that set's header. `record.new_record?` is true; the copy itself is never saved. A new Resource's model must be posted by exactly its name (`Customer`, not `::Customer`), else the form answers 422 |
 | `:update` | Any edit of an existing record: the set editor's and a Resource page's "Review and save" (on the review and again on the save), a field's level, "Apply recommendation" in the field drawer, a set's mode or conditions, a rule switched on or off, a set added to or removed from a group | The stored record (for "Review and save" the Permission Set, or on a Resource page that Resource, which is all such a save may change); the requested values are in `controller.params` |
-| `:destroy` | A deletion, and its confirmation page; one for a set or group (its Resources and assignments go with it); after `:generate_fields`, one per field row Sync fields removes | The stored record |
+| `:destroy` | A deletion, and its confirmation page; one for a set or group (its Resources and assignments go with it); after `:generate_fields`, one per field row Sync fields removes; a custom permission row deleted through the API (`DELETE …/permission_sets/:id/custom_permissions/:id`), or a row of a key nobody declares removed in a set's Custom permissions tab (after the change set's `:update`) | The stored record |
 | `:clone` | A copy of a set or group; a new set started from another ("Start from" a set); once more per set a group copy copies | The set or group copied |
 | `:generate_fields` | Sync fields, whether it adds rows for new columns or removes the rows of columns that are gone (asked even when there is nothing to remove); the API's `generate_fields` | The Resource |
 | `:switch_mode` | After `:update`, when the change turns a granting set into a muting one or back (also on the confirmation page) | The Permission Set |
 | `:change_conditions` | After `:update`, when the change sets a different activation condition (`requires_session_flag`, `allowed_ips`, `allowed_hours_start`, `allowed_hours_end`) | The Permission Set |
-| `:toggle` | After `:update`, when the change sets a different `is_active` on a set, group, Resource, field, action or record rule, wherever it is sent. The value is read exactly as the save reads it (`true`, `false`, `1`, `0`, and `t`, `f`, `on`, `off` in any case); a value the save cannot read is refused before the hook is asked | The stored record switched on or off |
+| `:toggle` | After `:update`, when the change sets a different `is_active` on a set, group, Resource, field, action, record rule or custom permission row (a switch of the Custom permissions tab), wherever it is sent. The value is read exactly as the save reads it (`true`, `false`, `1`, `0`, and `t`, `f`, `on`, `off` in any case); a value the save cannot read is refused before the hook is asked | The stored record switched on or off |
 | `:add_set` | After the base action, when a set enters a group: a set created in a group, a set editor or API update that moves it, "Add a set" on a group, a copy that lands in the source's group | The group the set enters. The set is the record of the base action asked first (the set updated or created; for a copy, the set copied), its id in `controller.params[:permission_set_id]` on the group page |
 | `:remove_set` | After the base action, when a set leaves a group: moved out or to another group, "Remove from group" | The group the set leaves; the set as for `:add_set` |
 | `:acknowledge` | After `:update`, for the field drawer's "This is intended" (marks a sensitive field as reviewed; no access changes) | The ResourceField |
@@ -815,7 +827,7 @@ So an update of a Permission Set through the API that changes its mode, a condit
 
 A truthy answer allows, a falsy one refuses: the request changes nothing and writes no change event, the screens go back with a message, the API answers 403, and the refusal is recorded as `admin.auth_failed` / `api.auth_failed` (data `reason` `change_not_authorized`, `hook`, `action`); an exception fails the request and nothing changes. In the API it is asked after `api_action_authorization` and the editable lock. Who holds a set or belongs to a group is `admin_assignment_authorization`'s, never this hook's; Ruby and console calls are not gated by it. Not set means no extra check (everything is allowed, as before the option existed, and nothing extra is built or queried); `bin/rails permission_forge:audit` reports `set_changes_unrestricted` (low) until it is set.
 
-Limit: the hook is asked about the records as read when the request starts; an update or deletion saves them as they are then, so a change another request makes in between is not asked about again (no lock is taken). A create asks about and saves one object.
+Limit: the hook is asked about the records as read when the request starts; an update or deletion saves them as they are then, so a change another request makes in between is not asked about again (no lock is taken). A create asks about and saves one object. "Review and save" builds its change set once and asks about that object, and a row of it that another request removed, or added, between the hook and the save refuses the whole save (nothing is saved, no change event is written).
 
 ```ruby fragment
 config.admin_change_authorization = lambda { |_controller, _action, record|
@@ -1088,6 +1100,20 @@ See [controller-actions.md](controller-actions.md).
 
 **Action check with nobody signed in.** What the guard does with a mapped action when there is no current user. `nil` or blank (the default) follows `nil_user_strategy`; `:bypass` lets the request through; `:deny` refuses it (`ActionNotAuthorizedError`), and so do `:raise` and unknown values. The generated initializer sets `:deny` for new installs; existing installs keep following `nil_user_strategy` until they set it.
 
+### Custom permissions
+
+#### unknown_custom_permission_strategy
+
+**Default:** `:raise` Takes `:raise` or `:deny` (or its String).
+
+**A check of a custom permission nobody declared.** What `user.custom_permission?(key)` and `PermissionForge.custom_permission?(user, key)` do with a key no `config.custom_permission` declared ([Checking](custom-permissions.md#checking)): `:raise` raises `PermissionForge::UnknownCustomPermissionError` (a typo fails loudly, in development and in your tests); `:deny` answers `false` and logs a warning (`unknown_custom_permission`). Either way the check grants nothing, so neither value fails open and no preset decides it. It applies to a check for nobody (a nil user) too. Reading the registry directly is unaffected: `PermissionForge.custom_permissions.fetch` raises for an unknown key whatever this option says.
+
+#### custom_permission_guard_bypass
+
+**Default:** `nil`
+
+**Who skips the custom permission check.** A lambda `(user, controller, key)` that lets a request past `require_custom_permission` without the custom permission, for example `->(user, _controller, _key) { user.admin? }` ([Guarding a controller](custom-permissions.md#guarding-a-controller)). Only exactly `true` lets the request through; a lambda that raises counts as no bypass. It is asked only when someone is signed in, and only by the guard and the `custom_permission?` view helper: `user.custom_permission?(key)` never asks it. `action_guard_bypass` does not reach custom permissions, so an administrator the action guard lets through still needs this option, or a Permission Set that holds the key.
+
 ### Activation conditions
 
 #### request_context_resolver
@@ -1193,7 +1219,7 @@ A value the log cannot work with is refused with `PermissionForge::Configuration
 
 **Default:** `true`
 
-**Record who created and last edited.** Stamps them on the 8 permission models when the acting person is a record of `audit_user_class`; API clients, HTTP Basic logins, system and Hash actors stamp nothing and leave the previous editor. A convenience on the live row, not the audit log.
+**Record who created and last edited.** Stamps them on the 9 permission models when the acting person is a record of `audit_user_class`; API clients, HTTP Basic logins, system and Hash actors stamp nothing and leave the previous editor. A convenience on the live row, not the audit log.
 
 #### audit_user_class
 

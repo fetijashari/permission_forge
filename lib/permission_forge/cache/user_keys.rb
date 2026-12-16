@@ -8,16 +8,21 @@ module PermissionForge
     # invalidation of many holders by id (HolderInvalidation). A key added to
     # one is added to both.
     #
-    # The entries live under ENTRY_NAMESPACE ("v2:user_<id>",
-    # "v2:tenant_<tenant id>_user_<id>"), bumped when their format changes
-    # (0.14: the base entry of a user with conditional sets carries them under
-    # :conditional_sets), so that during a rolling deploy a process running
-    # another version never reads an entry it would misread. An invalidation
-    # removes the keys of the previous namespaces as well
-    # (PREVIOUS_ENTRY_NAMESPACES), so a change made through either version
-    # reaches both — for one minor version after a bump (0.15 dropped the
-    # bare keys of 0.13; none is listed now). The stamp is not namespaced:
-    # every version must see it.
+    # The entries live under ENTRY_NAMESPACE ("v3:user_<id>",
+    # "v3:tenant_<tenant id>_user_<id>"), bumped when their format changes
+    # (0.14, v2: the base entry of a user with conditional sets carries them
+    # under :conditional_sets; 0.16, v3: the hash carries the user's custom
+    # permissions under :custom_permissions), so that during a rolling deploy
+    # a process running another version never reads an entry it would
+    # misread — a v2 entry has no custom permissions, and read as v3 it would
+    # deny every one until it expired. An invalidation removes the keys of
+    # the previous namespaces as well (PREVIOUS_ENTRY_NAMESPACES), so a
+    # change made through this version reaches the entries of both — for
+    # one minor version after a bump (0.15 dropped the bare keys of 0.13).
+    # A change made through the previous version removes only its own
+    # entries: an entry of this namespace stays until cache_ttl (run
+    # cache:clear once the last old process is gone). The stamp
+    # is not namespaced: every version must see it.
     #
     # An invalidation removes the base entries, and reads nothing: the
     # per-context variants of a user with conditional sets cannot be reached
@@ -31,11 +36,11 @@ module PermissionForge
     #
     # @api private
     module UserKeys
-      ENTRY_NAMESPACE = 'v2'
+      ENTRY_NAMESPACE = 'v3'
       # The namespaces of the previous entry format, removed by every
       # invalidation for one minor version after a bump ('' would be a bare
-      # key). Empty since 0.15, which dropped the bare keys of 0.13.
-      PREVIOUS_ENTRY_NAMESPACES = [].freeze
+      # key): v2, the entries of 0.14 and 0.15, until 0.17.
+      PREVIOUS_ENTRY_NAMESPACES = ['v2'].freeze
 
       module_function
 

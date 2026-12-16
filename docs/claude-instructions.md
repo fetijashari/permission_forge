@@ -93,9 +93,9 @@ Do not loosen these in code you write. `bin/rails permission_forge:audit` report
   { Customer: { permissions:, fields:, actions:, source_permission_sets:, permission_set_rules: } } } }`.
   `source_permission_sets` is an Array of Hashes (`uuid`, `name`, `is_muting`,
   `permission_set_granted_by`, `permission_set_granted_at`, ...).
-- Tables: 8 permission tables (`permission_sets`, `permission_set_users`, `permission_set_groups`,
+- Tables: 9 permission tables (`permission_sets`, `permission_set_users`, `permission_set_groups`,
   `permission_set_group_users`, `resources`, `resource_fields`, `resource_actions`,
-  `permission_set_rules`) plus `audit_events`, all with `config.table_name_prefix`
+  `permission_set_rules`, `permission_set_custom_permissions`) plus `audit_events`, all with `config.table_name_prefix`
   (default `permission_forge_`).
 - Muting sets (`is_muting: true`) subtract after the granting sets are merged; muting a resource's read
   hides all its fields.

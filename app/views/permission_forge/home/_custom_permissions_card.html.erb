@@ -1,0 +1,34 @@
+<% items = @attention.undeclared_custom_permissions %>
+<section class="pf-card" aria-labelledby="pf-card-custom-permissions">
+  <div class="pf-card__header">
+    <div class="pf-stack pf-stack--tight pf-grow">
+      <div class="pf-row">
+        <span class="pf-text-warn" aria-hidden="true">⚠</span>
+        <h2 class="pf-h2" id="pf-card-custom-permissions"><%= t('.title') %></h2>
+        <span class="pf-count-pill pf-count-pill--warn"><%= items.size %></span>
+      </div>
+      <p class="pf-card__desc"><%= t('.description') %></p>
+    </div>
+  </div>
+  <% items.each do |item| %>
+    <% set = item.permission_set %>
+    <div class="pf-card__row pf-card__row--top">
+      <div class="pf-stack pf-stack--tight pf-grow">
+        <div class="pf-row pf-row--tight">
+          <code class="pf-mono-key"><%= item.key %></code>
+          <% if set %>
+            <span class="pf-fs-13 pf-text-2"><%= t('.in_set', set: pf_record_name(set)) %></span>
+            <%= pf_set_badges(set) %>
+          <% else %>
+            <span class="pf-fs-13 pf-text-2"><%= t('.set_not_visible') %></span>
+          <% end %>
+        </div>
+        <span class="pf-fs-13 pf-text-2"><%= item.grants_again? ? t('.grants_again') : t('.inert') %></span>
+        <span class="pf-fs-13 pf-text-2"><%= t('.people', count: item.people_count) %></span>
+      </div>
+      <% if set %>
+        <%= link_to t('.open'), permission_forge.permission_set_path(set, tab: 'custom_permissions'), class: 'pf-btn pf-btn--sm' %>
+      <% end %>
+    </div>
+  <% end %>
+</section>

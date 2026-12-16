@@ -8,15 +8,30 @@ module PermissionForge
     #
     # Every row a build reads is loaded up front, one query per table
     # (#load_permission_rows): the sets' resources with their fields, actions
-    # and rules, active or not, and the user's assignment of each set with
-    # the people who granted and last changed it. Inactive rows are skipped in
+    # and rules, active or not, their custom permissions (only while a key is
+    # declared), and the user's assignment of each set with the people who
+    # granted and last changed it. Inactive rows are skipped in
     # Ruby (`select(&:is_active)`) — the `active` scope would query again, per
     # resource. Each holder of a set rebuilds after any edit to it, so a
     # build must not cost a query per resource.
     #
+    # Custom permissions (`:custom_permissions`, always present): each
+    # declared key an active row of a granting set holds is `true`, and each
+    # one an active row of a muting set holds is `false`, the mute applied
+    # last. A row whose key nobody declares enters nothing. When the rows
+    # cannot be read — their table is missing, or the query raises — the
+    # section is empty for this build (every custom permission denied, the
+    # grants too: mutes only take custom keys away, so that is the closed
+    # side) and a warning is logged; the build itself never raises for it.
+    # #custom_permissions says so (`unread?`; `.call` calls its
+    # `on_custom_permissions_unread`), and the cache keeps such a hash
+    # CUSTOM_PERMISSIONS_RETRY seconds at most, so the grants come back by
+    # themselves once the rows can be read.
+    #
     # @example
     #   data = PermissionHashBuilder.call(user: user, permission_sets: user.permission_sets.active)
-    #   # => { resources: { Customer: { permissions: { read_access: true, ... }, fields: {...}, ... } } }
+    #   # => { resources: { Customer: { permissions: { read_access: true, ... }, fields: {...}, ... } },
+    #   #      custom_permissions: { 'reports.sales_dashboard.view' => true } }
     #
     # @api public
     class PermissionHashBuilder
@@ -25,6 +40,9 @@ module PermissionForge
       RESOURCE_ROWS = %i[resource_fields resource_actions permission_set_rules].freeze
       # The columns naming who granted and last changed an assignment (HasAuditTrail).
       GRANTOR_KEYS = %w[created_by_id updated_by_id].freeze
+      # How long the cache keeps a hash built without its custom permissions
+      # (they could not be read), in seconds.
+      CUSTOM_PERMISSIONS_RETRY = 60
 
       # Resources and their rows in id order, in place. The database returns
       # them in whatever order its plan gives, and order decides: the first row
@@ -64,15 +82,27 @@ module PermissionForge
       # Builds a user's permission hash from their permission sets.
       # @param user [Object]
       # @param permission_sets [Enumerable<PermissionSet>]
+      # @param on_custom_permissions_unread [#call, nil] called (no
+      #   arguments) when the custom permission rows could not be read and
+      #   every custom permission is denied in the result
       # @return [Hash]
-      def self.call(user:, permission_sets:)
-        new(user: user, permission_sets: permission_sets).call
+      def self.call(user:, permission_sets:, on_custom_permissions_unread: nil)
+        builder = new(user: user, permission_sets: permission_sets)
+        data = builder.call
+        on_custom_permissions_unread&.call if builder.custom_permissions.unread?
+        data
       end
 
       def initialize(user:, permission_sets:)
         @user = user
         @permission_sets = permission_sets
       end
+
+      # What #call read of the sets' custom permissions; `unread?` when it
+      # could not read them (and denied them all).
+      #
+      # @return [CustomPermissionKeys::Holdings, nil] nil before #call
+      attr_reader :custom_permissions
 
       # @return [Hash] the permission hash (the format is in the architecture guide)
       def call
@@ -84,6 +114,7 @@ module PermissionForge
         granting_sets.each { |ps| process_permission_set(data, ps) }
         add_extra_field_defaults(data)
         muting_sets.each { |ps| apply_muting_permission_set(data, ps) }
+        data[:custom_permissions] = @custom_permissions.merge(granting_sets, muting_sets)
 
         data
       end
@@ -103,6 +134,7 @@ module PermissionForge
         preload(@permission_sets, resources: RESOURCE_ROWS)
         @permission_sets.each { |permission_set| self.class.sort_rows(permission_set) }
         @assignments = assignments_by_set
+        @custom_permissions = CustomPermissionKeys.call(@permission_sets)
       end
 
       # The user's assignment of each set (any row of the pair, as find_by

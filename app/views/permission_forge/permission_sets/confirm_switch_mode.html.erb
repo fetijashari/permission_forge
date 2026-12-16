@@ -5,6 +5,12 @@
                      breadcrumb: pf_breadcrumb([t('permission_forge.nav.permission_sets'), permission_forge.permission_sets_path],
                                                [pf_record_name(set), permission_forge.permission_set_path(set)], t(".#{key}.title", name: pf_record_name(set))) }) do %>
   <p class="pf-text-2"><%= t(".#{key}.body", people: pf_people_text(@people_count)) %></p>
+  <% if @flipping_custom_permissions.any? %>
+    <section class="pf-stack pf-stack--tight" aria-labelledby="pf-switch-custom">
+      <p class="pf-text-2" id="pf-switch-custom"><%= t(".#{key}.custom_permissions") %></p>
+      <ul class="pf-confirm__list"><% @flipping_custom_permissions.each do |custom_key| %><li><%= pf_custom_permission_label(custom_key) %></li><% end %></ul>
+    </section>
+  <% end %>
   <%= form_with url: permission_forge.switch_mode_permission_set_path(set), method: :patch, class: 'pf-confirm-form' do %>
     <%= render 'permission_forge/shared/reason_field' %>
     <div class="pf-actions pf-row--right">

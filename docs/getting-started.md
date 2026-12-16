@@ -42,7 +42,7 @@ rails db:migrate
 
 Booting before `db:migrate` logs "audit_events is :auto but the table … was not found … (bin/rails db:migrate)"; it goes away once the migration has run.
 
-> **Tip:** Check your database — you should see 9 new tables, all prefixed with `permission_forge_`: the 8 permission tables and the audit log (`permission_forge_audit_events`).
+> **Tip:** Check your database — you should see 10 new tables, all prefixed with `permission_forge_`: the 9 permission tables and the audit log (`permission_forge_audit_events`).
 
 > **UUID primary keys?** The generator reads your `User` model's primary key type and types `user_id` (and the audit columns) to match, so run it after your users table exists. To set it yourself: `rails generate permission_forge:install --user-id-type=uuid`.
 

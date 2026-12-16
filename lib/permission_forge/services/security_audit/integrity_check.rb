@@ -20,7 +20,7 @@ module PermissionForge
 
         def call
           [duplicate_fields, duplicate_actions, dependency_violations, unknown_models, unknown_fields,
-           unknown_mask_strategies].compact
+           unknown_mask_strategies, undeclared_custom_permissions, custom_permissions_of_another_tenant].compact
         end
 
         private
@@ -160,6 +160,77 @@ module PermissionForge
           resource = field.resource
           "#{resource.permission_set.name} › #{resource.name}.#{field.name}: #{field.mask_strategy.inspect} · " \
             "#{people(resource.permission_set_id)}"
+        end
+
+        # Custom permission rows whose key no `config.custom_permission`
+        # declares (the declaration was removed or renamed). They are
+        # stored, editable and removable, and no permission hash takes them
+        # (only declared keys enter it). Low when one is active in a granting set (it grants again
+        # as soon as the key is declared again), otherwise Info. Nothing
+        # while the table is not there (the upgrade not run yet).
+        def undeclared_custom_permissions
+          model = PermissionForge::PermissionSetCustomPermission
+          return unless model.table?
+
+          rows = model.includes(:permission_set).undeclared_rows
+          return if rows.empty?
+
+          severity = rows.any? { |row| granting_custom_permission?(row) } ? :low : :info
+          finding(severity, :undeclared_custom_permissions, 'Custom permissions nobody declares',
+                  'No config.custom_permission declares these keys any more, so the rows grant or mute nothing that is ' \
+                  'checked. Declaring the key again brings them back as stored: remove the rows (the set\'s Custom ' \
+                  'permissions tab, or bin/rails permission_forge:custom_permissions:purge_orphans), or declare the key ' \
+                  'again if they are still meant.',
+                  items: rows.map { |row| undeclared_custom_permission_item(row) })
+        end
+
+        # Custom permission rows whose tenant is not their set's: written
+        # past the model (which refuses them on create and never lets the
+        # set or the tenant change). The permission hash ignores them, so
+        # they grant nobody anything, but something wrote a grant for
+        # another tenant's set. Rows of the current tenant (all rows
+        # without one); their sets whatever their tenant.
+        def custom_permissions_of_another_tenant
+          model = PermissionForge::PermissionSetCustomPermission
+          column = model.shared_tenant_column
+          return unless column
+
+          rows = foreign_tenant_rows(model, column)
+          return if rows.empty?
+
+          finding(:medium, :custom_permission_tenant_mismatch, 'Custom permissions of another tenant than their set',
+                  'These rows name a Permission Set of another tenant. The models never create such a row, so it was ' \
+                  'written past them. No permission hash takes them; remove them.',
+                  items: rows.map { |id, key, set_id| "row #{id} › #{key} · set #{set_id}" })
+        end
+
+        # Built with Arel, so no SQL string is assembled and Active Record
+        # leases the connection itself (permanent_connection_checkout =
+        # :disallowed holds). A row differs from its set when both tenants are
+        # set and unequal, or exactly one of them is NULL.
+        def foreign_tenant_rows(model, column)
+          sets = PermissionForge::PermissionSet.arel_table
+          rows = model.arel_table
+          join = rows.join(sets).on(sets[:id].eq(rows[:permission_set_id])).join_sources
+          model.joins(join).where(tenant_differs(sets[column], rows[column]))
+               .order(:id).pluck(:id, :key, :permission_set_id)
+        end
+
+        def tenant_differs(set_tenant, row_tenant)
+          set_tenant.not_eq(row_tenant)
+                    .or(set_tenant.eq(nil).and(row_tenant.not_eq(nil)))
+                    .or(set_tenant.not_eq(nil).and(row_tenant.eq(nil)))
+        end
+
+        def granting_custom_permission?(row)
+          set = row.permission_set
+          row.is_active && set && !set.is_muting
+        end
+
+        def undeclared_custom_permission_item(row)
+          set = row.permission_set
+          state = row.is_active ? '' : ' (inactive)'
+          "#{set&.name}#{' (muting)' if set&.is_muting} › #{row.key}#{state} · #{people(row.permission_set_id)}"
         end
 
         # The one definition of "a model with a table" (PermissionForge::ModelLookup).

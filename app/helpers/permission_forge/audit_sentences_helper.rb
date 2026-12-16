@@ -12,6 +12,13 @@ module PermissionForge
     # a block (run in the view) that returns the sentence, or nil for the
     # event's own one. Adding a variant is one entry here plus its key.
     AUDIT_SENTENCE_VARIANTS = {
+      # A refusal of the custom permission guard names the key, not a model.
+      'action.denied' => lambda { |event, parts|
+        key = event.data.is_a?(Hash) ? event.data['custom_permission'] : nil
+        next unless key.is_a?(String)
+
+        t('permission_forge.audit_log.sentence_variants.action_denied_custom_permission', **parts, permission: key)
+      },
       # Names the fields that were hidden or masked; a read with none of
       # them is the plain "read X." sentence.
       'field.access' => lambda { |event, parts|

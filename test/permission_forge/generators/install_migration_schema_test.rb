@@ -16,6 +16,7 @@ module PermissionForge
         PermissionForge::PermissionSetRule => 'permission_set_rules',
         PermissionForge::PermissionSetUser => 'permission_set_users',
         PermissionForge::PermissionSetGroupUser => 'permission_set_group_users',
+        PermissionForge::PermissionSetCustomPermission => 'permission_set_custom_permissions',
         PermissionForge::AuditEvent => 'audit_events'
       }.freeze
 
@@ -24,7 +25,8 @@ module PermissionForge
         'resource_fields' => %w[resource_id name],
         'resource_actions' => %w[resource_id name],
         'permission_set_users' => %w[permission_set_id user_id],
-        'permission_set_group_users' => %w[permission_set_group_id user_id]
+        'permission_set_group_users' => %w[permission_set_group_id user_id],
+        'permission_set_custom_permissions' => %w[permission_set_id key]
       }.freeze
 
       %w[permission_forge_ acl_].each do |prefix|

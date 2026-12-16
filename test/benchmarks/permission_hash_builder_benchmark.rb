@@ -9,6 +9,7 @@ puts "Ruby #{RUBY_VERSION} | Rails #{Rails.version}\n"
 
 def setup_scenario(resource_count, fields_per_resource)
   ActiveRecord::Base.transaction do
+    PermissionForge::PermissionSetCustomPermission.delete_all
     PermissionForge::ResourceField.delete_all
     PermissionForge::Resource.delete_all
     PermissionForge::PermissionSetUser.delete_all
@@ -93,6 +94,39 @@ scenarios.each do |s|
 end
 
 print_report('PermissionHashBuilder — Cache Rebuild Cost', results)
+
+# Custom permissions: the Medium scenario with 0, 50 and 500 rows (90% on the
+# granting set, 10% on one muting set the user also holds), against the same
+# scenario with nothing declared (no query on the table at all).
+CUSTOM_KEYS = Array.new(500) { |i| "bench.key#{i}.view" }.freeze
+
+def custom_rows(granting, muting, count)
+  PermissionForge::PermissionSetCustomPermission.delete_all
+  muted = count / 10
+  now = Time.current
+  rows = Array.new(count - muted) { |i| [granting.id, CUSTOM_KEYS[i]] } + Array.new(muted) { |i| [muting.id, CUSTOM_KEYS[i]] }
+  return if rows.empty?
+
+  PermissionForge::PermissionSetCustomPermission.insert_all!(rows.map do |set_id, key|
+    { uuid: SecureRandom.uuid, permission_set_id: set_id, key: key, is_active: true, created_at: now, updated_at: now }
+  end)
+end
+
+user, granting = setup_scenario(3, 15)
+muting = PermissionForge::PermissionSet.create!(uuid: SecureRandom.uuid, name: 'Muting Set', is_active: true, is_muting: true)
+PermissionForge::PermissionSetUser.create!(uuid: SecureRandom.uuid, user: user, permission_set: muting)
+custom_results = []
+[[nil, 0], [500, 0], [500, 50], [500, 500]].each do |declared, count|
+  PermissionForge.reset_custom_permissions!
+  PermissionForge.configure { |config| CUSTOM_KEYS.first(declared).each { |key| config.custom_permission(key) } } if declared
+  custom_rows(granting, muting, count)
+  label = declared ? "Medium, #{count} custom permission rows" : 'Medium, nothing declared'
+  time = measure_without_gc { 100.times { user.regenerate_permissions } }
+  custom_results << { label: label, time: time.real, count: 100 }
+end
+PermissionForge.reset_custom_permissions!
+
+print_report('PermissionHashBuilder — Custom Permissions', custom_results)
 
 puts '  Note: Each rebuild queries the DB for permission_sets, resources, fields, actions, and rules.'
 puts '  Production cost depends on association count and DB latency.'

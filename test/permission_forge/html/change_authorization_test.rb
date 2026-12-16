@@ -14,7 +14,7 @@ module PermissionForge
     class ChangeAuthorizationTest < AdminTestCase
       # The rows a refused request must leave as they were.
       MODELS = %w[PermissionSet PermissionSetGroup Resource ResourceField ResourceAction PermissionSetRule
-                  PermissionSetUser PermissionSetGroupUser].freeze
+                  PermissionSetUser PermissionSetGroupUser PermissionSetCustomPermission].freeze
 
       SET = -> { "/permission_sets/#{@set.id}" }
       RES = -> { "/permission_sets/#{@set.id}/resources/Customer" }
@@ -327,6 +327,60 @@ module PermissionForge
         assert_equal ['name', @resource.id, true, false], [record.name, record.resource_id, record.read_access, record.edit_access]
       end
 
+      test 'a custom permission switched in the set editor asks :toggle of its row; a new one :create of a frozen copy' do
+        PermissionForge.configure do |config|
+          config.custom_permission 'reports.sales_dashboard.view'
+          config.custom_permission 'reports.monthly.export'
+        end
+        row = @set.custom_permissions.create!(key: 'reports.sales_dashboard.view')
+        allow_all
+
+        patch pf("#{instance_exec(&SET)}/apply"),
+              params: { pf: { custom_permissions: { 'reports.sales_dashboard.view' => '0', 'reports.monthly.export' => '1' } } }
+
+        assert_requests [[:update, @set], [:toggle, row], [:create, PermissionForge::PermissionSetCustomPermission]]
+        created = @calls.last.last
+        assert_equal ['reports.monthly.export', @set.id, true], [created.key, created.permission_set_id, created.is_active]
+        assert_raises(FrozenError) { created.is_active = false }
+        assert_not row.reload.is_active
+        assert @set.custom_permissions.find_by(key: 'reports.monthly.export').is_active
+      end
+
+      test 'a refused custom permission :create or :toggle changes no row' do
+        PermissionForge.configure { |config| config.custom_permission 'reports.sales_dashboard.view' }
+        params = { pf: { custom_permissions: { 'reports.sales_dashboard.view' => '1' } } }
+        refuse(:create)
+        before = rows
+
+        patch pf("#{instance_exec(&SET)}/apply"), params: params
+
+        assert_equal I18n.t('permission_forge.flash.change_not_authorized'), flash[:alert]
+        assert_equal before, rows
+        row = @set.custom_permissions.create!(key: 'reports.sales_dashboard.view')
+        refuse(:toggle)
+        patch pf("#{instance_exec(&SET)}/apply"), params: { pf: { custom_permissions: { 'reports.sales_dashboard.view' => '0' } } }
+        assert row.reload.is_active
+      end
+
+      test 'an orphan custom permission row removed in the set editor asks :destroy of the stored row; a refusal keeps it' do
+        PermissionForge.configure { |config| config.custom_permission 'reports.retired.view' }
+        row = @set.custom_permissions.create!(key: 'reports.retired.view')
+        PermissionForge.reset_custom_permissions!
+        params = { pf: { remove_custom_permissions: { 'reports.retired.view' => '1' } } }
+        refuse(:destroy)
+
+        patch pf("#{instance_exec(&SET)}/apply"), params: params
+
+        assert_equal I18n.t('permission_forge.flash.change_not_authorized'), flash[:alert]
+        assert PermissionForge::PermissionSetCustomPermission.exists?(row.id)
+        @calls.clear
+        allow_all
+        patch pf("#{instance_exec(&SET)}/apply"), params: params
+        assert_requests [[:update, @set], [:destroy, row]]
+        assert @calls.last.last.frozen?, 'the stored row, read again and frozen'
+        assert_not PermissionForge::PermissionSetCustomPermission.exists?(row.id)
+      end
+
       test 'a create hands the hook a frozen copy of the posted record' do
         allow_all
         post pf("#{instance_exec(&SET)}/resources/Customer/actions"),
@@ -549,11 +603,13 @@ module PermissionForge
         results = nil
         queries = []
         counter = ->(*, payload) { queries << payload[:sql] unless payload[:name] == 'SCHEMA' }
+        change_set = PermissionForge::Admin::ChangeSet.new(permission_set: @set,
+                                                           params: { set: { is_active: '0', permission_set_group_id: @group.id } })
 
         ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') do
           results = [
             controller.send(:pf_authorize_change!),
-            controller.send(:pf_change_set_requests, @set, { set: { is_active: '0', permission_set_group_id: @group.id } }),
+            controller.send(:pf_change_set_requests, change_set),
             controller.send(:pf_set_update_requests, @set, { 'is_muting' => true, 'permission_set_group_id' => @group.id }),
             controller.send(:pf_toggle_requests, @set, { 'is_active' => false }),
             controller.send(:pf_group_move_requests, nil, @group.id),

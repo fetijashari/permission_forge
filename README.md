@@ -82,7 +82,7 @@ bin/rails generate permission_forge:install
 bin/rails db:migrate
 ```
 
-This creates `config/initializers/permission_forge.rb` and a migration with 9 tables: the 8 permission tables and the
+This creates `config/initializers/permission_forge.rb` and a migration with 10 tables: the 9 permission tables and the
 audit log, prefixed with `permission_forge_` by default.
 
 Then mount the admin UI and give it credentials. It is behind HTTP Basic auth and answers 401 until both are set:
@@ -349,6 +349,7 @@ retention. See [Audit Log](https://github.com/fetijashari/permission_forge/blob/
 | [Assignment Expiration](https://github.com/fetijashari/permission_forge/blob/main/docs/assignment-expiration.md) | Time-bound assignments and clean-up |
 | [Permission Set Groups](https://github.com/fetijashari/permission_forge/blob/main/docs/permission-set-groups.md) | Grouping Permission Sets |
 | [Controller Actions](https://github.com/fetijashari/permission_forge/blob/main/docs/controller-actions.md) | Permit or block controller actions per Permission Set |
+| [Custom Permissions](https://github.com/fetijashari/permission_forge/blob/main/docs/custom-permissions.md) | Permissions that belong to no model: declaring, storing, checking, guarding a controller, the admin |
 | [Admin UI](https://github.com/fetijashari/permission_forge/blob/main/docs/admin-ui.md) | Mounting, authentication, screens |
 | [Admin JSON API](https://github.com/fetijashari/permission_forge/blob/main/docs/admin-api.md) | Authentication, CSRF, endpoints, pagination, serializers |
 | [Audit Log](https://github.com/fetijashari/permission_forge/blob/main/docs/audit-log.md) | What is recorded and what is not, exports, retention, protecting the table |

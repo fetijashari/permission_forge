@@ -12,6 +12,8 @@ require_relative 'permission_forge/configuration/virtual_attributes_settings'
 require_relative 'permission_forge/configuration/controller_action_settings'
 require_relative 'permission_forge/configuration/cache_settings'
 require_relative 'permission_forge/configuration/audit_settings'
+require_relative 'permission_forge/custom_permissions'
+require_relative 'permission_forge/configuration/custom_permission_settings'
 require_relative 'permission_forge/configuration/strategy_values'
 require_relative 'permission_forge/configuration/presets'
 require_relative 'permission_forge/configuration'
@@ -32,27 +34,42 @@ module PermissionForge
   class UnscopedQueryError < StandardError; end
 
   # Raised by Concerns::ControllerActionGuard when the current user may not run
-  # the requested controller action. The guard never renders — rescue this in
-  # the host app (rescue_from) and answer 403.
+  # the requested controller action, and by Concerns::CustomPermissionGuard
+  # when they do not hold a custom permission the action requires. The guards
+  # never render — rescue this in the host app (rescue_from) and answer 403.
   #
   # `reason` is the Authorizer's reason symbol, so a handler can tell "nobody
-  # is signed in" (:nil_user_denied — send to login) from a real denial.
+  # is signed in" (:nil_user_denied — send to login) from a real denial; a
+  # refused custom permission is :custom_permission_denied (:nil_user_denied
+  # when nobody is signed in), with the key in `custom_permission` (and
+  # `resource` / `action` nil).
   #
   # @api public
   class ActionNotAuthorizedError < StandardError
     # user: who was refused (nil for no user); record: the record the action
     # was about, when the caller knows it (the guard runs before the action
-    # loads one, so it passes none).
-    attr_reader :resource, :action, :controller_path, :reason, :user, :record
+    # loads one, so it passes none); custom_permission: the custom permission
+    # key the action requires, for a refusal of the custom permission guard.
+    attr_reader :resource, :action, :controller_path, :reason, :user, :record, :custom_permission
 
-    def initialize(resource:, action:, controller_path:, reason: nil, user: nil, record: nil) # rubocop:disable Metrics/ParameterLists
+    def initialize(resource:, action:, controller_path:, reason: nil, user: nil, record: nil, # rubocop:disable Metrics/ParameterLists
+                   custom_permission: nil)
       @resource = resource
       @action = action
       @controller_path = controller_path
       @reason = reason
       @user = user
       @record = record
-      super("Not authorized to run '#{action}' on #{resource} (#{controller_path})")
+      @custom_permission = custom_permission
+      super(default_message)
+    end
+
+    private
+
+    def default_message
+      return "Not authorized to run '#{action}' on #{resource} (#{controller_path})" unless custom_permission
+
+      "Not authorized: the custom permission '#{custom_permission}' is required (#{controller_path})"
     end
   end
 
@@ -74,7 +91,7 @@ module PermissionForge
   # host's config/initializers have run, and there is nothing to rebind.
   MODEL_NAMES = %i[
     PermissionSet PermissionSetUser PermissionSetGroup PermissionSetGroupUser
-    Resource ResourceField ResourceAction PermissionSetRule AuditEvent
+    Resource ResourceField ResourceAction PermissionSetRule PermissionSetCustomPermission AuditEvent
   ].freeze
 
   # ExecutionState slot (fiber-local): when truthy, Level 1 auto-scoping and
@@ -119,6 +136,50 @@ module PermissionForge
       yield(configuration)
       configuration.reset_cache_store!
       ModelBindings.warn!(configuration)
+    end
+
+    # The custom permissions declared with `config.custom_permission`, in
+    # declaration order (a frozen registry; empty until one is declared).
+    # `reset!` keeps them; `reset_custom_permissions!` forgets them.
+    #
+    # @example
+    #   PermissionForge.custom_permissions.declared?('reports.sales_dashboard.view') # => true
+    #   PermissionForge.custom_permissions.fetch('reports.sales_dashboard.view').label # => "View sales dashboard"
+    #
+    # @return [CustomPermissions::Registry]
+    def custom_permissions
+      CustomPermissions.registry
+    end
+
+    # Whether `user` holds the custom permission `key`: only an exact `true`
+    # in the user's permission hash grants (a granting set holds an active
+    # row of the key, and no muting set does). Nobody (nil) holds none,
+    # whatever `nil_user_strategy` says, and nobody bypasses the check —
+    # an administrator holds a key like anyone else. A key nobody declared
+    # follows `config.unknown_custom_permission_strategy` (:raise, the
+    # default, raises; :deny answers false with a warning), for nil too.
+    #
+    # @example
+    #   PermissionForge.custom_permission?(Current.user, 'reports.sales_dashboard.view') # => true
+    #
+    # @param user [#custom_permission?, nil] a user model that includes PermissionedUser
+    # @param key [String, Symbol]
+    # @return [Boolean]
+    # @raise [PermissionForge::UnknownCustomPermissionError] for a key nobody declared, under :raise
+    def custom_permission?(user, key)
+      return user.custom_permission?(key) == true unless user.nil?
+
+      CustomPermissions.checked_key(key) # an unknown key raises (or warns) for nobody too
+      false
+    end
+
+    # Forgets every `config.custom_permission` declaration. For test suites
+    # that declare keys in a test: the application's own declarations are
+    # made once, at boot, and `reset!` keeps them.
+    #
+    # @return [void]
+    def reset_custom_permissions!
+      CustomPermissions.reset!
     end
 
     # Replaces the configuration with a fresh default one (tests and console).
@@ -352,6 +413,7 @@ require_relative 'permission_forge/concerns/permissions_per_context'
 require_relative 'permission_forge/concerns/permission_cache_accessor'
 require_relative 'permission_forge/concerns/resource_permission_checker'
 require_relative 'permission_forge/concerns/field_mask_checker'
+require_relative 'permission_forge/concerns/custom_permission_checker'
 require_relative 'permission_forge/concerns/permissioned_user'
 require_relative 'permission_forge/concerns/auto_permission_scoping'
 require_relative 'permission_forge/concerns/permission_scoped_findable'
@@ -380,12 +442,17 @@ require_relative 'permission_forge/controller_actions/mapping'
 require_relative 'permission_forge/controller_actions/managed_index'
 require_relative 'permission_forge/controller_actions/authorizer'
 require_relative 'permission_forge/concerns/controller_action_guard'
+require_relative 'permission_forge/custom_permissions/requirement'
+require_relative 'permission_forge/custom_permissions/guard'
+require_relative 'permission_forge/custom_permission_helper'
+require_relative 'permission_forge/concerns/custom_permission_guard'
 
 require_relative 'permission_forge/api/serializers/base_serializer'
 require_relative 'permission_forge/api/serializers/permission_set_serializer'
 require_relative 'permission_forge/api/serializers/resource_serializer'
 require_relative 'permission_forge/api/serializers/resource_field_serializer'
 require_relative 'permission_forge/api/serializers/resource_action_serializer'
+require_relative 'permission_forge/api/serializers/permission_set_custom_permission_serializer'
 require_relative 'permission_forge/api/serializers/permission_set_rule_serializer'
 require_relative 'permission_forge/api/serializers/permission_set_user_serializer'
 require_relative 'permission_forge/api/serializers/audit_event_serializer'
@@ -412,6 +479,8 @@ require_relative 'permission_forge/services/field_permission_merger'
 require_relative 'permission_forge/services/filters_response_attributes'
 require_relative 'permission_forge/services/attribute_access_guard'
 require_relative 'permission_forge/services/gdpr_field_auditor'
+require_relative 'permission_forge/services/custom_permission_keys'
+require_relative 'permission_forge/services/orphan_custom_permission_purger'
 require_relative 'permission_forge/services/permission_hash_builder'
 require_relative 'permission_forge/services/permits_attributes'
 require_relative 'permission_forge/services/permits_attributes/nested_records'
@@ -475,6 +544,7 @@ require_relative 'permission_forge/admin/change_set_parts/field_levels'
 require_relative 'permission_forge/admin/change_set_parts/new_fields'
 require_relative 'permission_forge/admin/change_set_parts/actions'
 require_relative 'permission_forge/admin/change_set_parts/new_actions'
+require_relative 'permission_forge/admin/change_set_parts/custom_permissions'
 require_relative 'permission_forge/admin/change_set'
 require_relative 'permission_forge/admin/field_label'
 require_relative 'permission_forge/admin/model_label'

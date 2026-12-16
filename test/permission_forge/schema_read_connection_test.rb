@@ -108,6 +108,27 @@ module PermissionForge
       end
     end
 
+    test 'a custom permission is read, and the audit checks its rows, where the deprecated connection reader raises' do
+      key = 'reports.sales_dashboard.view'
+      PermissionForge.configure { |config| config.custom_permission key }
+      user = create_user
+      set = create_permission_set
+      create_permission_set_user(user: user, permission_set: set)
+      set.custom_permissions.create!(key: key)
+      PermissionForge.cache.clear
+
+      with_connection_reader_disallowed do
+        granted, codes = in_fresh_thread do
+          ActsAsTenant.current_tenant = DEFAULT_TEST_ACCOUNT
+          [User.find(user.id).custom_permission?(key),
+           Services::SecurityAudit.call(checks: [Services::SecurityAuditChecks::IntegrityCheck]).findings.map(&:code)]
+        end
+
+        assert_equal true, granted
+        assert_not_includes codes, :custom_permission_tenant_mismatch
+      end
+    end
+
     test 'a timestamp row stays Read-only when the columns cannot be read (fail closed)' do
       read = SchemaRead.method(:columns_among)
       replace_singleton_method(SchemaRead, :columns_among) { |*| raise ActiveRecord::ConnectionNotEstablished, 'down' }

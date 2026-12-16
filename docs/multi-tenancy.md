@@ -2,7 +2,7 @@
 
 ## Overview
 
-PermissionForge integrates with the [acts_as_tenant](https://github.com/ErwinM/acts_as_tenant) gem to provide full multi-tenant isolation. When enabled, all 8 permission models are scoped to the current tenant — permission sets, resources, fields, actions, rules, and user assignments are completely isolated between tenants.
+PermissionForge integrates with the [acts_as_tenant](https://github.com/ErwinM/acts_as_tenant) gem to provide full multi-tenant isolation. When enabled, all 9 permission models are scoped to the current tenant — permission sets, resources, fields, actions, rules, custom permissions and user assignments are completely isolated between tenants.
 
 ## Setup
 
@@ -20,7 +20,7 @@ rails generate permission_forge:install --tenant=Account
 ```
 
 This writes `config.tenant_model = 'Account'` into the initializer and adds an
-indexed `account_id` column to all 8 PermissionForge tables and to the audit log
+indexed `account_id` column to all 9 PermissionForge tables and to the audit log
 (`audit_events`). A namespaced tenant model works too: `--tenant=Billing::Account`
 still yields `account_id`. The column takes the type of the tenant model's primary
 key (`uuid` for UUID-keyed tenants); pass `--tenant-id-type=uuid` to set it yourself.
@@ -78,11 +78,11 @@ When `config.tenant_model` is set, all PermissionForge models get `acts_as_tenan
 Cache keys include the tenant ID to prevent cross-tenant cache collisions:
 
 ```ruby fragment
-# Without tenant: "v2:user_42"
-# With tenant:    "v2:tenant_1_user_42"
+# Without tenant: "v3:user_42"
+# With tenant:    "v3:tenant_1_user_42"
 ```
 
-In the store they sit under `cache_key_prefix` (`pf:v2:tenant_1_user_42` by default). A user with conditional permission sets also has per-context variants under the same key plus `_c_<1..63>` (a slot per combination of sets; see [activation-conditions.md](activation-conditions.md#what-is-cached)).
+In the store they sit under `cache_key_prefix` (`pf:v3:tenant_1_user_42` by default). A user with conditional permission sets also has per-context variants under the same key plus `_c_<1..63>` (a slot per combination of sets; see [activation-conditions.md](activation-conditions.md#what-is-cached)).
 
 This means the same user can have different cached permissions in different tenants.
 
@@ -105,13 +105,13 @@ ActsAsTenant.current_tenant = account_a
 ps_a = PermissionForge::PermissionSet.find_by(name: 'Sales Team')
 PermissionForge::PermissionSetUser.create!(user: user, permission_set: ps_a)
 user.can_read?(:Customer)
-# The first check builds and caches: v2:tenant_1_user_42 -> { Customer: { read: true } }
+# The first check builds and caches: v3:tenant_1_user_42 -> { Customer: { read: true } }
 
 ActsAsTenant.current_tenant = account_b
 ps_b = PermissionForge::PermissionSet.find_by(name: 'Admin')
 PermissionForge::PermissionSetUser.create!(user: user, permission_set: ps_b)
 user.can_delete?(:Customer)
-# v2:tenant_2_user_42 -> { Customer: { read: true, delete: true } }
+# v3:tenant_2_user_42 -> { Customer: { read: true, delete: true } }
 ```
 
 No `regenerate_permissions` is needed: each assignment invalidates the user's cached hash after the commit, and the next check rebuilds it.
@@ -120,7 +120,7 @@ Each tenant context produces a separate permission hash. The user sees different
 
 ## What Gets Scoped
 
-All 8 PermissionForge models are tenant-scoped:
+All 9 PermissionForge models are tenant-scoped:
 
 | Model | Scoped |
 |-------|--------|
@@ -132,6 +132,7 @@ All 8 PermissionForge models are tenant-scoped:
 | ResourceField | Yes |
 | ResourceAction | Yes |
 | PermissionSetRule | Yes |
+| PermissionSetCustomPermission | Yes (always its set's tenant) |
 
 Services that query these models are automatically scoped via the default scope:
 - `DashboardStats` — counts per-tenant
@@ -147,9 +148,9 @@ Your users table is not one of these models. If it is not tenant-scoped, scope `
 
 `acts_as_tenant` treats "no current tenant" as "see everything". For PermissionForge that means:
 
-- **Reads** use the tenant-agnostic cache key `v2:user_<id>` and the hash is the **union of the user's grants in every tenant**. Only reach this path deliberately (reports, maintenance); set `ActsAsTenant.current_tenant` in jobs and consoles that act for one tenant. To fail closed instead, `ActsAsTenant.configure { |c| c.require_tenant = true }` makes a tenant-less `permissions_hash` raise `ActsAsTenant::Errors::NoTenantSet`.
+- **Reads** use the tenant-agnostic cache key `v3:user_<id>` and the hash is the **union of the user's grants in every tenant**. Only reach this path deliberately (reports, maintenance); set `ActsAsTenant.current_tenant` in jobs and consoles that act for one tenant. To fail closed instead, `ActsAsTenant.configure { |c| c.require_tenant = true }` makes a tenant-less `permissions_hash` raise `ActsAsTenant::Errors::NoTenantSet`.
 - **Writes** fail validation (`Account must exist`): a permission record can only be created while a tenant is set, so NULL-tenant rows cannot appear by accident.
-- **Maintenance** (`rake permission_forge:cleanup_expired_assignments`, `permission_forge:erasure`, `stale_assignments`, a consent withdrawal run from a console) spans every tenant when run without one, also under `require_tenant = true`: the services lift acts_as_tenant's scope for that run. Each destroyed assignment still retires its own tenant's cache key and writes its `assignment.revoked` in that tenant. The run's summary (`cleanup.expired_assignments`, `consent.withdrawn`) is written in each tenant concerned and once without a tenant. Run from the admin UI, the same actions stay inside the admin's tenant.
+- **Maintenance** (`rake permission_forge:cleanup_expired_assignments`, `permission_forge:erasure`, `stale_assignments`, `permission_forge:custom_permissions:purge_orphans`, a consent withdrawal run from a console) spans every tenant when run without one, also under `require_tenant = true`: the services lift acts_as_tenant's scope for that run. Each destroyed assignment still retires its own tenant's cache key and writes its `assignment.revoked` in that tenant. The run's summary (`cleanup.expired_assignments`, `cleanup.orphan_custom_permissions`, `consent.withdrawn`) is written in each tenant concerned and once without a tenant. Run from the admin UI, the same actions stay inside the admin's tenant.
 - **Erasure label scrub.** `DataSubjectErasure` clears the person's name labels in the current tenant's audit events when a tenant is set (the admin UI), and in every tenant's events, and the events without a tenant, when none is set (the rake task).
 
 ## Destroying a User
@@ -169,4 +170,4 @@ With tenancy on, the generated RLS policies tie the `view_all` bypass to the row
 
 ## Tests
 
-`test/permission_forge/tenancy/` covers row isolation across all 8 models, per-tenant cache invalidation (including changes made with no tenant set), `PermissionScopedFindable` on a tenant-scoped host model, API and admin UI isolation, and the configuration/generator surface.
+`test/permission_forge/tenancy/` covers row isolation across all 9 models, per-tenant cache invalidation (including changes made with no tenant set), `PermissionScopedFindable` on a tenant-scoped host model, API and admin UI isolation, and the configuration/generator surface.

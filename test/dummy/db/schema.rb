@@ -160,6 +160,21 @@ ActiveRecord::Schema.define do
     t.timestamps
   end
 
+  create_table :permission_set_custom_permissions, force: true do |t|
+    t.string  :uuid, null: false
+    t.bigint  :permission_set_id, null: false
+    t.string  :key, limit: 100, null: false
+    t.boolean :is_active, null: false, default: true
+    t.bigint  :account_id
+    t.bigint  :created_by_id
+    t.bigint  :updated_by_id
+    t.timestamps
+
+    t.index %i[permission_set_id key], unique: true, name: 'idx_pf_pset_custom_perms_unique'
+    t.index :uuid, unique: true, name: 'idx_pf_pset_custom_perms_uuid'
+    t.index :account_id, name: 'idx_pf_pset_custom_perms_tenant'
+  end
+
   create_table :permission_set_users, force: true do |t|
     t.string   :uuid, null: false
     t.bigint   :permission_set_id, null: false

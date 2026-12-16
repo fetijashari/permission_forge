@@ -33,7 +33,7 @@ module PermissionForge
     # docs/admin-api.md from it (Docs::ApiSamples).
     #
     # @api private
-    module Schema
+    module Schema # rubocop:disable Metrics/ModuleLength -- the one declaration of every answer of the API
       UUID = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
       # What a value of each type is, as the JSON answer carries it.
       TYPES = {
@@ -93,6 +93,10 @@ module PermissionForge
           operator: :string, include_nulls: :boolean, is_active: :boolean, is_editable: :boolean,
           created_at: :time, updated_at: :time
         },
+        permission_set_custom_permission: {
+          id: :integer, uuid: :uuid, permission_set_id: :foreign_identifier, permission_set_uuid: :foreign_uuid,
+          key: :string, is_active: :boolean, created_at: :time, updated_at: :time
+        },
         permission_set_user: {
           id: :integer, uuid: :uuid, permission_set_id: :foreign_identifier, permission_set_uuid: :foreign_uuid,
           user_id: :host_key, expires_at: :time?, created_at: :time, updated_at: :time
@@ -124,6 +128,9 @@ module PermissionForge
           permission_sets_count: :integer, active_sets_count: :integer, resources_count: :integer,
           rules_count: :integer, groups_count: :integer, users_count: :integer
         },
+        # A key the application declares (CustomPermissions::Entry): label
+        # and description in the request's locale.
+        custom_permission_key: { key: :string, label: :string, description: :string?, category: :string? },
         # Services::BulkPermissionSetAssignment's counts, its Cache::Outcome
         # and the ids that named nobody. `invalidated` is null inside a
         # caller's transaction.
@@ -177,6 +184,9 @@ module PermissionForge
         **prefixed.call('resource_fields', crud.call(:resource_field)),
         **prefixed.call('resource_actions', crud.call(:resource_action)),
         **prefixed.call('permission_set_rules', crud.call(:permission_set_rule)),
+        **prefixed.call('permission_set_custom_permissions',
+                        crud.call(:permission_set_custom_permission).slice('index', 'create', 'update', 'destroy')),
+        'custom_permission_keys#index' => Endpoint.new(200, :collection, :custom_permission_key),
         **prefixed.call('permission_set_users', crud.call(:permission_set_user).slice('index')
                                                   .merge('create' => Endpoint.new(201, :single_with_cache, :permission_set_user),
                                                          'destroy' => Endpoint.new(200, :single_with_cache, :permission_set_user),

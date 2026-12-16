@@ -125,6 +125,25 @@ class CreatePermissionForgeTables < ActiveRecord::Migration<%= migration_version
       t.index :uuid, unique: true
     end
 
+    # The custom permissions a Permission Set holds (docs/custom-permissions.md):
+    # a row in a granting set grants the key, a row in a muting set mutes it.
+    # The unique index leads with permission_set_id, so the foreign key needs
+    # no index of its own.
+    create_table :<%= table_prefix %>permission_set_custom_permissions do |t|
+      t.string     :uuid, null: false
+      t.references :permission_set, foreign_key: { to_table: :<%= table_prefix %>permission_sets }, null: false, index: false
+      t.string     :key, limit: 100, null: false
+      t.boolean    :is_active, null: false, default: true
+<% if tenant_column %>      t.<%= tenant_id_type %>     :<%= tenant_column %>
+      t.index      :<%= tenant_column %>, name: 'idx_pf_pset_custom_perms_tenant'
+<% end %>      t.<%= user_id_type %>     :created_by_id
+      t.<%= user_id_type %>     :updated_by_id
+      t.timestamps
+
+      t.index :uuid, unique: true, name: 'idx_pf_pset_custom_perms_uuid'
+      t.index [:permission_set_id, :key], unique: true, name: 'idx_pf_pset_custom_perms_unique'
+    end
+
     create_table :<%= table_prefix %>permission_set_users do |t|
       t.string     :uuid, null: false
       t.references :permission_set, foreign_key: { to_table: :<%= table_prefix %>permission_sets }, null: false

@@ -53,6 +53,8 @@ detectors:
   # the parts ApplicationHelper includes)
   FeatureEnvy:
     exclude:
+      # Value equality compares the other entry's declaration with its own
+      - PermissionForge::CustomPermissions::Entry#==
       - PermissionForge::Api::BaseController
       # Describes the record a copy refused, as the helpers describe theirs
       - PermissionForge::CopyRefusal#pf_copy_refused_record
@@ -153,6 +155,9 @@ detectors:
   UtilityFunction:
     public_methods_only: true
     exclude:
+      # The declaration DSL is called on the configuration, but declarations are code
+      # kept outside it (CustomPermissions), so PermissionForge.reset! keeps them
+      - PermissionForge::Configuration::CustomPermissionSettings#custom_permission
       - PermissionForge::ApplicationHelper
       # Modules included into ApplicationHelper (same rationale)
       - PermissionForge::AuditHelper
@@ -207,6 +212,8 @@ detectors:
       - PermissionForge::Admin::AttentionItems
       # One small SQL-builder method per operator/branch (strategy registry)
       - PermissionForge::Services::RlsPolicyGenerator
+      # Mirrors the engine's merge one step per method: resources, rules, fields, actions, custom permissions
+      - PermissionForge::Admin::EffectiveAccess
 
   # Tuned: a clump is reported once more than 4 methods share it (Reek's
   # default is 2). Keep max_copies low: Reek tries every combination of
@@ -247,6 +254,8 @@ detectors:
       - PermissionForge::SetSummariesHelper#pf_overview_link
       # Row builder for the DEFINITIONS lookup table: d(key, section, type, **options)
       - PermissionForge::Admin::SettingsCatalog#self.d
+      # The declaration DSL: config.custom_permission key, label:, description:, category:
+      - PermissionForge::Configuration::CustomPermissionSettings#custom_permission
       # Finding builder: severity, code, title, detail, items: — one per report field
       - PermissionForge::Services::SecurityAuditChecks::BaseCheck#finding
       # Event registration: name, category:, runtime_group:, cache: — one per catalogue column

@@ -6,13 +6,13 @@ module PermissionForge
     # The install migration template must add the tenant column to every table
     # when --tenant is given, and to none of them otherwise.
     class InstallMigrationTemplateTest < ActiveSupport::TestCase
-      TABLE_COUNT = 9 # the 8 models' tables plus audit_events
+      TABLE_COUNT = 10 # the 9 models' tables plus audit_events
 
       def render(tenant_column:)
         render_install_template('migration.rb.tt', tenant_column: tenant_column)
       end
 
-      test 'template creates all 9 tables' do
+      test 'template creates all 10 tables' do
         rendered = render(tenant_column: nil)
         assert_equal TABLE_COUNT, rendered.scan('create_table').size
       end

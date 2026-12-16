@@ -181,6 +181,33 @@ The 7 statements: `permission_set_users` (2), `permission_sets`, `resources`, `r
 
 Takeaway: a rebuild runs a fixed number of queries whatever the number of sets, resources and fields; its time grows with the rows it reads. It runs on the first read after a change, not on every request.
 
+#### Custom permissions (probe, 0.16)
+
+Measured on 2026-12-15 (Apple M5 Max, Ruby 3.4.13, Rails 8.1.4.1, SQLite in memory, `MemoryCache`), with the setup of `benchmark_helper.rb` (no tenancy, no auditing), not the probes' setup above, so its absolute times are not comparable with the tables above; compare within this table. Scenarios as above (S: 1 set × 1 resource × 5 fields; M: 3 sets × 5 resources × 15 fields, 2 actions and 1 rule per resource; L: 10 sets × 20 resources × 30 fields, 3 actions and 2 rules per resource), each plus one Muting Permission Set the user holds. The custom permission rows are 90% on the granting sets (round robin) and 10% on the muting set; 500 keys declared. Each figure is the median of 3 processes. The M rows can be rerun with `test/benchmarks/permission_hash_builder_benchmark.rb` (section "Custom Permissions"); the S and L rows, the interleaved difference, the check, invalidation and size figures were measured with an ad-hoc probe that is not part of the repository.
+
+| Scenario | Nothing declared | Declared, 0 rows | 50 rows | 500 rows |
+|----------|------------------|------------------|---------|----------|
+| SQL per rebuild (S, M, L) | 7 | 8 | 8 | 8 |
+| SQL per rebuild with a grantor (S) | 8 | – | 9 | – |
+| Cache calls per rebuild | 2 `read_fresh`, 2 `read`, 1 `write` | same | same | same |
+| Rebuild, S | 1.15 ms | 1.20 ms | 1.25 ms | 1.89 ms |
+| Rebuild, M | 4.14 ms | 4.33 ms | 4.21 ms | 4.72 ms |
+| Rebuild, L | 57.9 ms | 57.2 ms | 57.3 ms | 58.1 ms |
+
+The extra statement is one indexed read of `permission_set_custom_permissions` for all the user's sets (`permission_set_id IN (…)`, active rows, three columns plucked), whatever the number of rows; with nothing declared it does not run. On PostgreSQL inside an open transaction it comes with a SAVEPOINT / RELEASE pair, so a failed read does not abort the caller's transaction (these SQLite figures run outside one). The rebuild times in the table come from separate passes and vary more than the difference they show, so the cost of the statement itself was measured again with the two cases interleaved in one process (15 alternations of 20 rebuilds, 5 for L; median of 3 processes):
+
+| Scenario | Nothing declared | Declared, 0 rows | Difference |
+|----------|------------------|------------------|------------|
+| S | 1.06 ms | 1.11 ms | +0.075 ms |
+| M | 3.83 ms | 3.98 ms | +0.158 ms (+4.1%) |
+| L | 57.6 ms | 58.1 ms | +0.277 ms (+0.5%) |
+
+Of that, `CustomPermissionKeys.call` itself costs about 65 µs (S) to 80 µs (M) in a tight loop, of which the SQLite statement is about 13 µs and Active Record's relation and `pluck` the rest; inside a rebuild it measured 120–140 µs. The target set for this step was at most +0.1 ms at S and M and at most +5% at L: S and L meet it, **M does not** (+0.16 ms).
+
+- **Checks:** 50 `custom_permission?` calls on a user instance that has read its hash (M, 50 rows: 40 granted, 10 denied): 37 µs for the 50 (about 0.75 µs each), with 0 SQL statements and 0 cache calls.
+- **Invalidation:** one update of a custom permission row in a set with 10,000 holders (every holder cached) invalidates them exactly like one `ResourceField#update!` in the same set: 5 SQL statements each, no holder entry left. Times (GC on, the two interleaved, median of 3 edits per process, median of 3 processes): custom permission row 55.9 ms, `ResourceField` 67.0 ms; single edits ranged 44–138 ms for both.
+- **Size:** the cached hash (Marshal) grows by 840 bytes for 50 keys (40 granted, 10 muted; M: 5,791 → 6,631 bytes; S: 1,045 → 1,885). The empty section adds nothing measurable (5,791 bytes with nothing declared and with no rows).
+
 ### Invalidating a set's holders (probe)
 
 One `ResourceField#update!` in a Permission Set with 10,000 holders, timed from the update to the end of the after-commit invalidation. The holders are invalidated by id in slices of 500: per slice, one multi-key stamp write and one multi-key removal (`write_multi` with entries that expire at once); nothing is read, and per-context variants are not removed (they are unreachable once the base entry is gone). Cached for every holder: a real permission hash (S 836 B, M 3.5 KB, L 24 KB, Marshal) and, with conditional sets, an index entry (the worst case: every holder had a variant stored).

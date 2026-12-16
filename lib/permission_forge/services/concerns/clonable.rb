@@ -29,9 +29,16 @@ module PermissionForge
 
       # The copy #duplicate_record saves, not saved.
       def build_duplicate(record, **attrs)
-        cloned = record.dup
+        cloned = mark_copy(record.dup, record)
         cloned.assign_attributes(reset_on_copy(cloned).merge(attrs))
         cloned
+      end
+
+      # Marks `copy` as the copy of `original` (KeepsCopiedValues#pf_copy_of,
+      # private: only the copy services mark a copy).
+      def mark_copy(copy, original)
+        copy.send(:pf_copy_of, original) if copy.respond_to?(:pf_copy_of, true)
+        copy
       end
 
       def reset_on_copy(record)

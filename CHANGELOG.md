@@ -8,6 +8,247 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ### Added
 
+- **Custom permissions can be declared: permissions that belong to no model.** `config.custom_permission
+  'reports.sales_dashboard.view', label:, description:, category:` in the initializer (an engine's too: declarations
+  accumulate; an identical re-declaration is no change). A key is two or more dot-separated lower-case ASCII segments,
+  at most 100 characters, with no `label` or `description` segment after the first; a malformed key, a key declared
+  again with other arguments, or a label, description or category that is not a String raises
+  `PermissionForge::ConfigurationError` at boot. Declarations are code, not settings: `PermissionForge.reset!` keeps
+  them and `PermissionForge.reset_custom_permissions!` forgets them ([Custom Permissions](docs/custom-permissions.md)).
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a dotted lower-case key is declared and returned as an entry -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a key of 100 characters is declared, one of 101 is refused -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a single segment is refused: the namespace is required -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a key declared again with other arguments is refused and the first declaration stays -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#an identical declaration is no change, as a to_prepare block that runs again -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a label or description segment after the first is refused: it would take another key's translation -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#key? answers false, never raises, for invalid or non-ASCII encodings -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a label, description or category that is not a String is refused at declaration -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#PermissionForge.reset! keeps the declarations; reset_custom_permissions! forgets them -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#concurrent declarations of different keys are all kept -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#declarations accumulate across configure blocks, as an engine and the app each declare theirs -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#declaring and reading need no model: the gem alone, outside a Rails application -->
+- **`PermissionForge.custom_permissions` reads what was declared**: a frozen, read-only registry in declaration order
+  (`declared?`, `fetch`, `each` / `to_a`, `keys`, `by_category`) of frozen entries (`key`, `label`, `description`,
+  `category`). `fetch` raises the new `PermissionForge::UnknownCustomPermissionError` (an `ArgumentError`) for a key
+  nobody declared. `label` and `description` read the application's translation first
+  (`permission_forge.custom_permissions.<key>.label` / `.description`), then the declared text; a label falls back to
+  the key; only a String counts as a translation, and a missing one never raises. Every text is a plain frozen String,
+  never `html_safe`; `to_h` answers the resolved label and description. Neither an entry nor a registry can be
+  marshaled.
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#the registry and its entries are frozen and read-only -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#by_category groups in the order each category was first declared, nil for none -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#fetch of a key nobody declared raises UnknownCustomPermissionError, an ArgumentError -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#the host's translation wins over the declared label and description, per locale -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#an html_safe label, description or category comes back a plain String, never html_safe -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#to_h answers the label and description as resolved for the locale -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a Symbol, a Proc or a reserved-key text in the locale is no translation and never raises -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a registry refuses an unbuilt, subclassed or non-Entry element -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a registry refuses a forged entry: allocate, instance variables and freeze -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a registry refuses an entry loaded from YAML and frozen -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#a String subclass with a hostile to_s or inspect never makes a check raise -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#an entry or a registry cannot be marshaled -->
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#any object asked about answers, a BasicObject included -->
+- **`config.unknown_custom_permission_strategy`** (`:raise`, the default, or `:deny`), validated like the other
+  strategy options: what a check of a key nobody declared does (`:raise` raises
+  `PermissionForge::UnknownCustomPermissionError`; `:deny` answers `false` and logs the warning
+  `unknown_custom_permission`). It has a row in the admin's Settings page, in a new "Custom permissions" section.
+  <!-- pin: test/permission_forge/custom_permissions_test.rb#unknown_custom_permission_strategy is :raise by default, takes :deny and refuses anything else -->
+- **A Permission Set can hold custom permissions.** A new table,
+  `permission_set_custom_permissions` (prefixed; `uuid`, `permission_set_id`, `key`, `is_active`, the tenant column,
+  `created_by_id` / `updated_by_id`), and its model `PermissionForge::PermissionSetCustomPermission`, read through
+  `set.custom_permissions`. One row per set and key (unique index `idx_pf_pset_custom_perms_unique`); the key must be
+  declared when the row is created; the key, the set and the tenant never change afterwards (read-only attributes:
+  `update_attribute` and `update_columns` raise, an assignment raises with
+  Active Record's `raise_on_assign_to_attr_readonly` on, the default from `load_defaults 7.1`, and a save that
+  changes one is refused either way); the row's tenant is its set's, and a create past the
+  validations (`save(validate: false)`) is still refused for an undeclared key or another tenant's set, checked
+  against the set as stored (a set whose tenant was changed in memory only does not pass). A grant of another tenant
+  than its set, written by SQL, grants nothing, such a mute still mutes, and the security audit reports both
+  (`custom_permission_tenant_mismatch`, Medium); only the copy services can mark a row as a copy (`pf_copy_of` is
+  private); `undeclared_rows` matches keys exactly (binary on MySQL); declaring a removed key again brings its orphan rows back, so the
+  docs say to delete them first. A row whose key is no longer declared stays loadable, can be switched off, destroyed and copied, and the
+  security audit reports it (`undeclared_custom_permissions`, Low or Info). Every change is an audit event
+  (`permission_set_custom_permission.created` / `.updated` / `.destroyed`, sentences in en, sq and mk) and
+  invalidates the set's holders; destroying a set destroys its rows, copying a set copies them, and the editable lock
+  covers them. The install migration creates the table; an existing install runs
+  `bin/rails generate permission_forge:upgrade --skip` and migrates (a guarded, irreversible migration: see the
+  [migration guide](docs/migration-guide.md#upgrading-to-016-custom-permission-storage)). Until it has run the gem
+  works without the table (`PermissionSetCustomPermission.table?`).
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a declared key is stored, active, with a uuid and the tenant of its set -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a well-formed key nobody declared is refused on create -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#an orphan (its key no longer declared) stays loadable, can be switched off and removed -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#the key cannot change once stored -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#the Permission Set cannot change once stored -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#the tenant column is fixed with the row -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a row of another tenant than its set is refused -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a duplicate written past the validation hits the unique index, answered as the validation -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#update_attribute cannot change the key -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#update_attribute cannot move a row into another set, a locked one included -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#update_columns raises for the key, the set and the tenant column -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#save(validate: false) never creates a row with a key nobody declared -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#save(validate: false) never creates a row for another tenant's set -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#update_attribute cannot move a row to another tenant's set -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a row of another tenant than its set, written past the model, grants nobody and the audit reports it -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a dup of an orphan is checked like a new row: it cannot carry the undeclared key into a set -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#undeclared_rows is one query, the declared keys excluded, and chains with includes -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a mute of another tenant than its set, written past the model, still mutes; such a grant does not grant -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#save(validate: false) checks the set as stored, not a target whose tenant was changed in memory -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#only the copy services can mark a row as a copy: pf_copy_of is private -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#undeclared_rows matches a key exactly: a case variant of a declared key stored past the model is undeclared -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#destroying a Permission Set destroys its custom permissions, an event each -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a row of a locked Permission Set is locked: no add, edit or delete is offered -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_test.rb#a change invalidates the cached permissions of the holders after the commit -->
+  <!-- pin: test/permission_forge/services/custom_permission_storage_test.rb#a copy of a Permission Set holds its custom permissions, inactive ones and orphans included -->
+  <!-- pin: test/permission_forge/services/custom_permission_storage_test.rb#create, update and destroy each record a change event naming the set and the key -->
+  <!-- pin: test/permission_forge/services/custom_permission_storage_test.rb#the events read as sentences in every locale, naming the key and the set -->
+  <!-- pin: test/permission_forge/services/custom_permission_storage_test.rb#an erasure keeps the rows a person created and their ids on them -->
+  <!-- pin: test/permission_forge/services/custom_permission_storage_test.rb#the audit lists the rows whose key nobody declares; Low while one grants, Info otherwise -->
+  <!-- pin: test/permission_forge/services/custom_permission_storage_test.rb#without the table, destroying, copying, erasing and auditing still work -->
+  <!-- pin: test/permission_forge/generators/custom_permissions_migration_test.rb#upgrade migration twice is a no-op -->
+  <!-- pin: test/permission_forge/generators/custom_permissions_migration_test.rb#upgrade migration copies the key types the install uses -->
+  <!-- pin: test/permission_forge/generators/custom_permissions_migration_test.rb#upgrade down refuses to drop the table -->
+  <!-- pin: test/permission_forge/release_readiness/permission_model_registration_test.rb#every model that regenerates permissions is placed under the editable lock -->
+  <!-- pin: test/permission_forge/release_readiness/permission_model_registration_test.rb#every model that regenerates permissions names its Permission Set in the audit log -->
+- **Custom permissions are checked: `user.custom_permission?(key)` and `PermissionForge.custom_permission?(user, key)`.**
+  A person holds a key when an active row with it sits on an active granting set they hold and no active muting set
+  they hold has one (mute wins). The sets are chosen as for every other check, so activation conditions,
+  `conditional_sets_strict_mode`, expiring assignments and switched-off sets apply. Only a declared key grants (an
+  orphan row never does); only an exact `true` grants; a `nil` user holds none whatever `nil_user_strategy` says; an
+  administrator gets no bypass. The rows are read with the rest of the hash, in one indexed query (none when nothing
+  is declared; on PostgreSQL inside an open transaction, plus a SAVEPOINT / RELEASE pair, so a failed read leaves
+  that transaction usable), through a connection taken for the read only (it works under
+  `ActiveRecord.permanent_connection_checkout = :disallowed`, as the security audit's tenant check does), and a check reads the user instance's memo: no query and no cache read. When the rows cannot be read
+  (the migration has not run, or the query fails) every custom permission is denied, the warning
+  `custom_permissions_unreadable` is logged, the build does not raise, and that hash is cached for at most
+  `PermissionHashBuilder::CUSTOM_PERMISSIONS_RETRY` (60) seconds. `Admin::EffectiveAccess#custom_permissions` says
+  the same, with the sets that grant and block each key
+  ([Checking](docs/custom-permissions.md#checking)).
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a granting set holding an active row grants the key; nothing else is granted -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a muting set holding the key takes it away, whichever set is older -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#an inactive row, an inactive muting row and an inactive set grant or mute nothing -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#an expired assignment grants nothing -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#an orphan (its key no longer declared) never enters the hash -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a conditional granting set grants only in a context that passes its condition -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a conditional muting set mutes only where its condition passes -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#strict mode: no request context grants nothing conditional and applies every conditional mute -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#without the table every custom permission is denied, with a warning, and the rest of the hash is built -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a query that raises denies every custom permission, the grants too, and never raises out of the build -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#nobody holds nothing, whatever nil_user_strategy says -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#only an exact true grants -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#an administrator holds a key like anyone else -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#:raise (the default) raises for a key nobody declared, for nobody too -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#:deny answers false for a key nobody declared, with a warning, and runs no query -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#checks on a loaded user run no query and ask no store -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#creating, switching off and destroying a row reach every holder -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#effective access says what the hash holds, with the sets that grant and block -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#with nothing declared the build reads no custom permission row -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a declared key costs one query per rebuild, whatever the number of rows -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#on PostgreSQL a server error in the read leaves the open transaction usable -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#PermissionForge.custom_permission? answers true or false only, whatever a host user object returns -->
+  <!-- pin: test/permission_forge/schema_read_connection_test.rb#a custom permission is read, and the audit checks its rows, where the deprecated connection reader raises -->
+- **`require_custom_permission` guards a controller with no model behind it.** `include
+  PermissionForge::Concerns::CustomPermissionGuard` and declare `require_custom_permission 'reports.sales_dashboard.view',
+  only: / except:`; every declaration that covers an action must be held. The key is checked when the controller
+  loads: a malformed key raises `ArgumentError`, a key nobody declared raises `UnknownCustomPermissionError` under
+  `unknown_custom_permission_strategy = :raise` (under `:deny` each request is refused with a warning). A refusal raises
+  the existing `ActionNotAuthorizedError` with `reason: :custom_permission_denied` and the new reader
+  `custom_permission` (the key), and is stored as `action.denied` (`via: custom_permission_guard`,
+  `data.custom_permission`, no model); nobody signed in is refused with `reason: :nil_user_denied`, as by the action
+  guard, whatever `nil_user_strategy` says. Subclasses
+  inherit the declarations. An `only:` / `except:` naming an action the controller lacks raises under
+  `raise_on_missing_callback_actions` and otherwise covers every action (never leaves one open). The view helper `custom_permission?(key)` (`PermissionForge::CustomPermissionHelper`)
+  answers the same decision, and `PermissionForge::CustomPermissions::Guard.call` the full one
+  ([Guarding a controller](docs/custom-permissions.md#guarding-a-controller)).
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a holder of the key runs the action -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a person without the key is refused with :custom_permission_denied and the key -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#nobody signed in is refused, whatever nil_user_strategy and action_guard_nil_user_strategy say -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#an only: naming an action the controller lacks raises under raise_on_missing_callback_actions -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#without that setting, an only: naming an action the controller lacks covers every action: refused, never open -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#every declaration that covers the action must be held -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a key nobody declared raises when the controller loads, under :raise -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a malformed key raises ArgumentError when the controller loads, under either strategy -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#only: covers the named actions alone -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#except: covers every action but the named ones -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a subclass inherits the declarations and adds its own, for itself only -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a refusal is stored as action.denied (custom_permission_denied) naming the key -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#the refusal reads as a sentence naming the key in every locale -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#the view helper answers what the guard would, the bypass included -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a request is refused (403) without the key and answered with it; a skipped action runs -->
+- **`config.custom_permission_guard_bypass`**, `nil` (off) by default: a lambda `(user, controller, key)` whose exact
+  `true` lets a signed-in person past `require_custom_permission` (published as `rule.bypassed`, `guard_bypass`). The
+  action guard's `action_guard_bypass` is not asked for custom permissions. It has a row in the admin's Settings page.
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#action_guard_bypass does not reach the custom permission guard -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#custom_permission_guard_bypass is off by default and lets the chosen people through when set -->
+  <!-- pin: test/permission_forge/controller_actions/custom_permission_guard_test.rb#a bypass that raises counts as no bypass and is logged -->
+
+- **A set's Custom permissions tab grants or takes away each declared key, and removes rows of keys nobody
+  declares.** One switch per key, saved with "Review and save" (a new `Admin::ChangeSet` part,
+  `custom_permissions: { key => "1" | "0" }`): on adds a row when the set has none, off switches the row off. Rows of
+  keys nobody declares (orphans) are listed apart: the switches never change them, and ticking Remove on one deletes
+  it (`remove_custom_permissions: { key => "1" }`). A locked set shows the switches and Remove disabled and changes
+  nothing; without the table the tab says how to upgrade. `admin_change_authorization` is asked `:update` of the
+  set, then `:toggle` of each row switched, `:create` of a frozen copy of each row added and `:destroy` of each
+  orphan row removed (the stored row). `bin/rails permission_forge:custom_permissions:purge_orphans` removes every
+  orphan at once: a dry run that lists the rows and the count unless `DRY_RUN=false`, tenant-aware, idempotent,
+  never a declared key's row, and refused (exit 1, nothing removed) when nothing is declared at all unless
+  `FORCE=true`. Each row removed writes `permission_set_custom_permission.destroyed`; the task's run writes one
+  `cleanup.orphan_custom_permissions` (`Services::OrphanCustomPermissionPurger`). The Home card links to the tab and
+  names both ways ([In the admin](docs/custom-permissions.md#in-the-admin)).
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#the tab lists every declared key as a switch of the set form, on where the set holds an active row -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Review and save lists the switches, and saving creates or switches the rows -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a locked set shows the switches disabled and changes nothing -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#rows nobody declares are listed apart and never changed by the switches -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#without the table the tab shows a notice and the switches change nothing -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#a custom permission switched in the set editor asks :toggle of its row; a new one :create of a frozen copy -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#a refused custom permission :create or :toggle changes no row -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Review and save lists a removed orphan row, and saving removes it with its destroy event -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a declared key’s row is never removed, nor a row of a locked set -->
+  <!-- pin: test/permission_forge/html/change_authorization_test.rb#an orphan custom permission row removed in the set editor asks :destroy of the stored row; a refusal keeps it -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#by default a dry run: lists each orphan row and the count, removes nothing, writes no event -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#DRY_RUN=false removes the orphan rows only, each through the model with its event, then one summary -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#with nothing declared a real run is refused and removes nothing, unless FORCE=true -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#a second run finds nothing and writes nothing: the purge is idempotent -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#a declared key is never removed, also one declared again after the run listed its row -->
+  <!-- pin: test/permission_forge/tasks/purge_orphan_custom_permissions_task_test.rb#with a tenant current, only that tenant’s orphan rows; with none, every tenant’s -->
+- **Custom permissions over the JSON API.** `GET …/api/custom_permission_keys` lists the declared keys (key, label,
+  description, category), paged; `GET`, `POST`, `PATCH` and `DELETE …/api/permission_sets/:id/custom_permissions`
+  list, add, switch and remove a set's rows (`{ "permission_set_custom_permission": { "key": …, "is_active": … } }`,
+  each attribute in its shape; an update changes `is_active` only, another `key` is a 422: a row's key and set never
+  change). Writes go through `api_action_authorization`, the editable lock and `admin_change_authorization`
+  (`:create` with a frozen copy; `:update`, then `:toggle`, and `:destroy` with the stored row); 503 while the table
+  is missing. The rows
+  serialize as `permission_set_custom_permission` (`api_serializer_overrides` takes that key)
+  ([Custom Permissions](docs/admin-api.md#custom-permissions-nested-under-permission-set)).
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#POST create adds a declared key and the holder holds it at once -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#POST create refuses a key nobody declares, a malformed one and a second row of a key, each a 422 -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#POST create reads each attribute in its shape: a list, an object or a number is a 422 keyed by it -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#DELETE destroy removes the row and the holder no longer holds the key -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#a locked set refuses a create, an update and a destroy with the 403 envelope -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#PATCH update switches is_active, audited, and the holder follows at once -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#PATCH update never changes the key: another key is a 422, the row's own is accepted -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#without the table every endpoint of a set answers 503; the declared keys still answer -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#GET /custom_permission_keys lists the declared keys in declaration order, with label, description and category -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#GET /custom_permission_keys pages the keys like every list; the old path is no endpoint -->
+  <!-- pin: test/permission_forge/api/permission_set_custom_permissions_controller_test.rb#POST create reads the body section permission_set_custom_permission only -->
+- **The admin shows custom permissions.** Home lists the rows whose key nobody declares any more, with whether each
+  would grant again once its key is declared; a person's Effective access lists the keys they hold or a set blocks,
+  with the sets that decide; a set's Audit trail and its CSV filter on the type "Custom permission". Nothing fails
+  while the table is missing, nor for a row written past the model for another tenant's set (Home names it without
+  a link; deleting a set removes such rows too) ([In the admin](docs/custom-permissions.md#in-the-admin)).
+  <!-- pin: test/permission_forge/html/custom_permissions_other_tenant_test.rb#Home draws a row nobody declares whose set this tenant cannot see, without a link to it -->
+  <!-- pin: test/permission_forge/html/custom_permissions_other_tenant_test.rb#destroying a set removes the rows of another tenant that name it, each with its destroy event -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Home lists each row nobody declares, says whether it would grant again, and links to its set -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Home and the attention count work without the table -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Effective access lists the keys a person holds or is blocked from, with the sets that decide -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a person with only custom permissions is not told they have no access -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#Effective access names the muting sets of a key no set grants -->
+- **The switch between granting and muting lists the custom permissions whose meaning flips.** Its confirmation page
+  names each key the set holds active and the application declares: granted now and taken away after the switch, or
+  the other way round.
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#the switch-mode page lists the custom permissions whose meaning flips -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#the switch-mode page lists no custom permission when none flips, nobody declares it, or the table is missing -->
+  <!-- pin: test/permission_forge/html/custom_permissions_admin_test.rb#a set's audit trail filters on custom permissions -->
+
 - **`config.admin_change_authorization`: who may change what a Permission Set or group contains.** A lambda
   `(controller, action, record)` asked before every change of a set's or group's contents — its header, mode and
   activation conditions, its Resources, fields, actions and record rules, a copy, a deletion, a set added to or removed
@@ -42,6 +283,29 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ### Changed
 
+- **A bare `dup` of a stored row is checked like a new row.** Copying a Permission Set (`deep_clone`, the admin's
+  Duplicate, a group copy) still keeps each row's stored values unchecked (an operator, mask strategy, IP list or
+  custom permission key a later check refuses), so a copy never fails on a row stored before that check. A plain
+  `record.dup` of a rule, field, set or custom permission row, or a dup of a row that was never saved, no longer
+  inherits that exemption: it gets the checks of any new row. **No opt-out:** the exemption let a dup carry a value
+  the checks refuse (a custom permission key nobody declares) into another set; copy sets with `deep_clone`.
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a dup of an unsaved row is checked: it cannot carry a malformed key -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#the copy services keep an orphan: a copied set holds what its original holds -->
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a dup of a stored rule with an operator stored past the checks is refused; the copy services keep it -->
+- **The permission hash has a new section, `permissions[:custom_permissions]`, and the cache a new namespace, `v3:`.**
+  The section is always present (`{}` when the person holds none): each declared key a set of theirs holds, `true`
+  granted or `false` muted (Symbol keys once cached, like the rest of the hash). Code that reads `resources` is
+  unaffected. A 0.15 entry has no such section, so 0.16 keeps its entries under `pf:v3:` and never reads a `pf:v2:`
+  one (`Cache::UserKeys::ENTRY_NAMESPACE = 'v3'`, `PREVIOUS_ENTRY_NAMESPACES = ['v2']`): invalidations and
+  `permission_forge:cache:clear` still remove the old keys. Each person's hash is built once after the deploy; during
+  a rolling deploy, run `cache:clear` once after the last 0.15 process is gone if a stale entry until `cache_ttl` is
+  not acceptable ([migration guide](docs/migration-guide.md#the-permission-cache-a-new-namespace)). **No opt-out:**
+  a hash without the section would deny every custom permission, so no 0.16 process may read a 0.15 entry.
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#the hash always has the section, empty when the sets hold no custom permission -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#a cached hash without the custom permission section denies -->
+  <!-- pin: test/permission_forge/services/custom_permission_checks_test.rb#an entry of the previous namespace (v2, 0.15) is never read: the hash is built again -->
+  <!-- pin: test/permission_forge/cache/user_keys_test.rb#the entries live under v3, the v2 entries of 0.15 are the previous namespace -->
+
 - **A field row added from the field drawer is created with its label, description and mask strategy in one insert**:
   one `resource_field.created` event that holds them, instead of a `resource_field.created` followed by a
   `resource_field.updated`. **No opt-out:** the second write is what let the saved row differ from the one the change
@@ -57,6 +321,13 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   whole set.
   <!-- pin: test/permission_forge/html/change_authorization_test.rb#a Resource page saves its own Resource only: never the set header or another Resource -->
 
+### Fixed
+
+- **A dup of a row the copy services made is checked like any new row.** The copy marker (which lets a copy keep a
+  value stored before a check existed) was copied by Ruby's `dup` too, so a `dup` of an unsaved copy skipped those
+  checks; it now starts unmarked.
+  <!-- pin: test/permission_forge/models/permission_set_custom_permission_fixed_test.rb#a dup of a copy is a bare dup: it does not inherit the copy marker past the checks -->
+
 ### Security
 
 - **Anyone who passed the admin authentication could change any Permission Set, one they hold included**: widen it,
@@ -70,6 +341,34 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   outside any group.
   <!-- pin: test/permission_forge/security/hierarchical_lock_html_test.rb#a new set is not created inside a locked group through an id the database casts and the lock does not -->
   <!-- pin: test/permission_forge/security/hierarchical_lock_html_test.rb#a new set naming a group that is not an id, or names no group, is refused with the form again -->
+- **Review and save asks `admin_change_authorization` about the very changes it saves.** The set editor and the
+  Resource page built their change set twice, once for the hook and once for the save, so a row another request added
+  or removed in between could be saved without the hook being asked about it (a custom permission created after only
+  its switch was asked). The change set is now built once per request, and a row added or removed between the hook
+  and the save refuses the whole save: nothing is saved and no change event is written. So does a set switched to the
+  other mode or locked meanwhile (the save locks the set's row and reads `is_muting` and `is_editable` again), and a
+  row added meanwhile in a save that also changes the set's header says so instead of "custom permissions is invalid".
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#a custom permission row removed after its :toggle was asked is not created again -->
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#a set switched to muting after the hook was asked is not saved: changed meanwhile -->
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#a set locked after the hook was asked is not saved: changed meanwhile -->
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#a row added meanwhile, with a header change in the same save, says changed meanwhile -->
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#a custom permission row added after its :create was asked is not switched on -->
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#a field row removed after the Resource page was asked is not written back -->
+  <!-- pin: test/permission_forge/html/change_set_race_test.rb#the hook and the save share one change set: the save reads the request once -->
+
+### Documentation
+
+- **`docs/controller-actions.md` no longer says a controller without a model can only borrow a model's Resource**: its
+  Limits point such a controller to `require_custom_permission`.
+  <!-- pin: docs/controller-actions.md#limits -->
+- **Declarations and the permission cache**: a cached entry keeps the declarations of the process that built it, so a
+  key declared later is denied until the person's permissions are rebuilt; `bin/rails permission_forge:cache:clear`
+  after the deploy makes it take effect at once. A removed declaration stops granting at once.
+  <!-- pin: docs/custom-permissions.md#declarations-and-the-cache -->
+- **The view helper `custom_permission?` and `user.custom_permission?` answer different questions**: the helper what
+  the guard decides (`custom_permission_guard_bypass` included), the model check what the Permission Sets grant (no
+  bypass). `CustomPermissions::Guard::Decision`, what `Guard.call` answers, is public API.
+  <!-- pin: docs/custom-permissions.md#in-views -->
 
 ## [0.15.1] - 2026-11-17
 
@@ -1577,8 +1876,8 @@ read a masked model before sign-in).
   until `cache_ttl`. An application still on 0.13 follows
   [From 0.13](https://github.com/fetijashari/permission_forge/blob/main/docs/migration-guide.md#from-013), which states
   both directions and its two paths (through 0.14, with no such window, or straight to 0.15, accepting it).
-  <!-- pin: test/permission_forge/cache/user_keys_test.rb#an invalidation names the stamp and the v2 keys, and no bare key of 0.13 -->
-  <!-- pin: test/permission_forge/cache/user_keys_test.rb#the entries live under one namespace, the previous ones are gone -->
+  <!-- pin: test/permission_forge/cache/user_keys_test.rb#an invalidation names the stamp, the v3 keys and the v2 keys of 0.15, and no bare key of 0.13 -->
+  <!-- pin: test/permission_forge/cache/user_keys_test.rb#the entries live under v3, the v2 entries of 0.15 are the previous namespace -->
   <!-- pin: test/permission_forge/docs/upgrade_notes_test.rb#From 0.13 states the cache gap in both directions and the two paths -->
 
 ### Fixed

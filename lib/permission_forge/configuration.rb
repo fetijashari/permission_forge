@@ -362,6 +362,7 @@ module PermissionForge
     include ControllerActionSettings
     include CacheSettings
     include AuditSettings
+    include CustomPermissionSettings
     prepend StrategyValues
     # In front of StrategyValues: an option counts as set only once its value passed.
     prepend Presets
@@ -379,6 +380,7 @@ module PermissionForge
       set_controller_action_defaults
       set_cache_failure_defaults
       set_audit_defaults
+      set_custom_permission_defaults
     end
 
     # @return [Class] the class of `config.user_class`

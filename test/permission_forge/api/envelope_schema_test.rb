@@ -39,6 +39,8 @@ module PermissionForge
         'permission_set_users#create' => { user_id: '' }, 'permission_set_users#bulk' => { bulk_action: 'nope', user_ids: [1] },
         'permission_set_groups#create' => { permission_set_group: 'x' }, 'permission_set_groups#update' => { permission_set_group: 'x' },
         'permission_set_group_users#create' => { user_id: '' },
+        'permission_set_custom_permissions#create' => { permission_set_custom_permission: 'x' },
+        'permission_set_custom_permissions#update' => { permission_set_custom_permission: 'x' },
         'permission_sets#clone' => { name: ['Copy'] }, 'permission_set_groups#clone' => { name: true },
         'audit_events#index' => { from: '2026-02-30' }
       }.freeze
@@ -72,7 +74,9 @@ module PermissionForge
         'permission_set_users#create' => { user_id: :other }, 'permission_set_users#bulk' => { bulk_action: 'assign', user_ids: [:other] },
         'permission_set_groups#create' => { permission_set_group: { name: 'Created group' } },
         'permission_set_groups#update' => { permission_set_group: { description: 'Changed' } },
-        'permission_set_group_users#create' => { user_id: :other }
+        'permission_set_group_users#create' => { user_id: :other },
+        'permission_set_custom_permissions#create' => { permission_set_custom_permission: { key: 'reports.monthly.export' } },
+        'permission_set_custom_permissions#update' => { permission_set_custom_permission: { is_active: false } }
       }.freeze
 
       # One request being prepared: the scenario's step changes what it needs.
@@ -124,6 +128,11 @@ module PermissionForge
         @assignment = create_permission_set_user(user: @user, permission_set: @set)
         @member = PermissionForge::PermissionSetGroupUser.create!(permission_set_group: @group, user: @user)
         @set.update!(permission_set_group: @group)
+        PermissionForge.configure do |config|
+          config.custom_permission 'reports.sales_dashboard.view'
+          config.custom_permission 'reports.monthly.export'
+        end
+        @custom_permission = @set.custom_permissions.create!(key: 'reports.sales_dashboard.view')
         @event = PermissionForge::AuditEvent.order(:id).last
       end
 
@@ -425,7 +434,8 @@ module PermissionForge
       # The record an :identifier names, by the path's last collection.
       def identifier_for(path)
         records = { 'permission_sets' => @set, 'resources' => @resource, 'fields' => @field, 'actions' => @action,
-                    'rules' => @rule, 'audit_events' => @event, 'permission_set_groups' => @group }
+                    'rules' => @rule, 'audit_events' => @event, 'permission_set_groups' => @group,
+                    'custom_permissions' => @custom_permission }
         collection = path[%r{/(\w+)/:identifier}, 1]
         return (path.include?('permission_set_groups') ? @member : @assignment).uuid if collection == 'users'
 

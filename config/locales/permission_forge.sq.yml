@@ -22,6 +22,9 @@ sq:
         boolean_invalid: duhet të jetë true ose false
         bulk_action_invalid: duhet të jetë assign ose revoke
         change_not_authorized: Ndryshimi nuk është i autorizuar
+        custom_permissions_unavailable: 'Lejet e personalizuara nuk janë konfiguruar
+          sepse tabela e tyre nuk ekziston: ekzekuto bin/rails generate permission_forge:upgrade
+          --skip, pastaj bin/rails db:migrate'
         expires_at_past: duhet të jetë në të ardhmen
         field_generation_failed: Fushat për këtë burim nuk mund të gjenerohen
         field_value_shape: duhet të jetë varg, numër, true ose false; listë e tyre
@@ -238,6 +241,8 @@ sq:
           kur regjistrimi është aktiv.
         title: Nuk mund ta lexoni regjistrin e auditimit
       sentence_variants:
+        action_denied_custom_permission: Një veprim i %{actor} që kërkon lejen e personalizuar
+          %{permission} u refuzua.
         assignment_revoked_expired: "%{actor} i hoqi %{person} Grupin e lejeve %{set}
           pasi kishte skaduar më %{date}."
         cache_cleared_unconfirmed: "%{actor} kërkoi të pastrohen lejet e ruajtura
@@ -279,6 +284,8 @@ sq:
             nga %{actor}.
         cleanup:
           expired_assignments: "%{actor} hoqi caktimet e skaduara."
+          orphan_custom_permissions: "%{actor} hoqi rreshtat e lejeve të personalizuara
+            që askush nuk i deklaron."
         consent:
           withdrawn: "%{actor} regjistroi se %{person} tërhoqi pëlqimin; qasja që
             varej prej tij u hoq."
@@ -303,6 +310,10 @@ sq:
           created: "%{actor} krijoi Grupin e lejeve %{record}."
           destroyed: "%{actor} fshiu Grupin e lejeve %{record}."
           updated: "%{actor} ndryshoi Grupin e lejeve %{record}."
+        permission_set_custom_permission:
+          created: "%{actor} shtoi lejen e personalizuar %{record} te %{set}."
+          destroyed: "%{actor} hoqi lejen e personalizuar %{record} nga %{set}."
+          updated: "%{actor} ndryshoi lejen e personalizuar %{record} te %{set}."
         permission_set_group:
           cloned: "%{actor} krijoi grupimin %{record} si kopje."
           created: "%{actor} krijoi grupimin %{record}."
@@ -628,6 +639,23 @@ sq:
           one: "%{count} person e ka këtë grup."
           other: "%{count} persona e kanë këtë grup."
         title: Kushte aktivizimi që askush nuk mund t’i gjykojë
+      custom_permissions_card:
+        description: Asnjë config.custom_permission nuk i deklaron më këta çelësa,
+          prandaj tani nuk japin dhe nuk heqin asgjë. Nëse një çelës deklarohet sërish,
+          rreshtat e tij kthehen ashtu siç janë ruajtur. Hiq një rresht te skeda Leje
+          të personalizuara e grupit të tij, ose të gjithë me bin/rails permission_forge:custom_permissions:purge_orphans.
+        grants_again: Aktive në një grup që jep leje — e jep sërish sapo çelësi të
+          deklarohet.
+        in_set: te “%{set}”
+        inert: E fikur ose në një Grup lejesh heshtës — nuk jep asgjë nëse çelësi
+          deklarohet sërish.
+        open: Hap grupin
+        people:
+          one: "%{count} person e ka këtë grup."
+          other: "%{count} persona e kanë këtë grup."
+        set_not_visible: 'në një Grup lejesh të një qiramarrësi tjetër: nuk i jep
+          askujt asgjë (auditimi i sigurisë e liston)'
+        title: Leje të personalizuara që askush nuk i deklaron
       ending_card:
         description: Caktime që përfundojnë në 7 ditët e ardhshme.
         extend: Zgjat 30 ditë
@@ -857,6 +885,10 @@ sq:
       effective_tab:
         conditional: "%{sets} vlejnë vetëm kur kushtet e tyre të aktivizimit plotësohen.
           Ato janë përfshirë këtu."
+        custom_blocked: E jep %{sets}, por %{sets_blocking} e heq.
+        custom_granted: E jep %{sets}.
+        custom_none: Asnjë Grup lejesh nuk e jep; %{sets} do ta hiqte.
+        custom_permissions: Leje të personalizuara
         fields_visible: "%{visible} nga %{total} fusha të dukshme"
         grid_label: Qasja efektive
         intro: Çfarë mund të bëjë %{name} tani, me të gjitha grupet bashkë. Zgjidh
@@ -1185,13 +1217,36 @@ sq:
           body: Çdo cilësim përmbyset. Çdo ⊘ që hiqte qasje do t'u japë qasje %{people}
             në këtë grup.
           confirm: Kalo në dhënie qasjeje
+          custom_permissions: 'Leje të personalizuara që tani hiqen dhe do të jepen
+            në vend të kësaj:'
           title: Të kalohet “%{name}” në grup që jep qasje?
         to_muting:
           body: Çdo cilësim përmbyset. Çdo ✓ që jepte qasje do t'ua heqë atë %{people}
             në këtë grup, duke anashkaluar grupet e tjera.
           confirm: Kalo në heshtës
+          custom_permissions: 'Leje të personalizuara që tani jepen dhe do të hiqen
+            në vend të kësaj:'
           title: Të kalohet “%{name}” në Grup lejesh heshtës?
       copy_name: "%{name} (kopje)"
+      custom_permissions_tab:
+        intro: Leje që aplikacioni yt deklaron dhe që nuk i përkasin asnjë modeli.
+          Aktivizo një për t’ua dhënë të gjithë atyre që kanë këtë grup, pastaj Rishiko
+          dhe ruaj.
+        intro_muting: Aktivizo një leje për t’ua hequr të gjithë atyre që kanë këtë
+          grup, çfarëdo që japin grupet e tjera. Pastaj Rishiko dhe ruaj.
+        missing_table: 'Lejet e personalizuara nuk janë ende të disponueshme: ekzekuto
+          migrimin e përditësimit (bin/rails generate permission_forge:upgrade --skip,
+          pastaj bin/rails db:migrate).'
+        none_declared: Aplikacioni yt nuk deklaron asnjë leje të personalizuar (config.custom_permission).
+        orphan_active: Aktive
+        orphan_inactive: Joaktive
+        orphan_remove: Hiq
+        orphans: Çelësa që askush nuk i deklaron
+        orphans_desc: Ky grup ka rreshta për çelësa që aplikacioni yt nuk i deklaron
+          më. Tani nuk japin dhe nuk heqin asgjë, dhe kthehen ashtu siç janë ruajtur
+          nëse çelësi deklarohet sërish. Shëno Hiq, pastaj Rishiko dhe ruaj, për të
+          hequr një rresht.
+        uncategorized: Leje të tjera
       header:
         description: Përshkrimi
         description_placeholder: 'Shto një përshkrim: kur përdoret'
@@ -1369,6 +1424,7 @@ sq:
           assignments: Caktimet
           audit: Auditimi
           conditions: Kushtet
+          custom_permissions: Leje të personalizuara
           resources: Burimet
         tabs_label: Seksionet e Grupit të lejeve
       summary:
@@ -1911,6 +1967,11 @@ sq:
           desc: Stile shtesë maskimi të përcaktuara në kod, që ofrohen pranë atyre
             të integruara.
           name: Stile maskimi të personalizuara
+        custom_permission_guard_bypass:
+          desc: Personat që kalojnë kontrollin e lejeve të personalizuara të veprimeve
+            të kontrolluesve pa e pasur lejen, për shembull administratorët. Anashkalimi
+            i kontrollit të veprimeve nuk vlen këtu.
+          name: Kush e anashkalon kontrollin e lejeve të personalizuara
         database_row_level_security:
           desc: I lejon vetë bazës së të dhënave të zbatojë rregullat e regjistrimeve
             si mbrojtje e fundit.
@@ -2050,6 +2111,11 @@ sq:
         unconfigured_field_strategy:
           desc: Çfarë ndodh me një kolonë që nuk e përmend asnjë Grup lejesh.
           name: Fushat pa cilësim
+        unknown_custom_permission_strategy:
+          desc: 'Çfarë bën një kontroll i një leje të personalizuar që askush nuk
+            e ka deklaruar: ngre një gabim (një gabim shtypi del menjëherë në pah),
+            ose e refuzon me një paralajmërim në regjistër.'
+          name: Leje të personalizuara të padeklaruara
         unscoped_query_detection:
           desc: Vëren kërkesat që anashkalojnë rregullat e regjistrimeve.
           name: Zbulo kërkesat e pambrojtura
@@ -2157,6 +2223,7 @@ sq:
         audit_trail: Regjistri i auditimit
         caching: Cache
         controller_actions: Veprimet e kontrolluesve
+        custom_permissions: Leje të personalizuara
         database: Baza e të dhënave dhe sistemi
         field_protection: Mbrojtja e fushave
         masked_attributes: Atribute të maskuara në modele
@@ -2331,6 +2398,7 @@ sq:
         types:
           action: Veprim
           assignment: Caktim
+          custom_permission: Leje e personalizuar
           field: Fushë
           group: Grupim
           group_membership: Anëtarësi në grupim
@@ -2378,6 +2446,11 @@ sq:
           name: emri
         cascaded: "(ndryshuar automatikisht)"
         cascaded_field: "(ulur sepse Ndrysho është joaktiv)"
+        custom_muted: Leja e personalizuar %{permission} u hoq
+        custom_off: Leja e personalizuar %{permission} nuk jepet më
+        custom_on: Leja e personalizuar %{permission} u dha
+        custom_removed: Leja e personalizuar %{permission} u hoq (askush nuk e deklaron)
+        custom_unmuted: Leja e personalizuar %{permission} nuk hiqet më
         field_level: "%{resource} › %{field}: %{from} → %{to}"
         field_new: "%{resource} › %{field}: vendosur në %{to}"
         field_off: "%{resource} › %{field}: çaktivizuar"
@@ -2631,12 +2704,14 @@ sq:
         is_muting: Heshtës
         is_permitted: I lejuar
         join_type: Bashkimi
+        key: Çelësi
         label: Etiketa
         mask_access: Maskim
         mask_strategy: Strategjia e maskimit
         modify_all: Ndrysho të gjitha
         name: Emri
         operator: Kushti
+        permission_set: Grupi i lejeve
         permission_set_group: Permission Set Group
         read_access: Lexim
         requires_session_flag: Flamuri i sesionit
@@ -2644,6 +2719,8 @@ sq:
         uuid: UUID
         view_all: Shiko të gjitha
       blank: nuk mund të jetë bosh
+      changed_meanwhile: Një rresht që ndryshon ky ruajtje u shtua ose u hoq ndërkohë.
+        Hapeni faqen përsëri dhe rishikoni ndryshimet.
       full_message: "%{attribute} %{message}"
       invalid: nuk është e vlefshme
       name_blank: nuk mund të jetë bosh
@@ -2660,6 +2737,17 @@ sq:
         invalid_ip_entry: përmban “%{entry}”, që nuk është adresë IP ose diapazon
           CIDR
         name_taken: përdoret tashmë nga një Grup lejesh tjetër
+      permission_set_custom_permission:
+        immutable: 'nuk mund të ndryshohet pasi leja e personalizuar është ruajtur:
+          hiqeni dhe shtoni një tjetër'
+        invalid_key: nuk është çelës leje e personalizuar (dy ose më shumë segmente
+          të ndara me pika, me shkronja të vogla, shifra dhe nënvija, secili që fillon
+          me shkronjë)
+        set_missing: duhet të jetë një Grup lejesh ekzistues
+        taken: e ka tashmë ky Grup lejesh
+        tenant_mismatch: i përket një qiramarrësi tjetër nga leja e personalizuar
+        undeclared_key: 'nuk është deklaruar: deklarojeni me config.custom_permission
+          në një inicializues'
       permission_set_group_user:
         taken: është tashmë anëtar i këtij grupi
       permission_set_rule:
@@ -2715,5 +2803,7 @@ sq:
         invalid_mask_strategy: nuk është strategji e vlefshme maskimi
         mask_strategy_required: duhet të jetë e pranishme kur aksesi i maskimit është
           i aktivizuar
+      set_changed_meanwhile: Grupi i lejeve u kalua në mënyrën tjetër ose u kyç ndërkohë.
+        Hapeni faqen përsëri dhe rishikoni ndryshimet.
       taken: është marrë tashmë
       too_long: është shumë i gjatë (të shumtën %{count} karaktere)

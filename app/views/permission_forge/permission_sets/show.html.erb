@@ -26,6 +26,7 @@
 
 <nav class="pf-tabs" role="tablist" aria-label="<%= t('.tabs_label') %>">
   <%= pf_tab t('.tabs.resources'), permission_forge.permission_set_path(set), selected: @tab == 'resources', count: @resources.size %>
+  <%= pf_tab t('.tabs.custom_permissions'), permission_forge.permission_set_path(set, tab: 'custom_permissions'), selected: @tab == 'custom_permissions' %>
   <%= pf_tab t('.tabs.assignments'), permission_forge.permission_set_path(set, tab: 'assignments'), selected: @tab == 'assignments', count: @assignment_count %>
   <%= pf_tab t('.tabs.conditions') + (set.conditional? ? " (#{t('.on')})" : ''), permission_forge.permission_set_path(set, tab: 'conditions'), selected: @tab == 'conditions' %>
   <%= pf_tab t('.tabs.audit'), permission_forge.permission_set_path(set, tab: 'audit'), selected: @tab == 'audit' %>
@@ -36,9 +37,10 @@
 </div>
 
 <% unless locked %>
-  <%# Only the Resources tab edits through the savebar; elsewhere it serves the header alone. %>
+  <%# The Resources and Custom permissions tabs edit through the savebar (the latter only with its table);
+      elsewhere it serves the header alone. %>
   <%= render 'permission_forge/shared/savebar', id: 'pf-set-savebar', form: 'pf-set-form', people: @people_count,
-                                                quiet: @tab != 'resources' %>
+                                                quiet: !(@tab == 'resources' || (@tab == 'custom_permissions' && @custom_permissions_table)) %>
 <% end %>
 
 <%= pf_tech_details(set, extras: { is_muting: set.is_muting }) do %>

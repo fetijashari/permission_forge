@@ -128,6 +128,7 @@ module ActiveSupport
       PermissionForge::Cache::WithheldNotice.reset! # the "rebuilt inside a transaction" notice
       PermissionForge::Audit.reset! # the audit table check, context and runtime memory
       PermissionForge::ExecutionState.reset! # every ExecutionState slot (without_permission_scope included)
+      PermissionForge.reset_custom_permissions! # config.custom_permission declarations (kept outside the configuration)
       I18n.locale = I18n.default_locale
       Current.reset if defined?(Current)
       ActsAsTenant.test_tenant = DEFAULT_TEST_ACCOUNT if defined?(ActsAsTenant)
@@ -265,6 +266,15 @@ module ActiveSupport
         is_active: true,
         resource: resource
       }.merge(attrs))
+    end
+
+    # Declares the key first when nobody has (test_helper's setup forgets
+    # every declaration).
+    def create_permission_set_custom_permission(permission_set:, key: 'reports.sales_dashboard.view', **attrs)
+      unless PermissionForge.custom_permissions.declared?(key) || !PermissionForge::CustomPermissions.key?(key)
+        PermissionForge.configure { |config| config.custom_permission key }
+      end
+      PermissionForge::PermissionSetCustomPermission.create!({ permission_set: permission_set, key: key }.merge(attrs))
     end
 
     def create_permission_set_rule(permission_set:, resource:, **attrs)

@@ -20,6 +20,9 @@ en:
         boolean_invalid: must be true or false
         bulk_action_invalid: must be assign or revoke
         change_not_authorized: Change not authorized
+        custom_permissions_unavailable: 'Custom permissions are not set up because
+          their table does not exist: run bin/rails generate permission_forge:upgrade
+          --skip, then bin/rails db:migrate'
         expires_at_past: must be in the future
         field_generation_failed: Could not generate fields for this resource
         field_value_shape: must be a string, a number, true or false; a list of them
@@ -230,6 +233,8 @@ en:
           while recording is on.
         title: You can't read the audit log
       sentence_variants:
+        action_denied_custom_permission: "%{actor} was denied an action that needs
+          the custom permission %{permission}."
         assignment_revoked_expired: "%{actor} removed %{set} from %{person} after
           it expired on %{date}."
         cache_cleared_unconfirmed: "%{actor} asked to clear the cached permissions
@@ -270,6 +275,8 @@ en:
             by %{actor}.
         cleanup:
           expired_assignments: "%{actor} removed expired assignments."
+          orphan_custom_permissions: "%{actor} removed the custom permission rows
+            whose key nobody declares."
         consent:
           withdrawn: "%{actor} recorded that %{person} withdrew consent; the access
             that needed it was removed."
@@ -294,6 +301,10 @@ en:
           created: "%{actor} created the Permission Set %{record}."
           destroyed: "%{actor} deleted the Permission Set %{record}."
           updated: "%{actor} changed the Permission Set %{record}."
+        permission_set_custom_permission:
+          created: "%{actor} added the custom permission %{record} to %{set}."
+          destroyed: "%{actor} removed the custom permission %{record} from %{set}."
+          updated: "%{actor} changed the custom permission %{record} in %{set}."
         permission_set_group:
           cloned: "%{actor} created the Permission Set Group %{record} as a copy."
           created: "%{actor} created the Permission Set Group %{record}."
@@ -617,6 +628,23 @@ en:
           one: "%{count} person has this set."
           other: "%{count} people have this set."
         title: Activation conditions nobody can judge
+      custom_permissions_card:
+        description: No config.custom_permission declares these keys any more, so
+          they grant or mute nothing now. Declaring a key again brings its rows back
+          as they are stored. Remove a row in the Custom permissions tab of its set,
+          or every one with bin/rails permission_forge:custom_permissions:purge_orphans.
+        grants_again: Active in a granting set — it grants again as soon as the key
+          is declared.
+        in_set: in “%{set}”
+        inert: Switched off or in a Muting Permission Set — it grants nothing if the
+          key is declared again.
+        open: Open set
+        people:
+          one: "%{count} person has this set."
+          other: "%{count} people have this set."
+        set_not_visible: 'in a Permission Set of another tenant: it grants nobody
+          anything (the security audit lists it)'
+        title: Custom permissions nobody declares
       ending_card:
         description: Assignments that end in the next 7 days.
         extend: Extend 30 days
@@ -841,6 +869,10 @@ en:
       effective_tab:
         conditional: "%{sets} only count while their activation conditions are true.
           They're included here."
+        custom_blocked: Granted by %{sets}, but %{sets_blocking} takes it away.
+        custom_granted: Granted by %{sets}.
+        custom_none: No Permission Set grants it; %{sets} would take it away.
+        custom_permissions: Custom permissions
         fields_visible: "%{visible} of %{total} fields visible"
         grid_label: Effective access
         intro: What %{name} can do right now, with all sets combined. Select any cell
@@ -1166,13 +1198,33 @@ en:
           body: Every setting inverts. Each ⊘ that used to take access away will instead
             give it to the %{people} in this set.
           confirm: Switch to granting
+          custom_permissions: 'Custom permissions taken away now, granted instead:'
           title: Switch “%{name}” to a granting set?
         to_muting:
           body: Every setting inverts. Each ✓ that used to give access will instead
             take it away from the %{people} in this set, overriding their other sets.
           confirm: Switch to muting
+          custom_permissions: 'Custom permissions granted now, taken away instead:'
           title: Switch “%{name}” to a Muting Permission Set?
       copy_name: "%{name} (copy)"
+      custom_permissions_tab:
+        intro: Permissions your application declares that belong to no model. Switch
+          one on to grant it to everyone who holds this set, then Review and save.
+        intro_muting: Switch a permission on to take it away from everyone who holds
+          this set, whatever other sets grant. Then Review and save.
+        missing_table: 'Custom permissions are not available yet: run the upgrade
+          migration (bin/rails generate permission_forge:upgrade --skip, then bin/rails
+          db:migrate).'
+        none_declared: Your application declares no custom permissions (config.custom_permission).
+        orphan_active: 'On'
+        orphan_inactive: 'Off'
+        orphan_remove: Remove
+        orphans: Keys nobody declares
+        orphans_desc: This set holds rows for keys your application no longer declares.
+          They grant or take away nothing now, and come back as they are stored if
+          the key is declared again. Tick Remove, then Review and save, to remove
+          a row.
+        uncategorized: Other permissions
       header:
         description: Description
         description_placeholder: 'Add a description: when to use this set'
@@ -1347,6 +1399,7 @@ en:
           assignments: Assignments
           audit: Audit
           conditions: Conditions
+          custom_permissions: Custom permissions
           resources: Resources
         tabs_label: Permission Set sections
       summary:
@@ -1870,6 +1923,11 @@ en:
           desc: Extra masking styles defined in code, offered next to the built-in
             ones.
           name: Custom mask styles
+        custom_permission_guard_bypass:
+          desc: People let past the custom permission check of controller actions
+            without holding the permission, for example administrators. The action
+            check's bypass does not apply here.
+          name: Who skips the custom permission check
         database_row_level_security:
           desc: Lets the database itself enforce record rules as a last line of defence.
           name: Database row-level security
@@ -2001,6 +2059,10 @@ en:
         unconfigured_field_strategy:
           desc: What happens to a column that no Permission Set mentions.
           name: Fields without a setting
+        unknown_custom_permission_strategy:
+          desc: 'What a check of a custom permission nobody declared does: raise an
+            error (a typo fails loudly), or deny with a warning in the log.'
+          name: Custom permissions nobody declared
         unscoped_query_detection:
           desc: Notices queries that skip record rules.
           name: Detect unprotected queries
@@ -2102,6 +2164,7 @@ en:
         audit_trail: Audit log
         caching: Caching
         controller_actions: Controller actions
+        custom_permissions: Custom permissions
         database: Database & system
         field_protection: Field protection
         masked_attributes: Masked attributes on models
@@ -2276,6 +2339,7 @@ en:
         types:
           action: Action
           assignment: Assignment
+          custom_permission: Custom permission
           field: Field
           group: Group
           group_membership: Group membership
@@ -2319,6 +2383,11 @@ en:
           name: name
         cascaded: "(switched automatically)"
         cascaded_field: "(downgraded because Edit is off)"
+        custom_muted: Custom permission %{permission} taken away
+        custom_off: Custom permission %{permission} no longer granted
+        custom_on: Custom permission %{permission} granted
+        custom_removed: Custom permission %{permission} removed (nobody declares it)
+        custom_unmuted: Custom permission %{permission} no longer taken away
         field_level: "%{resource} › %{field}: %{from} → %{to}"
         field_new: "%{resource} › %{field}: set to %{to}"
         field_off: "%{resource} › %{field}: turned off"
@@ -2566,12 +2635,14 @@ en:
         is_muting: Muting
         is_permitted: Permitted
         join_type: Join
+        key: Key
         label: Label
         mask_access: Mask
         mask_strategy: Mask strategy
         modify_all: Modify All
         name: Name
         operator: Condition
+        permission_set: Permission Set
         permission_set_group: Permission Set Group
         read_access: Read
         requires_session_flag: Session flag
@@ -2579,6 +2650,8 @@ en:
         uuid: UUID
         view_all: View All
       blank: can't be blank
+      changed_meanwhile: A row this save changes was added or removed meanwhile. Open
+        the page again and review your changes.
       full_message: "%{attribute} %{message}"
       invalid: is invalid
       name_blank: can't be blank
@@ -2594,6 +2667,16 @@ en:
         invalid_ip_entry: contains “%{entry}”, which is not an IP address or CIDR
           range
         name_taken: is already used by another Permission Set
+      permission_set_custom_permission:
+        immutable: 'cannot change once the custom permission is stored: remove it
+          and add another'
+        invalid_key: is not a custom permission key (two or more dot-separated segments
+          of lower-case letters, digits and underscores, each starting with a letter)
+        set_missing: must be an existing Permission Set
+        taken: is already held by this Permission Set
+        tenant_mismatch: belongs to another tenant than the custom permission
+        undeclared_key: 'is not declared: declare it with config.custom_permission
+          in an initializer'
       permission_set_group_user:
         taken: is already a member of this group
       permission_set_rule:
@@ -2646,5 +2729,7 @@ en:
       resource_field:
         invalid_mask_strategy: is not a valid mask strategy
         mask_strategy_required: must be present when mask access is enabled
+      set_changed_meanwhile: The set was switched to the other mode or locked meanwhile.
+        Open the page again and review your changes.
       taken: has already been taken
       too_long: is too long (at most %{count} characters)

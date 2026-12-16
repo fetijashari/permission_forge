@@ -6,7 +6,7 @@ module PermissionForge
   # test (pf-showcase, e-operations and a-onboarding).
   class RakeOutputTest < ActiveSupport::TestCase
     TASK_FILES = %w[permission_forge permission_forge_expiration permission_forge_gdpr permission_forge_audit_events
-                    permission_forge_cache permission_forge_rls].freeze
+                    permission_forge_cache permission_forge_rls permission_forge_custom_permissions].freeze
     ENV_KEYS = %w[ACTOR REASON USER_ID DRY_RUN FAIL_ON FORMAT].freeze
 
     def self.rake_application

@@ -39,6 +39,7 @@ module PermissionForge
         assert_match(/no generator/i, items[0])
         assert_includes items[0], 'permission_forge:upgrade'
         assert_includes items[0], 'older than 0.13'
+        assert_includes items[0], '#upgrading-to-016-custom-permission-storage'
         assert_includes items[1], 'permission_forge:audit'
         assert_includes items[2], 'permission_forge:rls:sync'
       end
@@ -59,13 +60,15 @@ module PermissionForge
 
       # Review of the round-7 fixes (P2-3): "From 0.13" told of the gap one
       # way only. Since 0.15 no invalidation removes 0.13's bare keys
-      # (Cache::UserKeys::PREVIOUS_ENTRY_NAMESPACES is empty), so a
+      # (Cache::UserKeys::PREVIOUS_ENTRY_NAMESPACES names no bare namespace;
+      # 0.16 lists 0.15's v2 there, which is not 0.13's), so a
       # revocation made by a 0.15 process leaves the 0.13 processes serving
       # the revoked access until cache_ttl. Both directions are stated, with
       # the two paths: through 0.14 (which still removes the bare keys), or
       # straight to 0.15 accepting up to cache_ttl of stale grants.
       test 'From 0.13 states the cache gap in both directions and the two paths' do
-        assert_empty Cache::UserKeys::PREVIOUS_ENTRY_NAMESPACES, 'the reverse gap exists: 0.15 removes no bare key'
+        assert(Cache::UserKeys::PREVIOUS_ENTRY_NAMESPACES.none? { |namespace| namespace.to_s.empty? },
+               'the reverse gap exists: 0.15 on removes no bare key')
         from = section(read(GUIDE), '### From 0.13').squish
 
         assert_match(/made by a 0\.13 process.*does not reach.*`pf:v2:`/, from, '0.13 → 0.15')

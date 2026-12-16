@@ -335,6 +335,19 @@ module PermissionForge
             true
           end
         end
+        step(result, 'custom_permission') do
+          PermissionForge.configure { |config| config.custom_permission 'reports.sales_dashboard.view' }
+          set = PermissionForge::PermissionSet.create!(name: 'Dashboards')
+          row = nil
+          PermissionForge.with_audit_actor(user: admin, reason: 'TCK-9') do
+            row = set.custom_permissions.create!(key: 'reports.sales_dashboard.view')
+            row.update!(is_active: false)
+            row.destroy!
+          end
+          result['custom_permission_events'] = read.call(row)
+          result['custom_permission_set_id'] = set.id
+          result['custom_permission_uuid'] = row.uuid
+        end
         result['event_count'] = PermissionForge::AuditEvent.count
         File.write(ARGV.fetch(0), JSON.generate(result))
       RUBY
@@ -346,6 +359,7 @@ module PermissionForge
         File.write(ARGV.fetch(0), JSON.generate(
           'audit_table' => connection.table_exists?(PermissionForge::AuditEvent.table_name),
           'reviewed_at' => connection.column_exists?(PermissionForge::PermissionSetUser.table_name, :reviewed_at),
+          'custom_permissions_table' => connection.table_exists?(PermissionForge::PermissionSetCustomPermission.table_name),
           'event_count' => PermissionForge::AuditEvent.count,
           'versions' => ActiveRecord::Base.connection.select_values('SELECT version FROM schema_migrations').map(&:to_s)
         ))
@@ -478,6 +492,7 @@ module PermissionForge
         assert_nil result['set_destroy_error'], @app.log
         assert_equal 'permission_set.destroyed', events_of(result, 'set_events').last
         assert_three_changes(result)
+        assert_custom_permission_changes(result)
       end
 
       test 'a fresh install with an empty prefix records a grant, an edit and a revoke' do
@@ -488,6 +503,7 @@ module PermissionForge
         assert result['audit_enabled']
         assert_equal 'audit_events', result['audit_table']
         assert_three_changes(result)
+        assert_custom_permission_changes(result)
       end
 
       # --- upgrade from 0.12.2 -----------------------------------------------------
@@ -501,14 +517,37 @@ module PermissionForge
         @app.rails!('g', 'permission_forge:upgrade')
         audit_migration = @app.migration_files('*_permission_forge_add_audit_events.rb')
         assert_equal 1, audit_migration.size, @app.log
+        assert_equal 1, @app.migration_files('*_permission_forge_add_custom_permissions.rb').size, @app.log
         @app.rails!('db:migrate')
         result = @app.run_script('changes', CHANGES_SCRIPT)
 
         assert result['audit_enabled'], 'after the upgrade auditing is on'
         assert_equal 'audit_events', result['audit_table']
         assert_three_changes(result)
+        assert_custom_permission_changes(result)
 
         assert_rollback_refused(audit_migration.first[/\A\d+/], result['event_count'])
+      end
+
+      test 'the upgrade run again with --skip adds only what is missing, and changes nothing on a migrated install' do
+        install_v0122
+        @app.rails!('g', 'permission_forge:upgrade')
+        @app.rails!('db:migrate')
+        @app.rails!('g', 'permission_forge:upgrade', '--skip')
+
+        assert_equal 1, @app.migration_files('*_permission_forge_add_custom_permissions.rb').size, @app.log
+        assert_equal 1, @app.migration_files('*_permission_forge_add_audit_events.rb').size, @app.log
+        @app.rails!('db:migrate')
+        assert @app.run_script('check', CHECK_SCRIPT)['custom_permissions_table']
+      end
+
+      test 'the 0.16 upgrade migration on a fresh 0.16 install changes nothing' do
+        @app.rails!('g', 'permission_forge:install', '--table-prefix=')
+        @app.rails!('g', 'permission_forge:upgrade')
+        @app.rails!('db:migrate')
+        result = @app.run_script('changes', CHANGES_SCRIPT)
+
+        assert_custom_permission_changes(result)
       end
 
       # --- the scratch app's own safety -------------------------------------------------
@@ -633,6 +672,23 @@ module PermissionForge
         assert result['insert_only'], 'a stored event cannot be rewritten'
       end
 
+      # A row of the custom permission table, created, switched off and
+      # removed by an actor: three change events naming the set and the key.
+      def assert_custom_permission_changes(result)
+        assert_nil result['custom_permission_error'], @app.log
+        events = result['custom_permission_events']
+        assert_equal %w[permission_set_custom_permission.created permission_set_custom_permission.updated
+                        permission_set_custom_permission.destroyed], events_of(result, 'custom_permission_events')
+        assert_actor(result, events, reason: 'TCK-9')
+        events.each { |event| assert_about_custom_permission(result, event) }
+        assert_equal [true, false], events[1].dig('data', 'changes', 'is_active')
+      end
+
+      def assert_about_custom_permission(result, event)
+        assert_equal result['custom_permission_set_id'], event['permission_set_id'], event['event']
+        assert_equal 'reports.sales_dashboard.view', event['record_label'], event['event']
+      end
+
       def assert_about_holder(result, event)
         assert_equal result['holder_id'], event['subject_user_id'], "#{event['event']} names the person whose access changed"
         assert_equal result['permission_set_id'], event['permission_set_id']
@@ -655,17 +711,24 @@ module PermissionForge
         end
       end
 
+      # The custom permission migration is the last the upgrade copies: a
+      # plain rollback reaches it first, and it refuses too (its rows are
+      # grants); the audit migration is rolled back by its version.
       def assert_rollback_refused(version, events_before)
-        output, status = @app.rails('db:rollback')
-
-        assert_not status.success?, 'db:rollback of the audit migration must fail'
-        assert_includes output, 'ActiveRecord::IrreversibleMigration'
-        assert_includes output, 'The audit log is evidence'
+        assert_refused(@app.rails('db:rollback'), 'its rows are grants')
+        assert_refused(@app.rails('db:migrate:down', "VERSION=#{version}"), 'The audit log is evidence')
         after = @app.run_script('check', CHECK_SCRIPT)
         assert after['audit_table'], 'the audit table is still there'
+        assert after['custom_permissions_table'], 'the custom permission table is still there'
         assert after['reviewed_at'], 'the review columns are still there'
         assert_operator after['event_count'], :>=, events_before, 'no event was lost'
         assert_includes after['versions'], version, 'the audit migration is still recorded as run'
+      end
+
+      def assert_refused((output, status), reason)
+        assert_not status.success?, "the rollback must fail (#{reason})"
+        assert_includes output, 'ActiveRecord::IrreversibleMigration'
+        assert_includes output, reason
       end
 
       def events_of(result, key)

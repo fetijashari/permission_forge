@@ -446,10 +446,11 @@ decision.target     # => resource "Customer", action "export", crud nil
 
 ## Limits
 
-- **Controllers without a model.** A controller is only checked when it maps to a Resource,
-  and a Resource is always a model. A model-less controller (`ReportsController`) can borrow
-  a model's Resource with `permission_forge_actions resource: 'Customer'`; it cannot have a
-  Resource of its own.
+- **Controllers without a model.** This guard checks a controller only when it maps to a
+  Resource, and a Resource is always a model. A model-less controller (`ReportsController`)
+  requires a [custom permission](custom-permissions.md#guarding-a-controller) instead:
+  `require_custom_permission 'reports.sales_dashboard.view'`, with a key of its own that a
+  Permission Set grants.
 - **Other engines' routes.** The guard runs only in controllers that include it. Controllers
   that belong to other mounted engines are not covered.
 - **`skip_before_action :pf_authorize_action!, only: :index`** works, but nothing else knows

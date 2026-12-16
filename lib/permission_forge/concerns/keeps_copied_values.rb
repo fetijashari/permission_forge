@@ -2,7 +2,8 @@
 
 module PermissionForge
   module Concerns
-    # A copy (Services::Clonable: `record.dup`) names what its original names.
+    # A copy made by the copy services (Services::Clonable, which calls
+    # #pf_copy_of on it) names what its original names.
     # The checks a row gets when it is new or when an attribute changes —
     # an operator or join type this version knows, a mask strategy that is
     # one, an IP list of addresses — would refuse a copy of a row stored
@@ -14,6 +15,10 @@ module PermissionForge
     #
     #   keeps_copied :operator, :join_type
     #   validates :operator, ..., if: -> { !copied_unchanged?(:operator) && (new_record? || ...) }
+    #
+    # Only such a copy, of a stored row, counts: a bare `record.dup` (of a
+    # stored row or of an unsaved one) is checked like any new row, so a dup
+    # can never carry a value the checks refuse past them.
     #
     # @api private
     module KeepsCopiedValues
@@ -31,12 +36,35 @@ module PermissionForge
         end
       end
 
+      private
+
+      # A dup of a copy is a bare dup: it starts unmarked, as #pf_copy_of
+      # never saw it (Ruby's dup copies instance variables, the marker
+      # included).
       def initialize_dup(other)
         super
-        @pf_copied = attributes.slice(*pf_copied_attributes).freeze
+        @pf_copied = nil
+        @pf_copy_notes = nil
       end
 
-      private
+      # Marks this new row as the copy of a stored original. Private: only
+      # Services::Clonable marks a copy (through send): while an attribute keeps the original's
+      # value, its check-on-change validations are not due. An original that
+      # is not stored marks nothing.
+      #
+      # @param original [ActiveRecord::Base] the row this one was dup'ed from
+      # @return [void]
+      def pf_copy_of(original)
+        return unless new_record? && original.persisted?
+
+        @pf_copied = original.attributes.slice(*pf_copied_attributes).freeze
+        @pf_copy_notes = pf_copied_from(original)
+      end
+
+      # A model's own record of what it copied (a hook, after #pf_copy_of):
+      # what it returns is kept in @pf_copy_notes, which a dup forgets with
+      # the marker.
+      def pf_copied_from(_original) = nil
 
       # Whether this row is a copy and each attribute still holds what the
       # original held: a check-on-change validation is not due for it.

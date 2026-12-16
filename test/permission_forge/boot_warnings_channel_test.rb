@@ -56,6 +56,7 @@ module PermissionForge
       ['lib/permission_forge/services/resource_field_generator.rb', /Rails\.logger&\.warn\("\[PermissionForge\] \#\{@resource\.name\} names no model/,
        "#{REQUEST_TIME} (field generation for a Resource whose name is no loadable model)"],
       ['lib/tasks/permission_forge_audit_events.rake', /warn "Refused: /, RAKE_ANSWER],
+      ['lib/tasks/permission_forge_custom_permissions.rake', /warn "Refused: /, RAKE_ANSWER],
       ['lib/tasks/permission_forge.rake', /warn "FAIL_ON must be one of/, RAKE_ANSWER],
       ['lib/tasks/permission_forge.rake', /warn "Failing: /, RAKE_ANSWER],
       ['lib/tasks/permission_forge_gdpr.rake', /warn message/, RAKE_ANSWER],
@@ -97,6 +98,8 @@ module PermissionForge
        "#{FAILED_HERE}: Audit::Failure is the one reporter of an audit write or hook that failed"],
       ['lib/permission_forge/controller_actions/authorizer.rb', /Rails\.logger&\.error\("\[PermissionForge\] action_guard_bypass error/,
        "#{FAILED_HERE} (a raising action_guard_bypass counts as no bypass: the guard fails closed)"],
+      ['lib/permission_forge/custom_permissions/guard.rb', /Rails\.logger&\.error\("\[PermissionForge\] custom_permission_guard_bypass error/,
+       "#{FAILED_HERE} (a raising custom_permission_guard_bypass counts as no bypass: the guard fails closed)"],
       ['lib/permission_forge/services/data_subject_erasure.rb', /Rails\.logger&\.error\("\[PermissionForge\] on_erasure failed/,
        "#{FAILED_HERE} (an on_erasure callback that raised after the commit; also Rails.error)"],
       ['app/controllers/permission_forge/api/resources_controller.rb', /Rails\.logger\.error\("\[PermissionForge\] generate_fields failed/,
@@ -134,7 +137,9 @@ module PermissionForge
       'cache_stale_permissions' => [:config, 'development only; its production twin, cache_process_local, is :security'],
       'cache_development_masking' => [:config, 'development only (the server re-reads the Resource names every 2 s); ' \
                                                'its production twin, cache_unannounced_masking, is :security'],
-      'unscoped_detection_raise_in_production' => [:config, 'raising fails closed: an outage risk, not wider access']
+      'unscoped_detection_raise_in_production' => [:config, 'raising fails closed: an outage risk, not wider access'],
+      'custom_permissions_unreadable' => [:config, 'the build denies every custom permission, the grants too: it fails closed'],
+      'unknown_custom_permission' => [:config, 'the check of a key nobody declared answers false: it fails closed']
     }.freeze
 
     # Per Warnings.emit key (the static part of an interpolated one): the
@@ -163,7 +168,8 @@ module PermissionForge
       'masked_attributes.unmasked_without_user.' => [:all],
       'masked_attributes.write_refused_without_user.' => [:all],
       'web_request_middleware_above_hide' => [:server, 'about the requests a server process serves'],
-      'web_request_middleware_above_record' => [:server, 'about the requests a server process serves']
+      'web_request_middleware_above_record' => [:server, 'about the requests a server process serves'],
+      'custom_permissions_unreadable' => [:all], 'unknown_custom_permission' => [:all]
     }.freeze
 
     DEVELOPMENT = ActiveSupport::EnvironmentInquirer.new('development')

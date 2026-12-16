@@ -11,12 +11,14 @@ module PermissionForge
     #   end
     #
     # This adds associations to permission sets/groups and provides methods to check
-    # CRUD access, custom actions, and field-level masking for any resource.
+    # CRUD access, custom actions, field-level masking for any resource, and
+    # custom permissions.
     #
-    # Composed of 3 focused sub-concerns:
+    # Composed of 4 focused sub-concerns:
     #   - PermissionCacheAccessor — cache read/write, shared hash navigation
     #   - ResourcePermissionChecker — CRUD checks, generic can?, hash accessors
     #   - FieldMaskChecker — field-level mask checks
+    #   - CustomPermissionChecker — custom_permission?
     #
     # @api public
     module PermissionedUser
@@ -25,6 +27,7 @@ module PermissionForge
       include PermissionCacheAccessor
       include ResourcePermissionChecker
       include FieldMaskChecker
+      include CustomPermissionChecker
 
       # `dependent: :destroy` on the :through associations makes Rails
       # destroy the JOIN rows (assignments, memberships) with their
