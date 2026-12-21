@@ -32,7 +32,7 @@ module PermissionForge
       # transaction was open and how many lock statements had run by then.
       Asked = Struct.new(:action, :record, :change, :in_transaction, :locks, keyword_init: true)
       # What a hook raises when its own policy store is unreachable.
-      PolicyDown = Class.new(StandardError)
+      class PolicyDown < StandardError; end
 
       setup do
         @action = create_resource_action(resource: @resource)
