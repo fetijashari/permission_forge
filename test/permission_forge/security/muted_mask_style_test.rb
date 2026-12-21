@@ -74,6 +74,21 @@ module PermissionForge
           assert_equal entry[:mask_strategy], admin_outcome(person).mask_strategy, "#{label}: the admin explains the same style"
         end
       end
+
+      test 'a mask a Muting set forces replaces a custom strategy too, whatever it shows' do
+        custom = PermissionForge.configuration.custom_mask_strategies
+        PermissionForge.configuration.custom_mask_strategies = { 'blank' => ->(_value) { '' }, 'tag' => ->(_value) { '[hidden]' } }
+        %w[blank tag].each do |style|
+          masked = { mask_access: true, mask_strategy: style }
+          assert_equal style == 'blank' ? '' : '[hidden]', email_seen(person_with([masked])), "#{style}: without a mute"
+          person = person_with([masked], mute: true)
+
+          assert_equal '********', email_seen(person), "#{style}: under a forced mask"
+          assert_equal 'full', admin_outcome(person).mask_strategy, "#{style}: the admin explains the full mask"
+        end
+      ensure
+        PermissionForge.configuration.custom_mask_strategies = custom
+      end
     end
   end
 end

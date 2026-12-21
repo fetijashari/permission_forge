@@ -14,7 +14,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   read-granting row's even when that row did not mask: an unmasked entry carried that row's stored strategy, and a
   mask a Muting Permission Set forced took it, so the person read the field in the strategy of a row that granted it
   unmasked, which could be weaker than the masking rows' strategy and changed when they left that row's set. Now an
-  unmasked entry carries `mask_strategy: 'full'` in the permission hash, a forced mask is the full mask (`********`),
+  unmasked entry carries `mask_strategy: 'full'` in the permission hash, a forced mask is the full mask (`********`)
+  whatever strategy the masking rows chose (a custom strategy of `config.custom_mask_strategies` is replaced too),
   and the admin's effective access shows the same (and credits the mute when it changed the strategy). Without a
   Muting Permission Set nobody reads a field differently. Hashes cached before the upgrade keep the earlier strategy
   until they are built again; `bin/rails permission_forge:cache:clear` applies the change at once. **No opt-out:**
@@ -25,6 +26,7 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/services/field_permission_merger_test.rb#mute_row takes away what the muting row mutes and forces the mask in the full style -->
   <!-- pin: test/permission_forge/services/field_permission_merger_test.rb#nobody reads more than before: the same without a forced mask, the full mask under one -->
   <!-- pin: test/permission_forge/security/muted_mask_style_test.rb#masked rows of several sets, a mute on masked rows and a mute with no masking row: nobody reads a weaker style -->
+  <!-- pin: test/permission_forge/security/muted_mask_style_test.rb#a mask a Muting set forces replaces a custom strategy too, whatever it shows -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set whose rows only grant lets its holders go, and a mask a Muting set forces stays the full mask -->
   <!-- pin: test/permission_forge/html/admin_view_models_test.rb#every WHY level word equals the level the hash entry gives, for every state -->
 

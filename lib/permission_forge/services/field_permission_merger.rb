@@ -57,10 +57,10 @@ module PermissionForge
       # Mutes one entry with one row of a Muting Permission Set: a row that
       # mutes read takes read and edit away, one that mutes edit takes edit
       # away, and one that masks forces the mask, in the full style
-      # (DEFAULT_MASK_STRATEGY) whatever style the granting rows chose — a
-      # mute never leaves a field readable in a weaker style than the
-      # strictest. The one definition for the hash (PermissionHashBuilder)
-      # and the admin (Admin::EffectiveFields).
+      # (DEFAULT_MASK_STRATEGY) whatever style the granting rows chose, a
+      # custom strategy included: a forced mask is always the full mask. The
+      # one definition for the hash (PermissionHashBuilder) and the admin
+      # (Admin::EffectiveFields).
       #
       # @param entry [Hash] the field's entry, written in place
       # @param field [ResourceField, #read_access] the muting row
