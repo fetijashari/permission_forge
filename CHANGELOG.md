@@ -50,6 +50,7 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a checksum that does not match is refused -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#parsed with plain JSON: no object is created from the document and no symbol from its keys -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a surrogate escape with no partner is refused in a value as in a key, before JSON reads it -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a message and a path quote at most 80 characters of a value or key of the file -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#whatever a file holds, parse raises InvalidDocument and nothing else -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a key twice is refused at every depth, and a key written with escapes as it reads -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a key twice is refused before JSON reads the file, whatever the json version does with it -->

@@ -249,6 +249,18 @@ module PermissionForge
         assert_equal 'x\u001B[2J\u000Ay\u202Ez\u200B\u2028', assert_refused(:duplicate_key, files[:duplicate_key]).path
       end
 
+      test 'a message and a path quote at most 80 characters of a value or key of the file' do
+        long = "#{'v' * 77}#{'Q' * 500}"
+        value = assert_refused(:unknown_format, changed_file(@document) { |root| root['format'] = long })
+        key = assert_refused(:unknown_key, changed_file(@document) { |root| root[long] = 1 })
+        exact = assert_refused(:unknown_format, changed_file(@document) { |root| root['format'] = 'x' * 80 })
+
+        assert_includes value.message, "\"#{'v' * 77}...\""
+        assert_equal "#{'v' * 77}...", key.path
+        [value.message, key.message].each { |message| assert_not_includes message, 'Q' }
+        assert_includes exact.message, "\"#{'x' * 80}\""
+      end
+
       test 'a comment, a trailing comma or text after the document is refused on every json version' do
         file = @document.to_json
         assert_refused(:malformed, "/* a comment */#{file}")
