@@ -5,12 +5,14 @@ module PermissionForge
     # The stored rows a file is made from, or compared with: every kind of
     # the format, read through its model, one query per kind, whatever the
     # number of rows. With tenancy on, every read names the current tenant
-    # itself (`where(tenant column: current tenant)`, not the models'
-    # default scope), so a caller's `unscoped` block cannot widen it, and a
-    # row with no tenant (stored before tenancy was on) is in no export. Values are the stored ones, typed by the column (`pluck`: no
-    # record is built, no reader of the model runs). Each row is a Hash of
-    # the format's columns plus `:id` and `:parent_id` (Symbols: never a key
-    # of a file).
+    # itself (`where(tenant column: tenant)`, not the models' default scope),
+    # with the tenant read once, when the call begins: a caller's `unscoped`
+    # block cannot widen a read, a tenant switched or cleared inside the call
+    # changes none, and a row with no tenant (stored before tenancy was on)
+    # is in no export. Values are the stored ones, typed by the column
+    # (`pluck`: no record is built, no reader of the model runs). Each row is
+    # a Hash of the format's columns plus `:id` and `:parent_id` (Symbols:
+    # never a key of a file).
     #
     # @api private
     class StoredRows
@@ -21,6 +23,7 @@ module PermissionForge
       # @param sets [:all, Array<String>] every set of the tenant, or the sets with these uuids
       def initialize(sets: :all)
         @sets = sets
+        @tenant_id = PermissionForge.ambient_tenant_id
         @missing = []
         @rows = {}
       end
@@ -86,9 +89,10 @@ module PermissionForge
         scope.where(id: set_scope.select(:permission_set_group_id))
       end
 
-      # The model's rows of the current tenant (every row without tenancy).
-      # A table without the tenant column (custom permissions before their
-      # tenant migration) is read through its set only, which is.
+      # The model's rows of the tenant read in initialize (every row without
+      # tenancy; none when no tenant was current). A table without the tenant
+      # column (custom permissions before their tenant migration) is read
+      # through its set only, which is.
       def tenant_rows(model)
         config = PermissionForge.configuration
         return model.all unless config.tenant_enabled?
@@ -96,7 +100,7 @@ module PermissionForge
         column = config.resolved_tenant_column.to_s
         return model.unscoped unless SchemaRead.column?(model, column, ignored: false)
 
-        model.unscoped.where(column => PermissionForge.ambient_tenant_id)
+        @tenant_id.nil? ? model.none : model.unscoped.where(column => @tenant_id)
       end
 
       def custom_permission_scope

@@ -140,8 +140,11 @@ cache entry.
 ## Tenancy
 
 With a tenant model configured ([Multi-Tenancy](multi-tenancy.md)), `export` and `plan` see the current tenant's
-rows only. Every one of their reads names the current tenant itself, so they read the same rows inside an
-`unscoped` block of the models. A row without a tenant (stored before tenancy was switched on) is in no export.
+rows only. Every one of their reads names the tenant itself, so they read the same rows inside an `unscoped`
+block of the models, and they read every row of the tenant, whatever default scope the application added to the
+gem's models (without a tenant model, the reads go through those default scopes). The tenant is read once, when
+the call begins: a tenant switched or cleared while the call runs (by a SQL subscriber, say) changes none of its
+reads. A row without a tenant (stored before tenancy was switched on) is in no export.
 Without a current tenant, both raise `PermissionForge::Definitions::TenantRequired`. `parse` reads no rows, so it
 needs no tenant.
 

@@ -8,7 +8,7 @@ module PermissionForge
   module Definitions
     # A file never mixes tenants and a plan never compares with another
     # tenant's rows: for every kind, each of the seven reads names the
-    # current tenant itself.
+    # tenant that was current when the call began.
     class TenancyTest < ActiveSupport::TestCase
       include DefinitionsFixture
       include PermissionForge::Tenancy::TenancyTestHelper
@@ -86,7 +86,55 @@ module PermissionForge
         within(@other) { assert_not_includes Definitions.export.to_json, legacy.uuid }
       end
 
+      test 'a tenant switched inside an export, after its first read, changes nothing in the file' do
+        within(@other) { their_definitions }
+        mine = Definitions.export.to_json
+
+        file = after_the_first_query(-> { ActsAsTenant.test_tenant = @other }) { Definitions.export.to_json }
+
+        assert_equal mine, file
+        THEIRS.each_value { |uuid| assert_not_includes file, uuid }
+      end
+
+      test 'a tenant switched inside a plan, after its first read, changes nothing in the plan' do
+        within(@other) { their_definitions }
+        mine = Definitions.plan(@document).entries
+
+        entries = after_the_first_query(-> { ActsAsTenant.test_tenant = @other }) { Definitions.plan(@document).entries }
+
+        assert_equal mine, entries
+        assert_empty entries.map(&:uuid) & THEIRS.values
+      end
+
+      test 'a tenant cleared inside an export, after its first read, adds no row without a tenant' do
+        legacy = create_permission_set_group(name: 'Stored before tenancy')
+        PermissionSetGroup.unscoped.where(id: legacy.id).update_all(account_id: nil)
+        mine = Definitions.export.to_json
+
+        file = after_the_first_query(-> { no_tenant! }) { Definitions.export.to_json }
+
+        assert_equal mine, file
+        assert_not_includes file, legacy.uuid
+      end
+
       private
+
+      # The block's value, with `change` run by host code inside the call,
+      # right after its first query (a SQL subscriber, as a query log tag
+      # could be).
+      def after_the_first_query(change, &)
+        tenant = ActsAsTenant.test_tenant
+        seen = false
+        subscriber = lambda do |*, payload|
+          next if seen || payload[:name] == 'SCHEMA'
+
+          seen = true
+          change.call
+        end
+        ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record', &)
+      ensure
+        ActsAsTenant.test_tenant = tenant
+      end
 
       # A row of every kind under this tenant's own parents.
       def rows_under_my_parents

@@ -63,8 +63,9 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   uuid and returns a `Definitions::Plan` with one entry per record: `:added`, `:changed` (each column as
   `[stored, in the file]`), `:unchanged`, `:absent`, or `:conflict` for a uuid stored under another parent. It reads
   one query per kind and writes nothing. With a tenant model, `export` and `plan` see the current tenant only (each
-  of their reads names the tenant itself, so a caller's `unscoped` block does not widen them) and raise
-  `Definitions::TenantRequired` without one. A uuid of another tenant plans exactly as one that exists nowhere.
+  of their reads names the tenant itself, read once when the call begins, so neither a caller's `unscoped` block
+  nor a tenant switched inside the call changes them) and raise `Definitions::TenantRequired` without one. A uuid
+  of another tenant plans exactly as one that exists nowhere.
   <!-- pin: test/permission_forge/definitions/plan_test.rb#the dry run lists what is added, what changed in which columns, and what is here but not in the file -->
   <!-- pin: test/permission_forge/definitions/plan_test.rb#a uuid stored under another parent is a conflict, never a move -->
   <!-- pin: test/permission_forge/definitions/plan_test.rb#the dry run writes nothing -->
@@ -72,6 +73,7 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/definitions/plan_test.rb#a uuid of another tenant plans exactly as a uuid that exists nowhere -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#with a tenant model and no current tenant, export and plan are refused -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#an export holds only the current tenant's rows -->
+  <!-- pin: test/permission_forge/definitions/tenancy_test.rb#a tenant switched inside an export, after its first read, changes nothing in the file -->
   <!-- pin: test/permission_forge/definitions/tenancy_test.rb#a row of another tenant under this tenant's own parents is never exported or planned, for every kind -->
   <!-- pin: test/permission_forge/definitions/tenancy_test.rb#a uuid of another tenant plans exactly as one that exists nowhere, for every kind -->
   <!-- pin: test/permission_forge/definitions/tenancy_test.rb#another tenant's group, set, Resource, field, action, rule and custom permission are never absent -->
