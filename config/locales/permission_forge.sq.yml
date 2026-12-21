@@ -516,6 +516,9 @@ sq:
       locked_widening_muting: 'Ky grup lejesh heshtës është i kyçur: mbajtësit mund
         të shtohen ose të mbahen më gjatë, jo të hiqen ose t’u jepet një datë mbarimi
         më e hershme.'
+      locked_widening_rules: 'Ky grup lejesh është i kyçur dhe rregullat e tij të
+        regjistrimeve kufizojnë atë që shohin mbajtësit: mbajtësit nuk mund as të
+        shtohen as të hiqen, dhe datat e tyre të mbarimit mbeten siç janë.'
       maintenance:
         cleaned:
           one: U hoq %{count} caktim i skaduar.

@@ -227,6 +227,15 @@ module PermissionForge
          "/assignments/new?user_id=#{user.id}&permission_set_id=#{@set.id}", (remove ? "/assignments/#{@assignment.id}/remove" : nil)].compact
       end
 
+      def holder_rule_queries(path)
+        rules = PermissionForge::PermissionSetRule.table_name
+        count = 0
+        counter = ->(*, payload) { count += 1 if payload[:sql].to_s.include?(rules) && payload[:sql].to_s.include?('view_all') }
+        ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') { get path }
+        assert_response :success
+        count
+      end
+
       def offences_on(paths)
         paths.flat_map do |path|
           get pf(path)
@@ -237,10 +246,39 @@ module PermissionForge
       end
 
       test 'a locked Permission Set offers no change to what it holds, only duplicate, review and narrowing' do
+        @rule.update!(is_active: false) # an active rule freezes the holders both ways (the next fixture)
         @set.update!(is_editable: false)
         @assignment.update!(expires_at: 3.days.from_now.end_of_day)
 
         assert_empty offences_on(set_pages(@set) + person_pages(@ana) + ['/field_lookup?resource=Customer&field=email']).map(&:to_s)
+      end
+
+      test 'a locked granting set with an active record rule: its holders are frozen both ways' do
+        @set.update!(is_editable: false)
+        @assignment.update!(expires_at: 3.days.from_now.end_of_day)
+
+        # The remove confirmation of a holder of such a set is refused (a redirect), not rendered.
+        assert_empty offences_on(set_pages(@set) + person_pages(@ana, remove: false)).map(&:to_s)
+        [pf("/permission_sets/#{@set.id}?tab=assignments"), pf("/people/#{@ana.id}")].each do |page|
+          get page
+          assert_select "a[href^='#{pf("/assignments/#{@assignment.id}/remove")}']", count: 0, message: "#{page}: Remove is not offered"
+          end_dates = "form[action='#{pf("/assignments/#{@assignment.id}")}'] select[name=expiry]"
+          assert_select end_dates, count: 0, message: "#{page}: no end date is offered"
+        end
+        get pf("/permission_sets/#{@set.id}?tab=assignments")
+        assert_select "form[action='#{pf("/permission_sets/#{@set.id}/bulk_assignment/revoke")}']", count: 0, message: 'no bulk revoke'
+      end
+
+      # The question "does this set restrict its holders" (its rules) is one
+      # query per set, asked only for a locked granting set.
+      test 'a set\'s Assignments tab asks about its rules once, however many holders it lists' do
+        page = pf("/permission_sets/#{@set.id}?tab=assignments")
+        assert_equal 0, holder_rule_queries(page), 'an unlocked set asks nothing'
+
+        @set.update!(is_editable: false)
+        assert_equal 1, holder_rule_queries(page)
+        5.times { create_permission_set_user(user: create_user, permission_set: @set, expires_at: 3.days.from_now.end_of_day) }
+        assert_equal 1, holder_rule_queries(page), 'six holders: still one'
       end
 
       test 'a locked Resource under an editable set' do

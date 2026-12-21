@@ -1,0 +1,220 @@
+# frozen_string_literal: true
+
+require 'test_helper'
+require_relative 'shipped_api_authorization'
+
+module PermissionForge
+  module Security
+    # The record rules of every granting set a person holds apply together
+    # (PermissionRuleApplier combines them with AND), so holding a granting
+    # set that carries an active rule less — removed, or an earlier end date —
+    # lifts the rule for anybody who keeps Read on the model through another
+    # set. On a locked set that is a widening change, and the lock refuses it
+    # (Admin::EditableLock.widening_lock): such a set's holders are frozen
+    # both ways, in the admin screens and the JSON API. "Remove all access"
+    # still removes every granting assignment together, in one transaction.
+    class LockedRuleSetHoldersTest < ActionDispatch::IntegrationTest
+      include ShippedApiAuthorization
+
+      ROOT = '/permission_forge'
+      FROZEN_ALERT = 'permission_forge.flash.locked_widening_rules'
+      class SecondDestroyFailed < StandardError; end
+
+      # Every way the admin and the API offer to hold a set less: what the
+      # request does to the assignment when it passes (:page renders a
+      # confirmation and changes nothing yet), and the end date the
+      # assignment starts with.
+      WAYS = {
+        'Remove (confirmation page)' => [:page, nil, ->(a, _set) { get "#{ROOT}/assignments/#{a.id}/remove" }],
+        'Remove' => [:removed, nil, ->(a, _set) { delete "#{ROOT}/assignments/#{a.id}" }],
+        'bulk revoke (confirmation page)' => [:page, nil, lambda { |a, set|
+          get "#{ROOT}/permission_sets/#{set.id}/bulk_assignment/revoke", params: { user_ids: [a.user_id] }
+        }],
+        'bulk revoke' => [:removed, nil, lambda { |a, set|
+          delete "#{ROOT}/permission_sets/#{set.id}/bulk_assignment/revoke", params: { user_ids: [a.user_id] }
+        }],
+        'Undo of an assign' => [:removed, nil, ->(a, _set) { post "#{ROOT}/assignments/undo", params: { ids: [a.id] } }],
+        'an end date set' => [:shortened, nil, ->(a, _set) { patch "#{ROOT}/assignments/#{a.id}", params: { expiry: '1w' } }],
+        'an end date moved earlier' => [:shortened, 90, ->(a, _set) { patch "#{ROOT}/assignments/#{a.id}", params: { expiry: '1w' } }],
+        'API DELETE …/users/:uuid' => [:removed, nil, lambda { |a, set|
+          delete "#{ROOT}/api/permission_sets/#{set.uuid}/users/#{a.uuid}"
+        }],
+        'API bulk revoke' => [:removed, nil, lambda { |a, set|
+          post "#{ROOT}/api/permission_sets/#{set.uuid}/users/bulk", params: { user_ids: [a.user_id], bulk_action: 'revoke' }
+        }]
+      }.freeze
+
+      setup do
+        @old_forgery = ActionController::Base.allow_forgery_protection
+        ActionController::Base.allow_forgery_protection = false
+        @open = create_customer(name: 'Open')
+        @closed = create_customer(name: 'Closed')
+        # Read on Customer with no rule: the person keeps Read when the rule set goes.
+        @reader = create_permission_set(name: 'Customer reader')
+        create_resource(permission_set: @reader, name: 'Customer', read_access: true)
+      end
+
+      teardown do
+        ActionController::Base.allow_forgery_protection = @old_forgery
+        Current.user = nil
+      end
+
+      # A granting set with Read on Customer and a rule "name is Open", in one
+      # of five states: :active (the rule applies), :no_rule, :inactive_rule,
+      # :inactive_resource, :view_all (the set's own row skips its rules).
+      def rule_set(state = :active, locked: true)
+        set = create_permission_set(name: "Open accounts #{state} #{SecureRandom.hex(2)}")
+        resource = create_resource(permission_set: set, name: 'Customer', read_access: true, view_all: state == :view_all)
+        unless state == :no_rule
+          create_permission_set_rule(permission_set: set, resource: resource, name: 'Open only', field_name: 'name',
+                                     field_value: 'Open', operator: 'equal', include_nulls: false,
+                                     is_active: state != :inactive_rule)
+        end
+        resource.update!(is_active: false) if state == :inactive_resource
+        set.update!(is_editable: false) if locked
+        set
+      end
+
+      # A person who holds `set` (with an end date `days` ahead, or none) and @reader.
+      def holder_of(set, days)
+        person = create_user(name: 'Pat Person')
+        create_permission_set_user(user: person, permission_set: @reader)
+        assignment = create_permission_set_user(user: person, permission_set: set,
+                                                expires_at: days && days.days.from_now.end_of_day)
+        [person, assignment]
+      end
+
+      # The Customer ids the person reads, through a fresh instance (no memo).
+      def rows_for(person)
+        Current.user = User.find(person.id)
+        Customer.permission_scoped.order(:id).pluck(:id)
+      ensure
+        Current.user = nil
+      end
+
+      def lock_refusals(set)
+        PermissionForge::AuditEvent.where(event: 'admin.lock_refused').for_record(set).count
+      end
+
+      def perform(way, assignment, set)
+        instance_exec(assignment, set, &WAYS.fetch(way).last)
+      end
+
+      def api?(way) = way.start_with?('API')
+
+      def assert_refused(way, set)
+        if api?(way)
+          assert_response :forbidden, way
+        else
+          assert_response :redirect, way
+          assert_equal I18n.t(FROZEN_ALERT), flash[:alert], way
+        end
+        assert_equal 1, lock_refusals(set), way
+      end
+
+      test 'every way to hold a locked rule set less is refused, and the person reads the same rows after' do
+        WAYS.each do |way, (_effect, days, _request)|
+          set = rule_set
+          person, assignment = holder_of(set, days)
+          before = rows_for(person)
+          assert_equal [@open.id], before, "#{way}: the rule set limits the person to the open account"
+
+          perform(way, assignment, set)
+
+          assert_refused(way, set)
+          kept = PermissionForge::PermissionSetUser.find_by(id: assignment.id)
+          assert kept, "#{way}: the assignment stays"
+          assert_equal assignment.expires_at&.floor(6)&.iso8601(6).to_s, kept.expires_at&.iso8601(6).to_s, "#{way}: the end date stays"
+          assert_equal before, rows_for(person), "#{way}: the person reads the same rows"
+        end
+      end
+
+      test 'the same changes pass on a locked granting set with no rule, an inactive rule, a rule on an inactive Resource or one its row skips' do
+        %i[no_rule inactive_rule inactive_resource view_all].each do |state|
+          WAYS.each do |way, (effect, days, _request)|
+            set = rule_set(state)
+            _person, assignment = holder_of(set, days)
+            label = "#{state}: #{way}"
+
+            perform(way, assignment, set)
+
+            assert_equal 0, lock_refusals(set), label
+            kept = PermissionForge::PermissionSetUser.find_by(id: assignment.id)
+            case effect
+            when :page then assert_response :success, label
+            when :removed then assert_nil kept, label
+            when :shortened then assert_operator kept.expires_at, :<, 8.days.from_now, label
+            end
+          end
+        end
+      end
+
+      test 'a locked rule in an unlocked set does not freeze the set\'s holders' do
+        set = rule_set(:active, locked: false)
+        set.resources.each { |resource| resource.update!(is_editable: false) }
+        set.permission_set_rules.each { |rule| rule.update!(is_editable: false) }
+        person, assignment = holder_of(set, nil)
+        _other, api_assignment = holder_of(set, nil)
+
+        delete "#{ROOT}/assignments/#{assignment.id}"
+        delete "#{ROOT}/api/permission_sets/#{set.uuid}/users/#{api_assignment.uuid}"
+
+        assert_response :ok
+        assert_equal 0, lock_refusals(set)
+        assert_not PermissionForge::PermissionSetUser.exists?(permission_set_id: set.id)
+        assert_equal [@open.id, @closed.id], rows_for(person), 'holders belong to the set: its lock decides'
+      end
+
+      test 'Remove all access removes the locked rule set with every other granting set and keeps a locked Muting Permission Set' do
+        set = rule_set
+        person, = holder_of(set, nil)
+        muting = create_permission_set(name: 'No exports', is_muting: true)
+        create_resource(permission_set: muting, name: 'Customer', read_access: false, edit_access: true)
+        muting.update!(is_editable: false)
+        kept = create_permission_set_user(user: person, permission_set: muting)
+
+        get "#{ROOT}/people/#{person.id}/remove_all"
+        assert_response :success
+        delete "#{ROOT}/people/#{person.id}/remove_all"
+
+        assert_response :redirect
+        assert_equal 0, lock_refusals(set)
+        assert_equal [kept.id], PermissionForge::PermissionSetUser.where(user_id: person.id).pluck(:id),
+                     'every granting set goes together, so no rule is lifted while a grant stays'
+      end
+
+      test 'Remove all access is all or nothing' do
+        set = rule_set
+        person, = holder_of(set, nil)
+        before = PermissionForge::PermissionSetUser.where(user_id: person.id).order(:id).pluck(:id)
+        destroyed = 0
+        original = PermissionForge::PermissionSetUser.instance_method(:destroy!)
+        replace_method(PermissionForge::PermissionSetUser, :destroy!) do
+          destroyed += 1
+          raise SecondDestroyFailed if destroyed == 2
+
+          original.bind_call(self)
+        end
+
+        assert_raises(SecondDestroyFailed) { delete "#{ROOT}/people/#{person.id}/remove_all" }
+
+        assert_equal 2, destroyed
+        assert_equal before, PermissionForge::PermissionSetUser.where(user_id: person.id).order(:id).pluck(:id)
+        assert_equal [@open.id], rows_for(person)
+      ensure
+        PermissionForge::PermissionSetUser.send(:remove_method, :destroy!) if PermissionForge::PermissionSetUser.method_defined?(:destroy!, false)
+      end
+
+      test 'the refusal names the frozen holders in en, sq and mk, and the flash shows it' do
+        set = rule_set
+        _person, assignment = holder_of(set, nil)
+        sentences = %i[en sq mk].map { |locale| I18n.t(FROZEN_ALERT, locale: locale, raise: true) }
+
+        assert_equal 3, sentences.uniq.size
+        delete "#{ROOT}/assignments/#{assignment.id}"
+        assert_equal sentences.first, flash[:alert]
+        assert_not_equal I18n.t('permission_forge.flash.locked_widening'), flash[:alert]
+      end
+    end
+  end
+end

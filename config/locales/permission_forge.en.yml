@@ -504,6 +504,9 @@ en:
         not given or extended.'
       locked_widening_muting: 'This Muting Permission Set is locked: holders can be
         added or kept longer, not removed or given an earlier end date.'
+      locked_widening_rules: 'This Permission Set is locked and its record rules limit
+        what its holders see: holders can be neither added nor removed, and their
+        end dates stay as they are.'
       maintenance:
         cleaned:
           one: Removed %{count} expired assignment.

@@ -16,12 +16,24 @@ module PermissionForge
     #
     # The lock never blocks narrowing access, and always blocks widening it
     # (.widening_lock). Which way a change to the holders goes depends on
-    # the set: a granting set gives its holders access, so removing a holder
-    # or ending their assignment sooner narrows, and adding a holder,
+    # the set: a granting set gives its holders access, so adding a holder,
     # restoring a removal, clearing or extending an end date widens. A
     # Muting Permission Set takes access away from its holders, so each of
     # those changes goes the other way: adding a holder or keeping them
     # longer narrows, removing one or ending their assignment sooner widens.
+    #
+    # Removing a holder of a granting set, or ending their assignment
+    # sooner, narrows only when the set restricts nothing. The record rules
+    # of every granting set a person holds apply together, so a set that
+    # restricts its holders (.restricts_holders?: an active rule on an
+    # active Resource whose own row does not skip rules with View All) keeps
+    # rows from them that another set's Read would show once they leave it.
+    # Holding such a set less widens access: a locked one keeps its holders
+    # both ways. The set's own active flag and activation conditions are not
+    # read (adding a holder is judged without them too). Not gated, as
+    # before: an end date that passes, consent withdrawal, erasure, and
+    # "Remove all access" (.kept_by_revoke_all?), which removes every
+    # granting assignment together, so no rule is lifted while a grant stays.
     #
     # "Locked" has one definition, here, for the controllers, the API, the
     # read models and the views alike: .locked?(record) walks the chain, and
@@ -35,8 +47,9 @@ module PermissionForge
     #   EditableLock.locked_record(field)          # => the locked Resource or Permission Set, or nil
     #   EditableLock.locked?(field)                # => true when the field, its Resource or its set is locked
     #   EditableLock.chain(rule)                   # => [rule, resource, permission_set]
-    #   EditableLock.widening_lock(set, :revoke)   # => the set when it is locked and muting, else nil
-    #   EditableLock.permits?(assignment, :revoke) # => false on a locked Muting Permission Set
+    #   EditableLock.widening_lock(set, :revoke)   # => the set when it is locked and muting, or locked and
+    #                                              #    restricts its holders (.restricts_holders?), else nil
+    #   EditableLock.permits?(assignment, :revoke) # => false on such a set
     module EditableLock
       # What each record belongs to, for the lock: the first that is present.
       PARENTS = {
@@ -165,8 +178,10 @@ module PermissionForge
       }.freeze
 
       # Whether a change to the holders of `permission_set` gives anybody
-      # more access: holding a granting set more, or a Muting Permission Set
-      # less.
+      # more access: holding a granting set more, or holding less one that
+      # restricts its holders (.restricts_holders?); holding a Muting
+      # Permission Set less. Asks about the set's rules only for a granting
+      # set held less.
       #
       # @param permission_set [PermissionForge::PermissionSet]
       # @param change [Symbol] :grant, :revoke, or :change_expiry (with from:/to:)
@@ -175,19 +190,61 @@ module PermissionForge
       # @return [Boolean]
       def widens_access?(permission_set, change, **expiry)
         direction = HOLDING.fetch(change).call(**expiry)
-        permission_set.is_muting ? direction.negative? : direction.positive?
+        return direction.negative? if permission_set.is_muting
+
+        direction.positive? || (direction.negative? && restricts_holders?(permission_set))
       end
 
       # The locked record that refuses a change to the holders of
-      # `permission_set`: the set itself when the change widens access
-      # (.widens_access?) and the set is locked; nil when the change may go
-      # ahead — a narrowing one always may.
+      # `permission_set`: the set itself when the set is locked and the
+      # change widens access (.widens_access?); nil when the change may go
+      # ahead — a narrowing one always may. An unlocked set is never asked
+      # about its rules.
       #
       # @return [PermissionForge::PermissionSet, nil]
       def widening_lock(permission_set, change, **expiry)
-        return nil unless widens_access?(permission_set, change, **expiry)
+        HOLDING.fetch(change) # an unknown change raises, locked or not
+        locked = locked_record(permission_set)
+        return nil unless locked && widens_access?(permission_set, change, **expiry)
 
-        locked_record(permission_set)
+        locked
+      end
+
+      # Whether holding `permission_set` keeps rows from its holders: a
+      # granting set with an active record rule on an active Resource of its
+      # own whose row does not skip rules (View All, as
+      # PermissionHashBuilder.granted_flags reads it: Modify All counts only
+      # with View All). The set's own active flag and conditions are not
+      # read. One query, kept for the record instance (`reload` forgets it),
+      # so a page that lists many holders of one set asks once; a Muting
+      # Permission Set asks nothing (its rules are never read).
+      #
+      # @param permission_set [PermissionForge::PermissionSet]
+      # @return [Boolean]
+      def restricts_holders?(permission_set)
+        return false if permission_set.is_muting
+
+        permission_set.pf_holder_restriction { restricting_rules(permission_set).exists? }
+      end
+
+      # The rules that make a set restrict its holders (.restricts_holders?).
+      #
+      # @return [ActiveRecord::Relation<PermissionForge::PermissionSetRule>]
+      def restricting_rules(permission_set)
+        enforced = permission_set.resources.active.where(view_all: [false, nil]).select(:id)
+        PermissionForge::PermissionSetRule.active.where(resource_id: enforced)
+      end
+
+      # Whether "Remove all access" (:revoke_all) keeps `permission_set`'s
+      # assignment: only a locked Muting Permission Set's, where removing the
+      # person gives access back. Every granting assignment goes, a locked
+      # one that restricts its holders included: all of them go together, so
+      # no rule is lifted while a grant stays.
+      #
+      # @param permission_set [PermissionForge::PermissionSet]
+      # @return [Boolean]
+      def kept_by_revoke_all?(permission_set)
+        permission_set.is_muting == true && !locked_record(permission_set).nil?
       end
 
       # The end-date changes a "Change end date" menu (or Home's "Extend 30
