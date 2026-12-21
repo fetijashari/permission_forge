@@ -6,6 +6,30 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ## [Unreleased]
 
+### Security
+
+- **A locked granting Permission Set that restricts its holders keeps them both ways.** The record rules of every
+  granting set a person holds apply together, so removing a holder from a locked set with an active record rule (on
+  an active Resource whose own row does not skip rules with View All), or ending their assignment sooner, showed them
+  the rows the rule kept from them whenever another set gave them Read on the model. The lock counted it as
+  narrowing; it now refuses it as widening, in the admin screens (Remove, bulk revoke, Undo of an assign, an end date
+  set or moved earlier: refused with their own message and no longer offered) and the JSON API
+  (`DELETE …/users/:uuid`, bulk `revoke`: 403), each recorded as `admin.lock_refused`. Locked sets without such a
+  rule, and unlocked sets, behave as before. Unlock the set to change who holds it.
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#every way to hold a locked rule set less is refused, and the person reads the same rows after -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#the same changes pass on a locked granting set with no rule, an inactive rule, a rule on an inactive Resource or one its row skips -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked rule in an unlocked set does not freeze the set's holders -->
+  <!-- pin: test/permission_forge/admin/editable_lock_test.rb#widens_access? counts holding a granting set less as widening only when the set restricts its holders -->
+  <!-- pin: test/permission_forge/admin/editable_lock_test.rb#widening_lock asks about rules only for a locked granting set held less -->
+  <!-- pin: test/permission_forge/html/locked_pages_test.rb#a locked granting set with an active record rule: its holders are frozen both ways -->
+  <!-- pin: test/permission_forge/html/locked_pages_test.rb#a set's Assignments tab asks about its rules once, however many holders it lists -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#the refusal names the frozen holders in en, sq and mk, and the flash shows it -->
+- **"Remove all access" is all or nothing.** It still removes every granting assignment of the person, a locked set
+  that restricts its holders included, and keeps locked Muting Permission Sets, but now in one transaction: a failure
+  half-way removed some sets and left others, which could lift a record rule while a grant stayed.
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#Remove all access is all or nothing -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#Remove all access removes the locked rule set with every other granting set and keeps a locked Muting Permission Set -->
+
 ## [0.16.0] - 2026-12-16
 
 ### Added
