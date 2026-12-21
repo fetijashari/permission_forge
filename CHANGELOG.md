@@ -37,17 +37,19 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   JSON: no object is created from it, no Symbol from its keys and no constant is looked up. It refuses a String over
   32 MiB, or one that is not valid UTF-8, before parsing it. One pass over the text, before JSON reads it and in
   time and memory linear in its size, refuses a comment or anything else that is not JSON, deep nesting, a key
-  written twice in one object at any depth (a key written with escapes compared as it reads), and a number of more
-  than 20 characters (never converted). Then it refuses an unknown or missing key, a wrong type, a string longer
-  than its column, a duplicate uuid or name, a set naming a group the file does not hold, and a checksum that does
-  not match. Every refusal raises `Definitions::InvalidDocument` with a `code` and, where there is one, the `path`
-  of the problem; a message quotes at most 80 characters of the file, its hidden characters (a new line, an escape
-  sequence, a direction override) written as escapes.
+  written twice in one object at any depth (a key written with escapes compared as it reads), a surrogate escape
+  without its partner in any string, and a number of more than 20 characters (never converted). Then it refuses an
+  unknown or missing key, a wrong type, a string longer than its column, a duplicate uuid or name, a set naming a
+  group the file does not hold, and a checksum that does not match. Every refusal raises
+  `Definitions::InvalidDocument` with a `code` and, where there is one, the `path` of the problem; a message quotes
+  at most 80 characters of the file, its control and format characters (a new line, an escape sequence, a direction
+  override) written as escapes.
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a document over the size cap is refused before it is parsed -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#an unknown key is refused, at every level -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a duplicate uuid is refused -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a checksum that does not match is refused -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#parsed with plain JSON: no object is created from the document and no symbol from its keys -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a surrogate escape with no partner is refused in a value as in a key, before JSON reads it -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#whatever a file holds, parse raises InvalidDocument and nothing else -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a key twice is refused at every depth, and a key written with escapes as it reads -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a key twice is refused before JSON reads the file, whatever the json version does with it -->

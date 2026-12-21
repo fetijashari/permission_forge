@@ -8,9 +8,10 @@ module PermissionForge
     # on every json version: the text must be JSON and nothing else (no
     # comment, no NaN, no byte order mark), nest no deeper than the format,
     # hold no key twice in one object (a key written with escapes is
-    # compared as it reads, so `"\u006eame"` is `"name"`), and no number
-    # longer than MAX_NUMBER characters (a number is never converted before
-    # it is counted).
+    # compared as it reads, so `"\u006eame"` is `"name"`), no surrogate
+    # escape without its partner in any string, a key or a value (json
+    # versions read one differently), and no number longer than MAX_NUMBER
+    # characters (a number is never converted before it is counted).
     #
     # Linear in the size of the text, in time and in memory. Every pattern
     # is a constant, and every repetition in one has a bound: the regex
@@ -26,8 +27,13 @@ module PermissionForge
       MAX_NUMBER = 20
 
       # A stretch of a string: one character or one escape a repetition, at
-      # most 1,024 of them a match.
-      STRING_PART = %r{(?:[^"\\\x00-\x1f]|\\["\\/bfnrt]|\\u\h{4}){1,1024}}
+      # most 1,024 of them a match. A \u escape of a UTF-16 surrogate is no
+      # part of one: it is read as a pair (SURROGATE_PAIR) or not at all.
+      STRING_PART = %r{(?:[^"\\\x00-\x1f]|\\["\\/bfnrt]|\\u(?![dD][89a-fA-F])\h{4}){1,1024}}
+
+      # A high surrogate escape and the low one it needs right after it: one
+      # character above U+FFFF. A lone one, high or low, is no text.
+      SURROGATE_PAIR = /\\u[dD][89abAB]\h{2}\\u[dD][c-fC-F]\h{2}/
 
       # A JSON number, read to at most MAX_NUMBER + 1 characters: a number
       # longer than MAX_NUMBER matches more than MAX_NUMBER of them, and the
@@ -70,13 +76,11 @@ module PermissionForge
           @units = []
         end
 
-        # @return [String, nil] the key; nil when it is no text (a lone surrogate)
+        # @return [String] the key (the scanner has refused a lone surrogate escape)
         def call
           step until @text.eos?
           flush
           @key
-        rescue EncodingError
-          nil
         end
 
         private
@@ -132,10 +136,11 @@ module PermissionForge
         end
       end
 
-      # A string, from its opening quote past its closing one.
+      # A string, from its opening quote past its closing one. A surrogate
+      # escape without its partner stops it short of its quote: malformed.
       def string
         @scanner.pos += 1
-        nil while @scanner.skip(STRING_PART)
+        nil while @scanner.skip(STRING_PART) || @scanner.skip(SURROGATE_PAIR)
         @scanner.skip('"') || malformed
       end
 
@@ -159,7 +164,7 @@ module PermissionForge
 
       def key(keys)
         key = written_key
-        key = EscapedKey.new(key).call || malformed if key.include?('\\')
+        key = EscapedKey.new(key).call if key.include?('\\')
         @path[-1] = key
         raise InvalidDocument.new(:duplicate_key, 'A key is written twice in one object', path: located) if keys.key?(key)
 

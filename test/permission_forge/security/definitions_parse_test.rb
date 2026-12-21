@@ -153,6 +153,30 @@ module PermissionForge
         replace_singleton_method(JSON, :parse, parse)
       end
 
+      # A json version may read a lone surrogate escape as a character, as
+      # U+FFFD or refuse it: the scanner decides first, for every string.
+      test 'a surrogate escape with no partner is refused in a value as in a key, before JSON reads it' do
+        escape = ->(*units) { units.map { |unit| "\\u#{unit}" }.join }
+        lone = [escape.call('d83d', '0041'), "#{escape.call('d800')}a", escape.call('d800'), escape.call('DFFF'),
+                escape.call('d800', 'd800', 'dc00'), escape.call('dc00', 'd800'), "#{escape.call('dbff')}\\n"]
+        file = @document.to_json
+        parse = JSON.method(:parse)
+        test = self
+        replace_singleton_method(JSON, :parse) { |*| test.flunk 'JSON.parse read a file with a lone surrogate escape' }
+
+        lone.each do |written|
+          [file.sub('"name":"Sales"') { %("name":"#{written}") }, file.sub('"description":null') { %("description":"x#{written}") },
+           file.sub('"format_version":1') { %("format_version":1,"#{written}":1) }].each do |text|
+            assert_includes text, written
+            assert_refused(:malformed, text)
+          end
+        end
+        pair = escape.call('d83d', 'DE00')
+        assert_nil Definitions::Scanner.new(%({"a":"#{pair}","#{pair}":["x#{pair}y"]})).call
+      ensure
+        replace_singleton_method(JSON, :parse, parse)
+      end
+
       test 'a run of millions of digits is refused before it is converted, in linear time' do
         parse = JSON.method(:parse)
         replace_singleton_method(JSON, :parse) { |*| flunk 'JSON.parse read a number of millions of digits' }

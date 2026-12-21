@@ -86,7 +86,7 @@ screens' CSV and JSON export of the audit log and of who holds which set.
 (`:too_large`, `:unknown_key`, `:checksum_mismatch`, ...). Where there is one, its `path` says where, as in
 `definitions.sets[0].resources[1].name`; a refusal of the whole text (`:too_large`, `:invalid_encoding`,
 `:malformed`, `:too_deep`, or a value that is not a String) has none. The message and the path quote at most 80
-characters of a value or key of the file, and write a control or other hidden character as an escape: no new line,
+characters of a value or key of the file, and write a control or format character as an escape: no new line,
 escape sequence or direction override of the file reaches them. `parse` reads no row, but it reads the column
 limits of the gem's tables; a table that is not there holds its strings to the format's limit.
 
@@ -100,6 +100,8 @@ limits of the gem's tables; a table that is not there holds its strings to the f
   Hold a file from a source you do not trust to a lower size limit of your own.
 - A key the format does not have is refused, and so is a key the format has that is missing, or a key written twice
   in one object, at any depth. A key written with escapes is compared as it reads: `"\u006eame"` is `"name"`.
+- A `\u` escape of a UTF-16 surrogate without its partner (a high one not followed by a low one, or a lone low one)
+  is refused in every string, a key or a value: json versions read one differently.
 - A number of more than 20 characters is refused before it is converted. Every number of the format is an integer
   of a 32-bit column.
 - A value of the wrong type is refused, and so is a string longer than its column holds: the column's own limit in
