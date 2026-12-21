@@ -42,7 +42,8 @@ module PermissionForge
       Entry = Data.define(:kind, :uuid, :status, :parent_uuid, :name, :changes, :reason)
 
       # @return [Array<Entry>] every entry, frozen: by kind (groups, sets, Resources, fields, actions, rules,
-      #   custom permissions), the file's records in its order, then the absent ones by uuid
+      #   custom permissions), the document's records by uuid (each list under its parent), then the absent ones
+      #   by uuid
       attr_reader :entries
 
       # @return [Array<Symbol>] the kinds this plan did not compare: `:custom_permission` while the custom

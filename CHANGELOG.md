@@ -11,10 +11,13 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 - **Definitions files: the access model as one canonical JSON file.** `PermissionForge::Definitions.export` (or
   `export(sets: [uuid, ...])`) returns a `Definitions::Document` of the groups, Permission Sets, Resources, fields,
   actions, rules and custom permissions, each matched by uuid. `#to_json` is the file. It has sorted keys, null for
-  an empty value and rows sorted by uuid, so the same definitions give the same bytes. It never holds a database id,
-  the tenant column, authors, timestamps, acknowledgements or assignments. `checksum` is a SHA-256 over the
-  definitions: it proves the file was not changed or cut short, not who wrote it. `format_version` 1 is a contract
-  ([Definitions Files](docs/definitions.md)).
+  an empty value and rows sorted by uuid (a Document sorts them, so a file written in another row order is read as
+  the same Document, equal to the export), so the same definitions give the same bytes. It never holds a database
+  id, the tenant column, authors, timestamps, acknowledgements or assignments. `checksum` is a SHA-256 over the
+  definitions: it proves the file was not changed or cut short, not who wrote it. `format_version` 1 is a contract.
+  `export` is held to the checks of `parse`: a stored value a file cannot hold (longer than the format allows, not
+  valid UTF-8, NULL where a file never is) raises `Definitions::InvalidDocument` naming the record, and is never
+  written ([Definitions Files](docs/definitions.md)).
   <!-- pin: test/permission_forge/definitions/export_test.rb#export, parse, export again gives the same bytes -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#the bytes do not depend on row order -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#a file is canonical JSON: sorted keys, null for an empty value, rows by uuid, one line -->
@@ -23,23 +26,45 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/definitions/export_test.rb#no id, tenant, author, timestamp, acknowledgement, assignment or membership is in a file -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#an export of chosen sets holds those sets and only their groups -->
   <!-- pin: test/permission_forge/definitions/table_prefix_test.rb#with a table prefix, export and plan read the prefixed tables -->
-- **`PermissionForge::Definitions.parse` reads a file strictly.** It parses plain JSON: no object is created from
-  it, no Symbol from its keys and no constant is looked up. It refuses a file over 32 MiB before parsing it, and
-  refuses invalid UTF-8, deep nesting, a key written twice, an unknown or missing key, a wrong type, a string longer
+  <!-- pin: test/permission_forge/definitions/export_test.rb#a file whose rows come in another order is read as the export: the same bytes, checksum and document -->
+  <!-- pin: test/permission_forge/definitions/export_test.rb#a stored value longer than the format allows is refused by export, never written -->
+  <!-- pin: test/permission_forge/definitions/export_test.rb#a stored value that is not UTF-8, or NULL where a file never is, is refused by export, never written -->
+- **`PermissionForge::Definitions.parse` reads a file strictly, the same on every json version.** It parses plain
+  JSON: no object is created from it, no Symbol from its keys and no constant is looked up. It refuses a String over
+  32 MiB, or one that is not valid UTF-8, before parsing it. One pass over the text, before JSON reads it and in
+  time and memory linear in its size, refuses a comment or anything else that is not JSON, deep nesting, a key
+  written twice in one object at any depth (a key written with escapes compared as it reads), and a number of more
+  than 20 characters (never converted). Then it refuses an unknown or missing key, a wrong type, a string longer
   than its column, a duplicate uuid or name, a set naming a group the file does not hold, and a checksum that does
-  not match. Every refusal raises `Definitions::InvalidDocument` with a `code` and the `path` of the problem.
+  not match. Every refusal raises `Definitions::InvalidDocument` with a `code` and, where there is one, the `path`
+  of the problem; a message quotes at most 80 characters of the file, its hidden characters (a new line, an escape
+  sequence, a direction override) written as escapes.
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a document over the size cap is refused before it is parsed -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#an unknown key is refused, at every level -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a duplicate uuid is refused -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a checksum that does not match is refused -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#parsed with plain JSON: no object is created from the document and no symbol from its keys -->
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#whatever a file holds, parse raises InvalidDocument and nothing else -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a key twice is refused at every depth, and a key written with escapes as it reads -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a key twice is refused before JSON reads the file, whatever the json version does with it -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a run of millions of digits is refused before it is converted, in linear time -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a comment, a trailing comma or text after the document is refused on every json version -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#the scanner's patterns are constants that repeat nothing without a bound, so a long run costs no memory -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a string, white space or a key of millions of characters is read whole, in linear time -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a hidden character of a file reaches no message or path as it is: new lines, escape sequences, overrides -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#invalid UTF-8 is refused -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#nesting past the format's depth is refused -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a wrong type is refused -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a string over its column length is refused -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#two Resources of one set, two fields of one Resource or two keys of one set with one name are refused -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a child naming a parent the file does not hold is refused -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#an unknown format_version is refused -->
 - **`PermissionForge::Definitions.plan` is the dry run.** It compares a Document with the stored definitions by
   uuid and returns a `Definitions::Plan` with one entry per record: `:added`, `:changed` (each column as
   `[stored, in the file]`), `:unchanged`, `:absent`, or `:conflict` for a uuid stored under another parent. It reads
-  one query per kind and writes nothing. With a tenant model, `export` and `plan` see the current tenant only and
-  raise `Definitions::TenantRequired` without one. A uuid of another tenant plans exactly as one that exists
-  nowhere.
+  one query per kind and writes nothing. With a tenant model, `export` and `plan` see the current tenant only (each
+  of their reads names the tenant itself, so a caller's `unscoped` block does not widen them) and raise
+  `Definitions::TenantRequired` without one. A uuid of another tenant plans exactly as one that exists nowhere.
   <!-- pin: test/permission_forge/definitions/plan_test.rb#the dry run lists what is added, what changed in which columns, and what is here but not in the file -->
   <!-- pin: test/permission_forge/definitions/plan_test.rb#a uuid stored under another parent is a conflict, never a move -->
   <!-- pin: test/permission_forge/definitions/plan_test.rb#the dry run writes nothing -->
@@ -47,6 +72,11 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/definitions/plan_test.rb#a uuid of another tenant plans exactly as a uuid that exists nowhere -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#with a tenant model and no current tenant, export and plan are refused -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#an export holds only the current tenant's rows -->
+  <!-- pin: test/permission_forge/definitions/tenancy_test.rb#a row of another tenant under this tenant's own parents is never exported or planned, for every kind -->
+  <!-- pin: test/permission_forge/definitions/tenancy_test.rb#a uuid of another tenant plans exactly as one that exists nowhere, for every kind -->
+  <!-- pin: test/permission_forge/definitions/tenancy_test.rb#another tenant's group, set, Resource, field, action, rule and custom permission are never absent -->
+  <!-- pin: test/permission_forge/definitions/tenancy_test.rb#a caller's unscoped block does not widen an export or a plan -->
+  <!-- pin: test/permission_forge/definitions/plan_test.rb#the definitions code never resolves a name: no const_get, constantize, send or eval -->
 
 ## [0.16.0] - 2026-12-16
 

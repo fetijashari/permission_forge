@@ -3,9 +3,11 @@
 module PermissionForge
   module Definitions
     # The stored rows a file is made from, or compared with: every kind of
-    # the format, read through its model — so in the current tenant only,
-    # by the models' tenant scope — one query per kind, whatever the number
-    # of rows. Values are the stored ones, typed by the column (`pluck`: no
+    # the format, read through its model, one query per kind, whatever the
+    # number of rows. With tenancy on, every read names the current tenant
+    # itself (`where(tenant column: current tenant)`, not the models'
+    # default scope), so a caller's `unscoped` block cannot widen it, and a
+    # row with no tenant (stored before tenancy was on) is in no export. Values are the stored ones, typed by the column (`pluck`: no
     # record is built, no reader of the model runs). Each row is a Hash of
     # the format's columns plus `:id` and `:parent_id` (Symbols: never a key
     # of a file).
@@ -68,19 +70,33 @@ module PermissionForge
         when :set then set_scope
         when :group then group_scope
         when :custom_permission then custom_permission_scope
-        else kind.model.call.where(kind.parent_column => scope_of(Format.parent_of(kind)).select(:id))
+        else tenant_rows(kind.model.call).where(kind.parent_column => scope_of(Format.parent_of(kind)).select(:id))
         end
       end
 
       def set_scope
-        scope = PermissionSet.all
+        scope = tenant_rows(PermissionSet)
         @sets == :all ? scope : scope.where(uuid: @sets)
       end
 
       def group_scope
-        return PermissionSetGroup.all if @sets == :all
+        scope = tenant_rows(PermissionSetGroup)
+        return scope if @sets == :all
 
-        PermissionSetGroup.where(id: set_scope.select(:permission_set_group_id))
+        scope.where(id: set_scope.select(:permission_set_group_id))
+      end
+
+      # The model's rows of the current tenant (every row without tenancy).
+      # A table without the tenant column (custom permissions before their
+      # tenant migration) is read through its set only, which is.
+      def tenant_rows(model)
+        config = PermissionForge.configuration
+        return model.all unless config.tenant_enabled?
+
+        column = config.resolved_tenant_column.to_s
+        return model.unscoped unless SchemaRead.column?(model, column, ignored: false)
+
+        model.unscoped.where(column => PermissionForge.ambient_tenant_id)
       end
 
       def custom_permission_scope
@@ -89,7 +105,7 @@ module PermissionForge
           return
         end
 
-        PermissionSetCustomPermission.where(permission_set_id: set_scope.select(:id))
+        tenant_rows(PermissionSetCustomPermission).where(permission_set_id: set_scope.select(:id))
       end
     end
   end

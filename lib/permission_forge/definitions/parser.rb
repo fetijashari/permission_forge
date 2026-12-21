@@ -7,64 +7,70 @@ module PermissionForge
     # Reads a definitions file strictly (`Definitions.parse`). Plain JSON:
     # no object is created from the document and no Symbol from its keys
     # (JSON.parse, never JSON.load; no `symbolize_names`), and nothing in it is
-    # looked up as a constant or run. The file's size, encoding and depth
-    # are checked before it is parsed; then its format and version, every
-    # key against the format's list, every value's type and length, the
-    # uuids, the names under each parent, the references, and last the
-    # checksum. The first problem found is raised as InvalidDocument.
+    # looked up as a constant or run. The text's size and encoding are
+    # checked first; then Scanner reads it once (JSON only, the depth, a key
+    # twice, the length of a number), the same on every json version; then
+    # JSON.parse builds it. Last come its format and version, every key
+    # against the format's list, every value's type and length, the uuids,
+    # the names under each parent, the references, and the checksum. The
+    # first problem found is raised as InvalidDocument.
+    #
+    # `check_definitions` holds an export to the same checks, so `export`
+    # never writes a file `parse` refuses.
     #
     # @api private
     class Parser
-      # A JSON object that refuses a key it already holds, on JSON versions
-      # that do not refuse a duplicate key themselves (`allow_duplicate_key`
-      # came with json 2.13).
-      class StrictObject < Hash
-        # @param key [String]
-        # @param value [Object]
-        def []=(key, value)
-          raise InvalidDocument.new(:duplicate_key, "Duplicate key #{key.inspect}") if key?(key)
-
-          super
-        end
-      end
-
-      # What a JSON parser says about a key it found twice.
-      DUPLICATE_KEY = /duplicate key/i
-
-      # The parser's own refusal of a duplicate key, where the json version
-      # has the option (2.13 and later; an older one would not know it).
-      # JSON.parse never creates objects from `json_class` keys (that is
-      # JSON.load with `create_additions`).
-      DUPLICATE_KEYS = (Gem::Version.new(JSON::VERSION) >= Gem::Version.new('2.13') ? { allow_duplicate_key: false } : {}).freeze
-
-      # @param json [String]
-      def initialize(json)
+      # @param json [String, nil] the file; nil to check definitions only (`check_definitions`)
+      # @param export [Boolean] the definitions are the stored ones (messages say so and name the record)
+      def initialize(json, export: false)
         @json = json
+        @export = export
         @uuids = Hash.new { |hash, kind| hash[kind] = {} }
         @limits = {}
+        @record = nil
       end
 
       # @return [Document]
       # @raise [InvalidDocument]
       def call
-        root = decode(checked_text)
+        text = checked_text
+        Scanner.new(text).call
+        root = decode(text)
         check_object(root, Format::ROOT_KEYS, '')
         check_format(root)
-        definitions = root['definitions']
-        check_object(definitions, Format::DEFINITIONS_KEYS, 'definitions')
-        document = Document.new(
-          'groups' => list(Format.kind(:group), definitions['groups'], 'definitions.groups'),
-          'sets' => list(Format.kind(:set), definitions['sets'], 'definitions.sets')
-        )
-        check_references(document)
+        document = Document.new(check_definitions(root['definitions']))
         check_checksum(root['checksum'], document)
         document
+      end
+
+      # The `definitions` of a file or an export, checked: every key, type,
+      # length, uuid, name and reference.
+      #
+      # @param definitions [Object]
+      # @return [Hash{String => Array<Hash>}] the checked records
+      # @raise [InvalidDocument]
+      def check_definitions(definitions)
+        check_object(definitions, Format::DEFINITIONS_KEYS, 'definitions')
+        checked = {
+          'groups' => list(Format.kind(:group), definitions['groups'], 'definitions.groups'),
+          'sets' => list(Format.kind(:set), definitions['sets'], 'definitions.sets')
+        }
+        check_references(checked['sets'])
+        checked
       end
 
       private
 
       def refuse(code, message, path = nil)
+        message = "A stored value cannot be written to a file: #{message}#{stored_record}" if @export
         raise InvalidDocument.new(code, message, path: path.presence)
+      end
+
+      # The record an export refusal is about: its kind and uuid.
+      def stored_record
+        kind, item = @record
+        uuid = item['uuid'] if item.is_a?(Hash)
+        uuid.is_a?(String) ? ", in the #{kind.name} #{shown(uuid)}" : ''
       end
 
       def checked_text
@@ -76,12 +82,10 @@ module PermissionForge
         text
       end
 
+      # Scanner has read the text: what JSON.parse still refuses is not JSON.
       def decode(text)
-        JSON.parse(text, max_nesting: Format::MAX_DEPTH, allow_nan: false, object_class: StrictObject, **DUPLICATE_KEYS)
-      rescue JSON::NestingError
-        refuse(:too_deep, "The file nests deeper than the format's #{Format::MAX_DEPTH} levels")
-      rescue JSON::ParserError => e
-        refuse(:duplicate_key, 'The file holds a key twice in one object') if e.message.match?(DUPLICATE_KEY)
+        JSON.parse(text, max_nesting: Format::MAX_DEPTH, allow_nan: false)
+      rescue JSON::ParserError, EncodingError
         refuse(:malformed, 'The file is not JSON')
       end
 
@@ -106,20 +110,17 @@ module PermissionForge
 
       def join(path, key) = path.empty? ? key : "#{path}.#{key}"
 
-      # A value of the file as a message quotes it: at most 80 characters.
-      def shown(value, quoted: true)
-        text = quoted ? value.inspect : value.to_s
-        text.length > 80 ? "#{text[0, 77]}..." : text
-      end
+      def shown(value, quoted: true) = Format.shown(value, quoted: quoted)
 
-      # The records of one list of `kind`, checked, under the parent with
-      # `parent_uuid` (nil at the top).
+      # The records of one list of `kind`, checked.
       def list(kind, value, path)
         refuse(:wrong_type, 'Expected a list', path) unless value.is_a?(Array)
         names = {}
         value.each_with_index.map do |item, index|
           record_path = "#{path}[#{index}]"
+          @record = [kind, item]
           record = record(kind, item, record_path)
+          @record = [kind, item]
           check_unique_name(kind, record, names, record_path)
           record
         end
@@ -161,8 +162,9 @@ module PermissionForge
 
       def string(kind, column, value, path)
         refuse(:wrong_type, 'Expected a string', path) unless value.is_a?(String)
+        refuse(:invalid_encoding, 'Not valid UTF-8', path) unless value.encoding == Encoding::UTF_8 && value.valid_encoding?
         limit, measure = limit_of(kind, column.name)
-        size = value.public_send(measure)
+        size = measure == :bytesize ? value.bytesize : value.length
         refuse(:too_long, "Longer than its column holds (#{size} > #{limit})", path) if size > limit
         value
       end
@@ -185,16 +187,17 @@ module PermissionForge
       # the format's.
       def limit_of(kind, name)
         @limits[[kind.name, name]] ||= begin
-          column = SchemaRead.column(kind.model.call, name) if table?(kind)
+          model = kind.model.call
+          column = SchemaRead.column(model, name) if table?(model)
           limit = column&.limit
           measure = column&.type == :text ? :bytesize : :length
           limit ? [limit, measure] : [Format::MAX_STRING, :length]
         end
       end
 
-      # The custom permissions table may not be there yet (an install before
-      # its migration): its strings are held to the format's limit.
-      def table?(kind) = kind.name != :custom_permission || PermissionSetCustomPermission.table?
+      # A table that is not there (an install before its migration) holds
+      # its strings to the format's limit.
+      def table?(model) = DatabaseReach.table_exists?(model)
 
       def check_uuid(kind, uuid, path)
         refuse(:wrong_type, 'A uuid is not blank', join(path, 'uuid')) if uuid.strip.empty?
@@ -204,19 +207,21 @@ module PermissionForge
       end
 
       def check_unique_name(kind, record, names, path)
-        return unless kind.unique
+        unique = kind.unique
+        return unless unique
 
-        name = record[kind.unique]
-        refuse(:duplicate_name, "#{kind.unique} #{shown(name)} is also at #{names[name]}", join(path, kind.unique)) if names.key?(name)
+        name = record[unique]
+        refuse(:duplicate_name, "#{unique} #{shown(name)} is also at #{names[name]}", join(path, unique)) if names.key?(name)
         names[name] = path
       end
 
-      def check_references(document)
+      def check_references(sets)
         groups = @uuids[:group]
-        document.sets.each_with_index do |set, index|
+        sets.each_with_index do |set, index|
           uuid = set['group_uuid']
           next if uuid.nil? || groups.key?(uuid)
 
+          @record = [Format.kind(:set), set]
           refuse(:missing_parent, "The group #{shown(uuid)} is not in the file", "definitions.sets[#{index}].group_uuid")
         end
       end

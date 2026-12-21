@@ -12,11 +12,18 @@ module PermissionForge
     #
     # The JSON is canonical: keys sorted, every key of the format present
     # (null for a value that is not there), rows sorted by uuid, no
-    # whitespace. The same definitions give the same bytes, whatever order
-    # the rows were stored in and whichever database they were read from.
+    # whitespace. A Document sorts the rows of every list itself, so the
+    # same definitions give the same bytes and the same checksum whatever
+    # order the rows were stored in, written in, or read from. A file whose
+    # rows come in another order is read as the same Document, equal to the
+    # export it was made from.
     # `checksum` is a SHA-256 over the canonical `definitions`: it shows the
     # file was not changed or cut short since it was written. It is not a
     # signature, and says nothing about who wrote the file.
+    #
+    # `#to_json` is the file. Another encoder (`ActiveSupport::JSON.encode`,
+    # a Hash holding the document) writes `as_json` with its own key order:
+    # that text still parses, but it is not the canonical file.
     #
     # Not to be confused with `Admin::Exports::Document`, the admin screens'
     # CSV and JSON exports (the audit log, who holds which set).
@@ -37,7 +44,7 @@ module PermissionForge
       #   format's shape (Definitions::Exporter or Definitions::Parser builds it)
       # @api private
       def initialize(definitions)
-        @definitions = Document.deep_freeze(definitions)
+        @definitions = Document.deep_freeze(Document.rows_by_uuid(definitions))
         @checksum = "sha256:#{Digest::SHA256.hexdigest(Document.canonical(@definitions))}"
         freeze
       end
@@ -89,6 +96,21 @@ module PermissionForge
           JSON.generate(sorted(value), ascii_only: false, script_safe: false, allow_nan: false)
         end
 
+        # The value with the records of every list (Hashes with a `uuid`)
+        # sorted by uuid, compared byte for byte; a list keeps its order
+        # where two records have one uuid.
+        #
+        # @api private
+        # @param value [Object]
+        # @return [Object]
+        def rows_by_uuid(value)
+          case value
+          when Hash then value.transform_values { |item| rows_by_uuid(item) }
+          when Array then by_uuid(value.map { |item| rows_by_uuid(item) })
+          else value
+          end
+        end
+
         # A frozen copy of a value made of Hashes, Arrays and scalars.
         #
         # @api private
@@ -104,6 +126,12 @@ module PermissionForge
         end
 
         private
+
+        def by_uuid(rows)
+          return rows unless rows.all?(Hash)
+
+          rows.each_with_index.sort_by { |row, index| [row['uuid'].to_s.b, index] }.map(&:first)
+        end
 
         def sorted(value)
           case value

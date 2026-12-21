@@ -183,6 +183,62 @@ module PermissionForge
         assert_equal one.size, all.size
       end
 
+      test 'a file whose rows come in another order is read as the export: the same bytes, checksum and document' do
+        document = Definitions.export
+        file = changed_file(document) do |root|
+          root['definitions']['sets'].reverse!
+          root['definitions']['sets'].each do |set|
+            set['resources'].reverse!
+            set['custom_permissions'].reverse!
+            set['resources'].each { |resource| %w[fields actions rules].each { |key| resource[key].reverse! } }
+          end
+        end
+        parsed = Definitions.parse(file)
+
+        assert_not_equal document.to_json, file
+        assert_equal document.to_json, parsed.to_json
+        assert_equal document.checksum, parsed.checksum
+        assert_equal document, parsed
+      end
+
+      test 'a stored value longer than the format allows is refused by export, never written' do
+        set = PermissionSet.find_by!(uuid: UUIDS[:sales])
+        skip 'this database limits the column itself' if SchemaRead.column(PermissionSet, 'description').limit
+        set.update_column(:description, 'd' * (Format::MAX_STRING + 1))
+
+        error = assert_raises(InvalidDocument) { Definitions.export }
+        assert_equal :too_long, error.code
+        assert_includes error.message, UUIDS[:sales]
+        assert_match(/\Adefinitions\.sets\[\d\]\.description\z/, error.path)
+      end
+
+      test 'a stored value that is not UTF-8, or NULL where a file never is, is refused by export, never written' do
+        stored_value = Definitions.method(:stored_value)
+        { "Sales \xFF reps".b.force_encoding(Encoding::UTF_8) => :invalid_encoding,
+          "\x00\xD8".b.force_encoding(Encoding::UTF_16LE) => :invalid_encoding,
+          nil => :wrong_type }.each do |stored, code|
+          replace_singleton_method(Definitions, :stored_value) do |value, type|
+            stored_value.call(value == 'Sales' ? stored : value, type)
+          end
+
+          error = assert_raises(InvalidDocument) { Definitions.export }
+          assert_equal code, error.code, stored.inspect
+          assert_includes error.message, UUIDS[:sales]
+        end
+      ensure
+        replace_singleton_method(Definitions, :stored_value, stored_value)
+      end
+
+      test 'a value the database stored as invalid UTF-8 is refused by export' do
+        connection = ActiveRecord::Base.connection
+        skip 'only SQLite stores bytes that are not UTF-8 in a text column' unless connection.adapter_name.match?(/sqlite/i)
+        connection.execute("UPDATE #{PermissionSet.quoted_table_name} SET description = CAST(X'C328FF' AS TEXT) " \
+                           "WHERE uuid = #{connection.quote(UUIDS[:sales])}")
+
+        error = assert_raises(InvalidDocument) { Definitions.export }
+        assert_equal :invalid_encoding, error.code
+      end
+
       private
 
       def unplaced(kind, columns) = columns - kind.column_names - Format.left_out(kind)

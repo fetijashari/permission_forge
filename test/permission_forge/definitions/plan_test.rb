@@ -137,6 +137,23 @@ module PermissionForge
         assert_empty looked_up.grep(/Kernel|NoSuch/)
       end
 
+      # The static half: no line of the definitions code looks up a constant
+      # or calls a method by a name it is given.
+      test 'the definitions code never resolves a name: no const_get, constantize, send or eval' do
+        needle = /\b(?:const_get|constantize|safe_constantize|send|public_send|__send__|instance_variable_get|
+                      eval|instance_eval|class_eval|module_eval)\b/x
+        root = File.expand_path('../../../lib/permission_forge', __dir__)
+        files = [File.join(root, 'definitions.rb'), *Dir[File.join(root, 'definitions', '*.rb')]]
+        found = files.flat_map do |file|
+          File.readlines(file).each_with_index.filter_map do |line, index|
+            "#{File.basename(file)}:#{index + 1}: #{line.strip}" if line.sub(/#.*/, '').match?(needle)
+          end
+        end
+
+        assert_operator files.size, :>=, 9
+        assert_empty found
+      end
+
       test 'the dry run reads one query per kind, whatever the number of rows' do
         small = queries { Definitions.plan(@document) }
         3.times do |index|
@@ -209,10 +226,21 @@ module PermissionForge
         CACHE_WRITERS.each { |name| cache.singleton_class.send(:remove_method, name) if cache.singleton_class.method_defined?(name, false) }
       end
 
-      # Records every name looked up as a constant (the inflector) or as a
-      # model (ModelLookup) inside the block.
+      # Records every name looked up as a constant (the inflector,
+      # const_get) or as a model (ModelLookup) inside the block.
       def recording_constant_lookups(looked_up, &)
-        recording_inflector(looked_up) { recording_model_lookups(looked_up, &) }
+        recording_inflector(looked_up) { recording_const_get(looked_up) { recording_model_lookups(looked_up, &) } }
+      end
+
+      # const_get on the namespaces a name could be looked up from.
+      def recording_const_get(looked_up)
+        owners = [Object, PermissionForge, PermissionForge::Definitions, ActiveRecord::Base]
+        owners.each do |owner|
+          owner.define_singleton_method(:const_get) { |name, *rest| (looked_up << name.to_s) && super(name, *rest) }
+        end
+        yield
+      ensure
+        owners.each { |owner| owner.singleton_class.send(:remove_method, :const_get) if owner.singleton_class.method_defined?(:const_get, false) }
       end
 
       def recording_inflector(looked_up)

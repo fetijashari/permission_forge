@@ -132,6 +132,39 @@ module PermissionForge
       # @return [Kind]
       def kind(name) = BY_NAME.fetch(name)
 
+      # A value of a file as a message names it: a String cut to 80
+      # characters, with every hidden character written as an escape, an
+      # Integer of more than 64 bits by its size, a list or object by its
+      # kind; never the whole value.
+      #
+      # @param value [Object]
+      # @param quoted [Boolean] a String in quotes
+      # @return [String]
+      def shown(value, quoted: true)
+        case value
+        when String then shown_text(value, quoted)
+        when Integer then value.bit_length > 64 ? "an integer of #{value.bit_length} bits" : value.to_s
+        when Hash then 'an object'
+        when Array then 'a list'
+        else value.inspect
+        end
+      end
+
+      # A character a message never holds as it is: a control character (a
+      # new line, an escape sequence), a format character (a direction
+      # override, a zero-width one), a line or paragraph separator.
+      HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/
+
+      # @api private
+      # @param text [String]
+      # @param quoted [Boolean]
+      # @return [String] the text cut to 80 characters, its hidden characters as `\uXXXX`
+      def shown_text(text, quoted)
+        text = "#{text[0, 77]}..." if text.length > 80
+        text = text.inspect if quoted || !(text.encoding == Encoding::UTF_8 && text.valid_encoding?)
+        text.gsub(HIDDEN) { |char| format('\u%04X', char.ord) }
+      end
+
       # The kind whose record holds `kind`'s records (a set, a Resource); nil
       # for a group or a set.
       #

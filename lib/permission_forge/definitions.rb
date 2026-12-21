@@ -28,13 +28,14 @@ module PermissionForge
     # - `:wrong_type` — not a String; or a value of the wrong JSON type, or a blank uuid
     # - `:too_large` — more than Format::MAX_BYTES bytes
     # - `:invalid_encoding` — not valid UTF-8
-    # - `:malformed` — not JSON
+    # - `:malformed` — not JSON (a comment, NaN or a byte order mark included)
     # - `:too_deep` — nested deeper than the format
-    # - `:duplicate_key` — a key twice in one object
+    # - `:duplicate_key` — a key twice in one object, at any depth (a key written with escapes as it reads)
     # - `:unknown_format` — `format` is not `permission_forge/definitions`
     # - `:unknown_format_version` — a `format_version` this release does not read
     # - `:unknown_key` / `:missing_key` — a key the format does not have, or lacks one it has
-    # - `:too_long` — a string longer than its column holds, or an integer outside an integer column
+    # - `:too_long` — a string longer than its column holds, an integer outside an integer column, or a number of
+    #   more than 20 characters
     # - `:duplicate_uuid` — two records of one kind with one uuid
     # - `:duplicate_name` — two Resources of one set, two fields or two actions of one Resource, or two custom
     #   permissions of one set with one name (key)
@@ -46,7 +47,9 @@ module PermissionForge
       # @return [Symbol] why the file was refused
       attr_reader :code
 
-      # @return [String, nil] where in the file, e.g. `definitions.sets[0].resources[2].name`
+      # @return [String, nil] where in the file, e.g. `definitions.sets[0].resources[2].name`; nil for a refusal
+      #   of the whole text (`:wrong_type` of the file itself, `:too_large`, `:invalid_encoding`, `:malformed`,
+      #   `:too_deep`)
       attr_reader :path
 
       # @param code [Symbol]
@@ -78,6 +81,8 @@ module PermissionForge
       # @return [Document]
       # @raise [TenantRequired] tenancy is on and no tenant is current
       # @raise [ArgumentError] `sets` is neither `:all` nor uuids, or names a uuid no set of the tenant has
+      # @raise [InvalidDocument] a stored value a file cannot hold (`code` says why; the message names the record):
+      #   an export never writes a file `parse` refuses
       def export(sets: :all)
         raise ArgumentError, 'sets: takes :all or an Array of set uuids' unless sets == :all || (sets.is_a?(Array) && sets.all?(String))
 
@@ -126,10 +131,15 @@ module PermissionForge
 
       private
 
+      # A String the database handed over in another encoding, as UTF-8.
+      # One that cannot be made UTF-8 is returned as it is: the export's
+      # checks refuse it (`:invalid_encoding`) instead of writing it.
       def utf8(text)
         return text if text.encoding == Encoding::UTF_8
 
         text.encoding == Encoding::BINARY ? text.dup.force_encoding(Encoding::UTF_8) : text.encode(Encoding::UTF_8)
+      rescue EncodingError
+        text
       end
 
       def tenant_required!

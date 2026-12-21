@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'ripper'
+require 'strscan'
 require 'test_helper'
 require_relative '../definitions/definitions_fixture'
 
@@ -114,17 +116,138 @@ module PermissionForge
       test 'a file that is not JSON, or holds a key twice, is refused' do
         assert_refused(:malformed, '')
         assert_refused(:malformed, '{"format":')
-        assert_refused(:malformed, "﻿#{@document.to_json}")
+        assert_refused(:malformed, "\uFEFF#{@document.to_json}")
         assert_refused(:malformed, @document.to_json.sub('"format_version":1', '"format_version":NaN'))
         assert_refused(:duplicate_key, @document.to_json.sub('"format_version":1', '"format_version":1,"format_version":1'))
       end
 
-      test 'an object a json version hands over with a key twice is refused too' do
-        object = Definitions::Parser::StrictObject.new
-        object['name'] = 'one'
+      test 'a key twice is refused at every depth, and a key written with escapes as it reads' do
+        file = @document.to_json
+        cases = {
+          'format_version' => file.sub('"format_version":1', '"format_version":1,"format_version":1'),
+          'definitions.groups' => file.sub('"definitions":{', '"definitions":{"groups":[],'),
+          'definitions.sets[0].resources[0].fields[0].read_access' =>
+            file.sub('"read_access":true', '"read_access":false,"read_access":true'),
+          'definitions.groups[0].name' => file.sub(/("groups":\[\{)/, '\\1"\\u006eame":"Twin",'),
+          'definitions.sets[0].name' => file.sub(/("sets":\[\{)/, '\\1"\\u006E\\u0061me":"Twin",')
+        }
 
-        error = assert_raises(Definitions::InvalidDocument) { object['name'] = 'two' }
-        assert_equal :duplicate_key, error.code
+        cases.each do |path, text|
+          error = assert_refused(:duplicate_key, text)
+          assert_equal path, error.path, text[0, 200]
+        end
+      end
+
+      # The refusal is the scanner's, made before JSON.parse sees the file:
+      # the same on every json version (a json version that keeps the last
+      # value of a key, or one that refuses it, never decides).
+      test 'a key twice is refused before JSON reads the file, whatever the json version does with it' do
+        parse = JSON.method(:parse)
+        replace_singleton_method(JSON, :parse) { |*| flunk 'JSON.parse read a file with a key twice' }
+        text = @document.to_json.sub('"read_access":true', '"read_access":false,"read_access":true')
+
+        assert_refused(:duplicate_key, text)
+        assert_raises(Definitions::InvalidDocument) { Definitions::Scanner.new('{"a":{"b":[{"c":1,"\\u0063":2}]}}').call }
+        assert_nil Definitions::Scanner.new('{"a":{"b":[{"c":1},{"c":2}]},"c":3}').call
+      ensure
+        replace_singleton_method(JSON, :parse, parse)
+      end
+
+      test 'a run of millions of digits is refused before it is converted, in linear time' do
+        parse = JSON.method(:parse)
+        replace_singleton_method(JSON, :parse) { |*| flunk 'JSON.parse read a number of millions of digits' }
+        digits = '9' * 3_000_000
+        files = {
+          'format_version' => @document.to_json.sub('"format_version":1', %("format_version":#{digits})),
+          'definitions.sets[0].allowed_hours_start' => @document.to_json.sub('"allowed_hours_start":null', %("allowed_hours_start":-#{digits}))
+        }
+
+        files.each do |path, file|
+          started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          error = assert_refused(:too_long, file)
+          seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+          assert_equal path, error.path
+          assert_operator error.message.length, :<, 200, 'the message never holds the number'
+          assert_operator seconds, :<, 5, "refused in #{seconds.round(2)}s"
+        end
+        assert_nil Definitions::Scanner.new("[#{'9' * Definitions::Scanner::MAX_NUMBER}]").call
+      ensure
+        replace_singleton_method(JSON, :parse, parse)
+      end
+
+      # The regex engine of some Ruby versions keeps an entry per repetition,
+      # even a possessive one: an unbounded pattern over a long run of a file
+      # (a string, white space, digits) holds memory in proportion to the run.
+      test "the scanner's patterns are constants that repeat nothing without a bound, so a long run costs no memory" do
+        owners = [Definitions::Scanner, Definitions::Scanner::EscapedKey]
+        patterns = owners.flat_map { |owner| owner.constants(false).map { |name| owner.const_get(name) } }.grep(Regexp)
+        assert_operator patterns.size, :>=, 7
+
+        patterns.each do |pattern|
+          assert_nil unbounded_repetition(pattern.source), "#{pattern.inspect} repeats without a bound"
+        end
+        source = File.read(File.expand_path('../../../lib/permission_forge/definitions/scanner.rb', __dir__))
+        lines = source.lines
+        Ripper.lex(source).each do |(line, _), type, token|
+          next unless type == :on_regexp_beg
+
+          assert_match(/\A\s*[A-Z][A-Z_]* = /, lines[line - 1], "the pattern #{token} on line #{line} is no constant")
+        end
+      end
+
+      test 'a string, white space or a key of millions of characters is read whole, in linear time' do
+        run = 4_000_000
+        texts = [%({"a":"#{'x' * run}"}), %({"a":"#{'\\n' * (run / 2)}"}), %({"a":"#{'\\u00e9' * (run / 6)}"}),
+                 %(#{' ' * run}{}#{"\n" * run}), %({"#{'x\\t' * (run / 3)}":0})]
+
+        texts.each do |text|
+          started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          assert_nil Definitions::Scanner.new(text).call
+          seconds = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+          assert_operator seconds, :<, 5, "read in #{seconds.round(2)}s: #{text[0, 40].inspect}"
+        end
+      end
+
+      test 'a hidden character of a file reaches no message or path as it is: new lines, escape sequences, overrides' do
+        hidden = "x\e[2J\ny\u202Ez\u200B\u2028"
+        key_twice = %("format_version":1,#{hidden.to_json}:1,#{hidden.to_json}:2)
+        files = {
+          unknown_key: changed_file(@document) { |root| root[hidden] = 1 },
+          unknown_format: changed_file(@document) { |root| root['format'] = hidden },
+          duplicate_key: @document.to_json.sub('"format_version":1', key_twice)
+        }
+
+        files.each do |code, file|
+          error = assert_refused(code, file)
+          assert_no_match Definitions::Format::HIDDEN, error.message
+        end
+        assert_equal 'x\u001B[2J\u000Ay\u202Ez\u200B\u2028', assert_refused(:unknown_key, files[:unknown_key]).path
+        assert_equal 'x\u001B[2J\u000Ay\u202Ez\u200B\u2028', assert_refused(:duplicate_key, files[:duplicate_key]).path
+      end
+
+      test 'a comment, a trailing comma or text after the document is refused on every json version' do
+        file = @document.to_json
+        assert_refused(:malformed, "/* a comment */#{file}")
+        assert_refused(:malformed, file.sub('"format_version":1', "\"format_version\":1 // a comment\n"))
+        assert_refused(:malformed, file.sub('"format_version":1}', '"format_version":1,}'))
+        assert_refused(:malformed, "#{file} #{file}")
+      end
+
+      test "a table that is not there holds its strings to the format's limit: parse still raises nothing else" do
+        file = @document.to_json
+        model = PermissionSetGroup
+        table_name = model.method(:table_name)
+        replace_singleton_method(model, :table_name) { 'pf_groups_not_migrated' }
+        model.reset_column_information
+        SchemaRead.reset!
+
+        assert_equal @document, Definitions.parse(file)
+        long = changed_file(@document) { |root| root['definitions']['groups'][0]['name'] = 'g' * (Definitions::Format::MAX_STRING + 1) }
+        assert_refused(:too_long, long)
+      ensure
+        replace_singleton_method(model, :table_name, table_name)
+        model.reset_column_information
+        SchemaRead.reset!
       end
 
       test 'parsed with plain JSON: no object is created from the document and no symbol from its keys' do
@@ -154,6 +277,18 @@ module PermissionForge
         error = assert_raises(Definitions::InvalidDocument) { Definitions.parse(file) }
         assert_equal code, error.code, error.message
         error
+      end
+
+      # Where `source` repeats without a bound (`*`, `+` or `{n,}` outside a
+      # character class), or nil.
+      def unbounded_repetition(source)
+        scanner = StringScanner.new(source)
+        until scanner.eos?
+          next if scanner.skip(/\\./m) || scanner.skip(/\[\^?\]?(?:\\.|\[:\^?[a-z]+:\]|[^\]\\])*\]/m)
+          return scanner.pos if scanner.match?(/[*+]|\{\d*,\}/)
+
+          scanner.getch
+        end
       end
 
       def first_resources(root) = root['definitions']['sets'][0]['resources']

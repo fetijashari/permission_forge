@@ -3,8 +3,12 @@
 module PermissionForge
   module Definitions
     # Builds the Document of `Definitions.export`: the stored rows of the
-    # sets asked for (StoredRows), each kind's rows sorted by uuid and nested
-    # under their parent, with the format's columns only.
+    # sets asked for (StoredRows), nested under their parent, with the
+    # format's columns only (Document sorts them by uuid). What it builds is
+    # held to the checks of `parse` (Parser#check_definitions): a stored
+    # value a file cannot hold (longer than the format allows, not valid
+    # UTF-8, NULL in a column the format never leaves empty) is refused
+    # here, never written.
     #
     # @api private
     class Exporter
@@ -16,17 +20,23 @@ module PermissionForge
 
       # @return [Document]
       # @raise [ArgumentError] a uuid asked for is no set of the current tenant
+      # @raise [InvalidDocument] a stored value a file cannot hold
       def call
         sets = @stored.rows(Format.kind(:set))
         refuse_unknown(sets)
-        group_uuids = @stored.uuids(Format.kind(:group))
-        Document.new(
-          'groups' => records(Format.kind(:group), @stored.rows(Format.kind(:group))),
-          'sets' => records(Format.kind(:set), sets) { |record, row| record['group_uuid'] = group_uuids[row[:parent_id]] }
-        )
+        Document.new(Parser.new(nil, export: true).check_definitions(definitions(sets)))
       end
 
       private
+
+      def definitions(sets)
+        group = Format.kind(:group)
+        group_uuids = @stored.uuids(group)
+        {
+          'groups' => records(group, @stored.rows(group)),
+          'sets' => records(Format.kind(:set), sets) { |record, row| record['group_uuid'] = group_uuids[row[:parent_id]] }
+        }
+      end
 
       def refuse_unknown(rows)
         return if @sets == :all
@@ -37,10 +47,10 @@ module PermissionForge
         raise ArgumentError, "No Permission Set of the current tenant has the uuid #{unknown.join(', ')}"
       end
 
-      # The kind's rows as records of the file, sorted by uuid, each with its
-      # children's lists (the block adds the references).
+      # The kind's rows as records of the file, each with its children's
+      # lists (the block adds the references).
       def records(kind, rows)
-        rows.sort_by { |row| row['uuid'] }.map do |row|
+        rows.map do |row|
           record = kind.column_names.to_h { |name| [name, row[name]] }
           yield(record, row) if block_given?
           Format.children_of(kind).each { |child| record[child.key] = records(child, children(child, row[:id])) }
