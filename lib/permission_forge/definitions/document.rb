@@ -34,6 +34,9 @@ module PermissionForge
     #
     # @api public
     class Document
+      # The two characters JSON generators write differently.
+      SEPARATORS = /[\u2028\u2029]/
+
       # @return [Hash{String => Array<Hash>}] the definitions, frozen: `groups` and `sets`
       attr_reader :definitions
 
@@ -87,13 +90,17 @@ module PermissionForge
         # The canonical JSON of a value made of Hashes with String keys,
         # Arrays, Strings, Integers, true, false and nil: keys sorted at every
         # level, no whitespace, characters other than the ones JSON must
-        # escape written as they are.
+        # escape written as they are, except U+2028 and U+2029, always written
+        # as escapes. JSON generators differ on those two only (the json gem
+        # writes them as they are, Oj standing in for it escapes them), so the
+        # bytes and the checksum do not depend on the generator loaded.
         #
         # @api private
         # @param value [Object]
         # @return [String]
         def canonical(value)
           JSON.generate(sorted(value), ascii_only: false, script_safe: false, allow_nan: false)
+              .gsub(SEPARATORS) { |char| format('\u%04X', char.ord) }
         end
 
         # The value with the records of every list (Hashes with a `uuid`)

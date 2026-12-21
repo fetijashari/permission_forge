@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'open3'
 require 'test_helper'
 require_relative 'definitions_fixture'
 require_relative '../tenancy/tenancy_test_helper'
@@ -46,6 +47,29 @@ module PermissionForge
         assert_equal(document.sets.map { |set| set['uuid'] }.sort, document.sets.map { |set| set['uuid'] })
         assert_equal 8, lockdown['allowed_hours_start']
         assert_sorted_keys JSON.parse(file)
+      end
+
+      test 'the bytes and the checksum do not depend on the JSON generator: with Oj standing in for JSON they are the same' do
+        separators = "one#{0x2028.chr(Encoding::UTF_8)}two#{0x2029.chr(Encoding::UTF_8)}three"
+        definitions = { 'groups' => [{ 'description' => separators, 'uuid' => UUIDS[:group] }], 'sets' => [] }
+        script = <<~RUBY
+          require 'json'
+          require 'permission_forge/definitions/document'
+          definitions = JSON.parse($stdin.read)
+          json = [PermissionForge::Definitions::Document.canonical(definitions), PermissionForge::Definitions::Document.new(definitions).checksum]
+          require 'oj'
+          Oj.mimic_JSON
+          oj = [PermissionForge::Definitions::Document.canonical(definitions), PermissionForge::Definitions::Document.new(definitions).checksum]
+          $stdout.write(Marshal.dump([json, oj]))
+        RUBY
+        stdout, stderr, status = Open3.capture3(RbConfig.ruby, '-I', File.expand_path('../../../lib', __dir__), '-e', script,
+                                                stdin_data: JSON.generate(definitions), binmode: true)
+        assert status.success?, stderr
+        json, oj = Marshal.load(stdout) # rubocop:disable Security/MarshalLoad -- the test's own child process
+
+        assert_equal json, oj
+        assert_equal [Document.canonical(definitions), Document.new(definitions).checksum], json
+        assert_equal '"one\\u2028two\\u2029three"', Document.canonical(separators)
       end
 
       test 'a file whose keys come in another order is read back to the same bytes' do

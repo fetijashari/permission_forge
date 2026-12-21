@@ -11,16 +11,18 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 - **Definitions files: the access model as one canonical JSON file.** `PermissionForge::Definitions.export` (or
   `export(sets: [uuid, ...])`) returns a `Definitions::Document` of the groups, Permission Sets, Resources, fields,
   actions, rules and custom permissions, each matched by uuid. `#to_json` is the file. It has sorted keys, null for
-  an empty value and rows sorted by uuid (a Document sorts them, so a file written in another row order is read as
-  the same Document, equal to the export), so the same definitions give the same bytes. It never holds a database
-  id, the tenant column, authors, timestamps, acknowledgements or assignments. `checksum` is a SHA-256 over the
-  definitions: it proves the file was not changed or cut short, not who wrote it. `format_version` 1 is a contract.
+  an empty value, U+2028 and U+2029 as escapes (the same bytes whichever JSON generator is loaded) and rows sorted
+  by uuid (a Document sorts them, so a file written in another row order is read as the same Document, equal to the
+  export), so the same definitions give the same bytes. It never holds a database id, the tenant column, authors,
+  timestamps, acknowledgements or assignments. `checksum` is a SHA-256 over the definitions: it proves the file was
+  not changed or cut short, not who wrote it. `format_version` 1 is a contract.
   `export` is held to the checks of `parse`: a stored value a file cannot hold (longer than the format allows, not
   valid UTF-8, NULL where a file never is) raises `Definitions::InvalidDocument` naming the record, and is never
   written; so does a file larger than `parse` reads (`:too_large`, pointing to `export(sets:)`)
   ([Definitions Files](docs/definitions.md)).
   <!-- pin: test/permission_forge/definitions/export_test.rb#export, parse, export again gives the same bytes -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#the bytes do not depend on row order -->
+  <!-- pin: test/permission_forge/definitions/export_test.rb#the bytes and the checksum do not depend on the JSON generator: with Oj standing in for JSON they are the same -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#a file is canonical JSON: sorted keys, null for an empty value, rows by uuid, one line -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#the checksum is a SHA-256 over the canonical definitions -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#every column of the seven tables is placed: exported or named as left out -->

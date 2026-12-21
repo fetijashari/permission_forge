@@ -58,7 +58,10 @@ The JSON is canonical:
 - the keys are sorted at every level;
 - every key of the format is present, `null` when the value is not there;
 - the rows are sorted by `uuid`;
-- it is one line, with no whitespace.
+- it is one line, with no whitespace;
+- every character is written as it is, except the ones JSON must escape and U+2028 and U+2029, always written as
+  `\u2028` and `\u2029`. The bytes and the checksum are the same whichever JSON generator the process loaded (Oj
+  standing in for `JSON` included).
 
 A Document sorts the rows itself. So the same definitions give the same bytes and the same checksum whatever order
 the rows were stored in, or written in: a file whose rows come in another order is read as the same Document, equal
