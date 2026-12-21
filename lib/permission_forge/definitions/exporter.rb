@@ -8,7 +8,7 @@ module PermissionForge
     # held to the checks of `parse` (Parser#check_definitions): a stored
     # value a file cannot hold (longer than the format allows, not valid
     # UTF-8, NULL in a column the format never leaves empty) is refused
-    # here, never written.
+    # here, never written, and so is a file larger than parse reads.
     #
     # @api private
     class Exporter
@@ -23,14 +23,26 @@ module PermissionForge
 
       # @return [Document]
       # @raise [ArgumentError] a uuid asked for is no set of the current tenant
-      # @raise [InvalidDocument] a stored value a file cannot hold
+      # @raise [InvalidDocument] a stored value a file cannot hold, or a file larger than parse reads
       def call
         sets = @stored.rows(Format.kind(:set))
         refuse_unknown(sets)
-        Document.new(Parser.new(nil, export: true).check_definitions(definitions(sets)))
+        document = Document.new(Parser.new(nil, export: true).check_definitions(definitions(sets)))
+        refuse_too_large(document)
+        document
       end
 
       private
+
+      # The file's size, held to parse's cap: a file parse would refuse is
+      # never written.
+      def refuse_too_large(document)
+        size = document.to_json.bytesize
+        return if size <= Format::MAX_BYTES
+
+        raise InvalidDocument.new(:too_large, "The export is #{size} bytes; parse reads at most #{Format::MAX_BYTES}. " \
+                                              'Export fewer sets at a time, with export(sets:)')
+      end
 
       def definitions(sets)
         group = Format.kind(:group)

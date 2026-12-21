@@ -224,6 +224,24 @@ module PermissionForge
         assert_match(/\Adefinitions\.sets\[\d\]\.description\z/, error.path)
       end
 
+      test 'an export larger than parse reads is refused, never written, and the message points to export(sets:)' do
+        skip 'this database limits the column itself' if SchemaRead.column(PermissionSetGroup, 'description').limit
+        tenant = PermissionSetGroup.find_by!(uuid: UUIDS[:group]).account_id
+        now = Time.current
+        rows = Array.new((Format::MAX_BYTES / Format::MAX_STRING) + 1) do |index|
+          { uuid: format('a1000000-0000-4000-8000-%012d', index), name: "Group #{index}", description: 'd' * Format::MAX_STRING,
+            is_active: true, is_editable: true, account_id: tenant, created_at: now, updated_at: now }
+        end
+        rows.each_slice(100) { |slice| PermissionSetGroup.unscoped.insert_all(slice) }
+
+        error = assert_raises(InvalidDocument) { Definitions.export }
+        assert_equal :too_large, error.code
+        assert_nil error.path
+        assert_includes error.message, Format::MAX_BYTES.to_s
+        assert_includes error.message, 'export(sets:)'
+        assert_equal([UUIDS[:lockdown]], Definitions.export(sets: [UUIDS[:lockdown]]).sets.map { |set| set['uuid'] })
+      end
+
       test 'a stored value that is not UTF-8, or NULL where a file never is, is refused by export, never written' do
         stored_value = Definitions.method(:stored_value)
         { "Sales \xFF reps".b.force_encoding(Encoding::UTF_8) => :invalid_encoding,

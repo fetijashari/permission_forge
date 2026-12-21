@@ -81,8 +81,9 @@ module PermissionForge
       # @return [Document]
       # @raise [TenantRequired] tenancy is on and no tenant is current
       # @raise [ArgumentError] `sets` is neither `:all` nor uuids, or names a uuid no set of the tenant has
-      # @raise [InvalidDocument] a stored value a file cannot hold (`code` says why; the message names the record):
-      #   an export never writes a file `parse` refuses
+      # @raise [InvalidDocument] a stored value a file cannot hold (`code` says why; the message names the record),
+      #   or a file larger than `parse` reads (`:too_large`; export fewer sets with `sets:`): an export never writes
+      #   a file `parse` refuses
       def export(sets: :all)
         raise ArgumentError, 'sets: takes :all or an Array of set uuids' unless sets == :all || (sets.is_a?(Array) && sets.all?(String))
 

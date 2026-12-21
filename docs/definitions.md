@@ -115,7 +115,8 @@ parse, and a plan lists them as `:added` or `:changed`.
 `export` is held to the same checks, so it never writes a file `parse` refuses. A stored value a file cannot hold
 (a description longer than 65,535 characters on a database whose column has no limit, a value that is not valid
 UTF-8, NULL in a column the format never leaves empty) raises `InvalidDocument` from `export`, with the code and a
-message that names the record's kind and uuid.
+message that names the record's kind and uuid. So does an export whose file would be larger than the 32 MiB
+`parse` reads (`:too_large`): export fewer sets at a time, with `export(sets: [uuid, ...])`.
 
 ## The dry run
 

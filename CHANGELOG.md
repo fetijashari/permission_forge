@@ -17,7 +17,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   definitions: it proves the file was not changed or cut short, not who wrote it. `format_version` 1 is a contract.
   `export` is held to the checks of `parse`: a stored value a file cannot hold (longer than the format allows, not
   valid UTF-8, NULL where a file never is) raises `Definitions::InvalidDocument` naming the record, and is never
-  written ([Definitions Files](docs/definitions.md)).
+  written; so does a file larger than `parse` reads (`:too_large`, pointing to `export(sets:)`)
+  ([Definitions Files](docs/definitions.md)).
   <!-- pin: test/permission_forge/definitions/export_test.rb#export, parse, export again gives the same bytes -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#the bytes do not depend on row order -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#a file is canonical JSON: sorted keys, null for an empty value, rows by uuid, one line -->
@@ -29,6 +30,7 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/definitions/export_test.rb#a file whose rows come in another order is read as the export: the same bytes, checksum and document -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#a stored value longer than the format allows is refused by export, never written -->
   <!-- pin: test/permission_forge/definitions/export_test.rb#a stored value that is not UTF-8, or NULL where a file never is, is refused by export, never written -->
+  <!-- pin: test/permission_forge/definitions/export_test.rb#an export larger than parse reads is refused, never written, and the message points to export(sets:) -->
 - **`PermissionForge::Definitions.parse` reads a file strictly, the same on every json version.** It parses plain
   JSON: no object is created from it, no Symbol from its keys and no constant is looked up. It refuses a String over
   32 MiB, or one that is not valid UTF-8, before parsing it. One pass over the text, before JSON reads it and in
