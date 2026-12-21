@@ -26,7 +26,7 @@ module PermissionForge
       def person_with(rows, mute: false)
         person = create_user(name: 'Pat Person')
         rows.each_with_index do |row, index|
-          set = create_permission_set(name: "Email #{index} #{SecureRandom.hex(2)}")
+          set = create_permission_set(name: PermissionForge::PermissionSet.unique_name("Email #{index}"))
           resource = create_resource(permission_set: set, name: 'Customer', read_access: true)
           create_resource_field(resource: resource, name: 'email', label: 'Email', read_access: true, **row)
           create_permission_set_user(user: person, permission_set: set)
@@ -36,7 +36,7 @@ module PermissionForge
       end
 
       def mask_mute
-        set = create_permission_set(name: "Force the mask #{SecureRandom.hex(2)}", is_muting: true)
+        set = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Force the mask'), is_muting: true)
         resource = create_resource(permission_set: set, name: 'Customer', read_access: false)
         create_resource_field(resource: resource, name: 'email', label: 'Email', read_access: false, edit_access: false, mask_access: true)
         set

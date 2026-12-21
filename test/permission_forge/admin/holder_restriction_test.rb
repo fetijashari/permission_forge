@@ -20,7 +20,7 @@ module PermissionForge
       # A locked granting set with one Resource row (every action unless
       # `flags` says otherwise) and its field rows ({name => flags}).
       def locked_set(resource_name, rows = {}, **flags)
-        set = create_permission_set(name: "#{resource_name} #{SecureRandom.hex(3)}")
+        set = create_permission_set(name: PermissionForge::PermissionSet.unique_name(resource_name))
         resource = create_resource(permission_set: set, name: resource_name, **EVERY_ACTION.merge(flags))
         rows.each { |name, row| create_resource_field(resource: resource, name: name.to_s, label: name.to_s, **row) }
         set.update!(is_editable: false)

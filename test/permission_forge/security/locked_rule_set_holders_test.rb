@@ -66,7 +66,7 @@ module PermissionForge
       # :inactive_resource, :view_all (the row also has View All, which a
       # Muting Permission Set can take away: the set still restricts).
       def rule_set(state = :active, locked: true)
-        set = create_permission_set(name: "Open accounts #{state} #{SecureRandom.hex(2)}")
+        set = create_permission_set(name: PermissionForge::PermissionSet.unique_name("Open accounts #{state}"))
         resource = create_resource(permission_set: set, name: 'Customer', read_access: true, view_all: state == :view_all)
         unless state == :no_rule
           create_permission_set_rule(permission_set: set, resource: resource, name: 'Open only', field_name: 'name',
@@ -241,7 +241,7 @@ module PermissionForge
       # extra field's implicit grant (ExtraFieldDefaults). A locked granting
       # set with no rule, Read and Edit on `model` and one field row `field`.
       def field_set(model, field, resource_active: true, **row)
-        set = create_permission_set(name: "Fields #{model} #{SecureRandom.hex(2)}")
+        set = create_permission_set(name: PermissionForge::PermissionSet.unique_name("Fields #{model}"))
         resource = create_resource(permission_set: set, name: model, read_access: true, edit_access: true)
         create_resource_field(resource: resource, name: field, label: field.humanize, **row)
         resource.update!(is_active: false) unless resource_active
@@ -259,7 +259,7 @@ module PermissionForge
 
       # A granting set with Read and Edit on `model`, and the given field row if any.
       def other_set(model, field = nil, **row)
-        set = create_permission_set(name: "Other #{model} #{SecureRandom.hex(2)}")
+        set = create_permission_set(name: PermissionForge::PermissionSet.unique_name("Other #{model}"))
         resource = create_resource(permission_set: set, name: model, read_access: true, edit_access: true)
         create_resource_field(resource: resource, name: field, label: field.humanize, **row) if field
         set
@@ -386,10 +386,10 @@ module PermissionForge
       # an unlocked one with every action on its base and Edit on `title`.
       def ticket_sets(**flags)
         every = { read_access: true, create_access: true, edit_access: true, delete_access: true }
-        narrow = create_permission_set(name: "Bug tickets #{SecureRandom.hex(2)}")
+        narrow = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Bug tickets'))
         create_resource(permission_set: narrow, name: 'PfStiBugTicket', **every.merge(flags))
         narrow.update!(is_editable: false)
-        base = create_permission_set(name: "Tickets #{SecureRandom.hex(2)}")
+        base = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Tickets'))
         tickets = create_resource(permission_set: base, name: 'PfStiTicket', **every)
         create_resource_field(resource: tickets, name: 'title', label: 'Title', read_access: true, edit_access: true)
         [narrow, base]
