@@ -301,6 +301,11 @@ module PermissionForge
           psr::IS_NOT_NULL => method(:op_is_not_null)
         }
       end
+
+      # The strategy the gem ships for each built-in operator, taken as the
+      # file loads: a count of a rule (Services::RuleMatchCount) tells what a
+      # built-in operator compares only while {.strategies} still holds it.
+      SHIPPED_STRATEGIES = Constants::OPERATORS.to_h { |name| [name, method(:"op_#{name}")] }.freeze
     end
   end
 end

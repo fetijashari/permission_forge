@@ -13,52 +13,69 @@ module PermissionForge
     # The count is stricter than the read paths: whatever nil_user_strategy
     # and no_read_access_strategy say, it gives a number only when a count
     # tells the viewer nothing their own reads would not. Otherwise the
-    # Result is :unavailable with a reason:
+    # Result is :unavailable with a reason, decided in this order and
+    # before any row is read:
     #
-    # - `no_viewer` — nobody, or an object without permissions_hash;
+    # - `no_viewer` — nobody, or an object without permissions_hash, or
+    #   whose permissions_hash is no Hash;
     # - `no_model` — the rule's Resource names no model with a table;
     # - `no_key` — the model has no single-column primary key;
     # - `tenant_missing` — tenancy is on (tenant_model) and no `scope:` was
     #   given or no tenant is current: a model's own rows are not scoped by
     #   tenant unless the host scopes them;
-    # - `scope_not_plain` — the `scope:` has a limit, an offset, a group, a
-    #   having or a distinct: its rows are not one set both counts can share;
     # - `not_readable` — the viewer's entries along the model's Resource
     #   chain (and that of each loaded single-table subclass) do not grant
     #   Read (ResourceChain.readable?);
     # - `custom_operator` — the operator is none of the built-in ones
-    #   (Operators::Constants::OPERATORS): what a host strategy compares
-    #   cannot be told;
+    #   (Operators::Constants::OPERATORS), or one whose strategy is no longer
+    #   the one the gem ships (Operators::Registry::SHIPPED_STRATEGIES): what
+    #   a host strategy compares cannot be told;
     # - `secret_column` — the rule compares a secret column (SecretColumns);
+    # - `path_outside_scope` — a join rule counted in a `scope:`: the scope
+    #   bounds the rows of the rule's model, not the rows the join reads on
+    #   the models along the path (those of another tenant, for one), which
+    #   would tell the count apart;
     # - `path_not_readable` — a join rule whose path the viewer cannot read
     #   whole: a model on it (a :through model included) the viewer cannot
     #   read, or reads only through rules of their own; a key or type column
-    #   the join compares that the viewer does not read as stored; an
-    #   association with a scope of its own; a default scope of a joined
-    #   model that does more than match such columns to values; or a link
-    #   that cannot be judged (a composite key, a polymorphic one);
+    #   the join compares that the viewer does not read as stored, judged on
+    #   the model the path is followed from; an association with a scope of
+    #   its own; a default scope of a joined model that does more than match
+    #   such columns to values; or a link that cannot be judged (a composite
+    #   key, a polymorphic one, a has_and_belongs_to_many, whose join model
+    #   is no Resource a set holds) (ViewerAccess);
     # - `field_not_readable` — the compared column is one the gem's own read
     #   would not hand the viewer as stored (hidden, masked, unconfigured and
-    #   blocked: AttributeAccessGuard), on its model or a loaded single-table
-    #   subclass of it, or a name the rule's query gives a table that cannot
-    #   be told (RuleColumn::UNKNOWN).
+    #   blocked, a column the model ignores: AttributeAccessGuard), on its
+    #   model or a loaded single-table subclass of it, a name the rule's
+    #   query gives a table that cannot be told (RuleColumn::UNKNOWN), or a
+    #   name qualified with a schema (or a database) its model's table is not
+    #   named with (`table_name`): the database compares the name as
+    #   written, so it could be another table's column, or none.
     #
-    # A rule that compares the current user differs per person: it is counted
-    # only for the person named with `as:`, else :per_person. A rule whose
-    # path cannot be followed gives no number (`field_not_readable`: there
-    # is no column to compare). Any other rule the applier cannot read (an
-    # unknown join type, a value the column cannot hold) matches nothing and
-    # counts 0, without an error.
+    # Then, still before any row is read: a rule that compares the current
+    # user differs per person, and is counted only for the person named with
+    # `as:`, else :per_person. Only then is a callable `scope:` called (once):
+    # it returns the relation to count in, or nil for none
+    # (`not_counted_here`). A `scope:` with a limit, an offset, a group, a
+    # having, a distinct, a lock, a FROM or a WITH of its own (or a model
+    # whose default scope has one) is `scope_not_plain`: its rows are not
+    # one set both counts can share. A rule whose path cannot be followed
+    # gives no number (`field_not_readable`: there is no column to compare).
+    # Any other rule the applier cannot read (an unknown join type, a value
+    # the column cannot hold) matches nothing and counts 0, without an error.
     #
     # Each count stops at `limit + 1` counted rows (:over_limit when one of
     # them does): the limit bounds what is counted, not what the database
-    # reads to find it. On PostgreSQL and MySQL each also stops at a
-    # statement timeout (:timeout): PostgreSQL inside a savepoint that is
-    # rolled back (the previous statement_timeout comes back, the
-    # connection stays usable), MySQL with a MAX_EXECUTION_TIME hint on the
-    # statement. MariaDB (which ignores that hint) and other databases have
-    # the limit only. Two count queries at most, on the model's own
-    # connection.
+    # reads to find it (the rule is compared over the model's whole table,
+    # so how long a count takes can depend on rows outside the scope). On
+    # PostgreSQL and MySQL each also stops at a statement timeout (:timeout),
+    # never longer than one the database already holds (StatementTimeout):
+    # PostgreSQL inside a savepoint that is rolled back (the previous
+    # statement_timeout comes back, the connection stays usable), MySQL with
+    # a MAX_EXECUTION_TIME hint on the statement. MariaDB (which ignores that
+    # hint) and other databases have the limit only. Two count queries at
+    # most, on the model's own connection.
     #
     # @example
     #   result = PermissionForge::Services::RuleMatchCount.call(rule: rule, viewer: current_user,
@@ -71,13 +88,17 @@ module PermissionForge
     class RuleMatchCount
       # The default row limit of each count.
       DEFAULT_LIMIT = 10_000
+      # The largest limit: limit + 1 rows is a LIMIT the databases take (a signed 64-bit integer).
+      MAX_LIMIT = (2**63) - 2
       # The default statement timeout of each count, in seconds.
       DEFAULT_TIMEOUT = 2.0
+      # The longest timeout, in seconds: PostgreSQL's statement_timeout holds at most 2,147,483,647 ms.
+      MAX_TIMEOUT = 2_147_483
       # Every status a Result has.
       STATUSES = %i[counted over_limit per_person timeout unavailable].freeze
       # Every reason an :unavailable Result of this service has.
       REASONS = %i[no_viewer no_model no_key tenant_missing scope_not_plain not_readable custom_operator secret_column
-                   path_not_readable field_not_readable].freeze
+                   path_outside_scope path_not_readable field_not_readable not_counted_here].freeze
       # The adapters a statement timeout is set on.
       TIMEOUT_ADAPTERS = { 'PostgreSQL' => :postgresql, 'PostGIS' => :postgresql, 'Mysql2' => :mysql,
                            'Trilogy' => :mysql }.freeze
@@ -107,12 +128,15 @@ module PermissionForge
       # @param rule [PermissionSetRule] stored or built in memory, with its resource
       # @param viewer [#permissions_hash, nil] whose access the count is made under
       # @param as [#id, nil] the person a rule that compares the current user is counted for
-      # @param scope [ActiveRecord::Relation, nil] the rows to count in (default: the model's all,
-      #   default scopes kept); required while tenancy is on
-      # @param limit [Integer] rows each count stops at (plus one)
-      # @param timeout [Numeric, nil] seconds per count statement where the database has a timeout; nil: none
+      # @param scope [ActiveRecord::Relation, #call, nil] the rows to count in (default: the model's all,
+      #   default scopes kept); required while tenancy is on. A callable is called once, only when a
+      #   count will run, and returns such a relation, or nil for no count (`not_counted_here`)
+      # @param limit [Integer] rows each count stops at (plus one), 1 to MAX_LIMIT
+      # @param timeout [Numeric, nil] seconds per count statement where the database has a timeout, above 0
+      #   and at most MAX_TIMEOUT; nil: none of the count's own
       # @return [Result]
-      # @raise [ArgumentError] for a limit, timeout or scope that is not one
+      # @raise [ArgumentError] for an `as:` without an id, a `scope:` that is neither a relation nor a
+      #   callable, a relation (given or returned) of another model, a limit or a timeout out of its range
       def self.call(rule:, viewer:, as: nil, scope: nil, limit: DEFAULT_LIMIT, timeout: DEFAULT_TIMEOUT) # rubocop:disable Metrics/ParameterLists -- the public keywords
         new(rule:, viewer:, as:, scope:, limit:, timeout:).call
       end
@@ -129,40 +153,49 @@ module PermissionForge
 
       # @see .call
       def initialize(rule:, viewer:, as: nil, scope: nil, limit: DEFAULT_LIMIT, timeout: DEFAULT_TIMEOUT) # rubocop:disable Metrics/ParameterLists -- the public keywords of .call
-        self.class.check_bounds!(limit, timeout)
-        raise ArgumentError, "scope must be an ActiveRecord::Relation (got #{scope.class})" unless scope.nil? || scope.is_a?(ActiveRecord::Relation)
-
         @rule = rule
         @viewer = viewer
         @as = as
         @scope = scope
         @limit = limit
         @timeout = timeout
-      end
-
-      # @param limit [Object] the limit given
-      # @param timeout [Object] the timeout given
-      # @raise [ArgumentError] unless a positive Integer and a positive number or nil
-      # @return [void]
-      def self.check_bounds!(limit, timeout)
-        raise ArgumentError, "limit must be a positive Integer (got #{limit.inspect})" unless limit.is_a?(Integer) && limit.positive?
-        return if timeout.nil? || (timeout.is_a?(Numeric) && timeout.positive?)
-
-        raise ArgumentError, "timeout must be a positive number or nil (got #{timeout.inspect})"
+        check_arguments!
       end
 
       # @return [Result]
       def call
-        PermissionForge::Concerns::AutoPermissionScoping.internally_suspended do
-          reason = refusal
-          next self.class.result(:unavailable, reason: reason, limit: @limit) if reason
-          next self.class.result(:per_person, limit: @limit) if per_person?
+        decided = suspended { refused || per_person }
+        return decided if decided
 
-          count
-        end
+        rows = scope_rows
+        return unavailable(:not_counted_here) if rows == :not_counted_here
+
+        suspended { shaped?(rows || model.all) ? unavailable(:scope_not_plain) : count(rows || model.all) }
       end
 
       private
+
+      # The class names the arguments' classes, never their values.
+      def check_arguments!
+        raise ArgumentError, "as must be nil or a person with an id (got #{@as.class})" unless @as.nil? || @as.respond_to?(:id)
+        raise ArgumentError, "scope must be an ActiveRecord::Relation, a callable or nil (got #{@scope.class})" unless scope_argument?(@scope)
+        raise ArgumentError, "limit must be an Integer from 1 to #{MAX_LIMIT} (got #{@limit.class})" unless limit_argument?(@limit)
+        raise ArgumentError, "timeout must be nil or a number of seconds above 0 and at most #{MAX_TIMEOUT}" unless timeout_argument?(@timeout)
+      end
+
+      def scope_argument?(scope)
+        scope.nil? || scope.is_a?(ActiveRecord::Relation) || scope.respond_to?(:call)
+      end
+
+      def limit_argument?(limit) = limit.is_a?(Integer) && limit.between?(1, MAX_LIMIT)
+
+      def timeout_argument?(timeout)
+        timeout.nil? || (timeout.is_a?(Numeric) && timeout.real? && timeout.finite? && timeout.positive? && timeout <= MAX_TIMEOUT)
+      end
+
+      def suspended(&) = PermissionForge::Concerns::AutoPermissionScoping.internally_suspended(&)
+
+      def unavailable(reason) = self.class.result(:unavailable, reason: reason, limit: @limit)
 
       def model
         return @model if defined?(@model)
@@ -170,31 +203,34 @@ module PermissionForge
         @model = PermissionForge::Operators::RuleColumn.rule_model(@rule)
       end
 
-      # The first reason the viewer gets no number, or nil.
-      def refusal
-        subject_refusal || access_refusal || rule_refusal
+      def access = @access ||= ViewerAccess.new(@viewer)
+
+      def statement_timeout = @statement_timeout ||= StatementTimeout.new(model, @timeout)
+
+      # The Result of a refusal, or nil.
+      def refused
+        reason = subject_refusal || access_refusal || rule_refusal
+        unavailable(reason) if reason
       end
 
-      # Whom and what is counted: a viewer, a model with one key, the rows to count in.
+      def per_person
+        self.class.result(:per_person, limit: @limit) if per_person?
+      end
+
+      # Whom and what is counted: a viewer, a model with one key, the rows of the tenant.
       def subject_refusal
-        return :no_viewer unless @viewer.respond_to?(:permissions_hash)
+        return :no_viewer unless @viewer.respond_to?(:permissions_hash) && @viewer.permissions_hash.is_a?(Hash)
         return :no_model unless model
         return :no_key unless model.primary_key.is_a?(String)
 
-        scope_refusal
-      end
-
-      # The rows to count in: of the model, one set, and the tenant's.
-      def scope_refusal
-        raise ArgumentError, "scope must be a relation of #{model.name} (got #{@scope.model.name})" if @scope && @scope.model != model
-        return :scope_not_plain if shaped_scope?
-
+        check_relation!(@scope)
         :tenant_missing if tenant_missing?
       end
 
-      def shaped_scope?
-        @scope && (@scope.limit_value || @scope.offset_value || @scope.group_values.any? || !@scope.having_clause.empty? ||
-                   @scope.distinct_value)
+      def check_relation!(relation)
+        return unless relation.is_a?(ActiveRecord::Relation) && relation.model != model
+
+        raise ArgumentError, "scope must be a relation of #{model.name} (got #{relation.model.name})"
       end
 
       def tenant_missing?
@@ -204,104 +240,23 @@ module PermissionForge
       end
 
       def access_refusal
-        :not_readable unless family(model).all? { |klass| readable?(klass) }
+        :not_readable unless access.readable?(model)
       end
 
       def rule_refusal
-        return :custom_operator unless PermissionForge::Operators::Constants::OPERATORS.include?(@rule.operator.to_s)
+        return :custom_operator unless builtin_operator?
         return :secret_column if PermissionForge::SecretColumns.new.rule?(@rule)
-        return :path_not_readable unless path_open?
+        return :path_outside_scope if @rule.join_rule? && !@scope.nil?
+        return :path_not_readable unless access.path_open?(model, @rule)
 
         :field_not_readable unless field_clear?
       end
 
-      # The class and its loaded single-table subclasses: a row of the
-      # class's table may be read as any of them, with its own entries.
-      def family(klass)
-        [klass, *klass.descendants.select { |descendant| descendant.table_name == klass.table_name }]
-      end
-
-      def readable?(klass)
-        PermissionForge::ResourceChain.readable?(@viewer, PermissionForge::ResourceChain.names(klass))
-      end
-
-      # Readable, and read without rules of the viewer's own: a join compares
-      # rows of every model on the path, which the viewer then reads whole.
-      def unrestricted?(klass)
-        readable?(klass) && PermissionForge::ResourceChain.rules(@viewer, PermissionForge::ResourceChain.names(klass)).first.empty?
-      end
-
-      # Every link of a join rule's path, as ActiveRecord joins it (the
-      # reflection chain: a :through and its source both), is one the viewer
-      # reads whole. A path that cannot be followed is left to the field
-      # check: it has no column to compare.
-      def path_open?
-        return true unless @rule.join_rule?
-
-        segments = PermissionForge::Operators::RuleColumn.path_segments(@rule.field_accessor_path)
-        return true if PermissionForge::Operators::RulePath.follow(model, segments).broken?
-
-        owner = model
-        segments.all? do |name|
-          reflection = owner._reflect_on_association(name.to_s)
-          owner = reflection.klass
-          reflection_open?(reflection)
-        end
-      end
-
-      # Each link of the chain joins its model to the next one's (the last
-      # to the association's owner), as ActiveRecord builds the join. A
-      # chain that cannot be walked is refused.
-      def reflection_open?(reflection)
-        chain = reflection.chain
-        chain.each_with_index.all? do |link, index|
-          link_open?(link, chain[index + 1]&.klass || reflection.active_record)
-        end
-      rescue StandardError
-        false
-      end
-
-      # The joined model is read whole, the columns the join compares on
-      # both sides are read as stored, and nothing else is compared.
-      def link_open?(link, foreign)
-        keys = link_keys(link)
-        return false unless keys
-
-        klass = link.klass
-        family(klass).all? { |member| unrestricted?(member) } &&
-          columns_clear?(klass, [keys.first, link.type].compact) &&
-          columns_clear?(foreign, [keys.last]) && default_scope_clear?(klass)
-      end
-
-      # The single column on each side a link joins on ([its model's, the
-      # other side's]), or nil for a link that cannot be judged: polymorphic,
-      # scoped, or on a composite key.
-      def link_keys(link)
-        return if link.polymorphic? || own_scope?(link)
-
-        keys = [link.join_primary_key, link.join_foreign_key]
-        keys if keys.all?(String)
-      end
-
-      def own_scope?(link)
-        !link.scope.nil? || (link.through_reflection? && link.has_scope?)
-      end
-
-      def columns_clear?(klass, columns)
-        family(klass).all? { |member| columns.all? { |column| clear?(member, column) } }
-      end
-
-      # A joined model's default scope is part of the join: it may only
-      # match its own columns to values (`where(column: value)`, or a list),
-      # each column read as stored, and join nothing. Anything else (a
-      # condition in SQL, `or`, `not`) cannot be judged.
-      def default_scope_clear?(klass)
-        scoped = klass.default_scoped
-        return false unless scoped.joins_values.empty? && scoped.left_outer_joins_values.empty?
-
-        clause = scoped.where_clause
-        equalities = clause.to_h(klass.table_name)
-        klass.unscoped.where(equalities).where_clause == clause && columns_clear?(klass, equalities.keys.map(&:to_s))
+      # A built-in operator, compared with the strategy the gem ships for it.
+      def builtin_operator?
+        name = @rule.operator.to_s
+        shipped = PermissionForge::Operators::Registry::SHIPPED_STRATEGIES[name]
+        !shipped.nil? && PermissionForge::Operators::Registry.strategies[name] == shipped
       end
 
       # The compared column is read in the clear by the viewer, on its model
@@ -313,42 +268,64 @@ module PermissionForge
         return false if target.nil? || target.equal?(PermissionForge::Operators::RuleColumn::UNKNOWN)
         return true if target.model.nil? || target.column.nil?
 
-        columns_clear?(target.model, [target.column.name])
+        named_as_stored?(target.model) && access.columns_clear?(target.model, [target.column.name])
       end
 
-      # Whether the gem's own read hands the viewer the stored value, by the
-      # attribute guard's own decision: :passed is; an unconfigured field
-      # is when the unconfigured strategy gives back the very object it was
-      # handed; :masked, :hidden and :bypassed never are, whatever value a
-      # mask strategy gives back.
-      def clear?(klass, attribute)
-        probe = +'probe'
-        decision = Decision.new
-        included, value = PermissionForge::Services::AttributeAccessGuard.call(
-          resource_name: PermissionForge::ResourceChain.names(klass), attribute: attribute, raw_value: probe,
-          user: @viewer, observer: decision, model: klass
-        )
-        decision.clear?(included, value, probe)
+      # A schema (or a database) before the table of a name is not looked
+      # at by RuleColumn, and the database compares the name as written: a
+      # table of that name elsewhere, or none (an error). So the name counts
+      # only with the schema its model's table is named with (`table_name`),
+      # told from the names alone.
+      def named_as_stored?(klass)
+        *qualifier, _name = @rule.field_name.to_s.split('.')
+        qualifier.size < 2 || qualifier.join('.') == klass.table_name.to_s
       end
 
       def per_person?
         @as.nil? && PermissionForge::Operators::ValueTyping.current_user?(@rule.operator, @rule.field_value)
       end
 
-      def count
+      # The rows to count in: the relation given; the one a callable
+      # returns (called here, after every refusal, outside the gem's
+      # suspension like a relation the caller builds), :not_counted_here
+      # for nil; nil for no scope.
+      def scope_rows
+        return @scope if @scope.nil? || @scope.is_a?(ActiveRecord::Relation)
+
+        rows = @scope.call
+        return :not_counted_here if rows.nil?
+        raise ArgumentError, "scope must return an ActiveRecord::Relation or nil (got #{rows.class})" unless rows.is_a?(ActiveRecord::Relation)
+
+        check_relation!(rows)
+        rows
+      end
+
+      # Rows that are not one plain set of the model's rows.
+      def shaped?(rows)
+        rows.limit_value || rows.offset_value || rows.distinct_value || rows.lock_value || grouped?(rows) || own_source?(rows)
+      end
+
+      def grouped?(rows) = rows.group_values.any? || !rows.having_clause.empty?
+
+      # A FROM or a WITH of the relation's own.
+      def own_source?(rows) = !rows.from_clause.empty? || (rows.respond_to?(:with_values) && rows.with_values.any?)
+
+      def count(rows)
         key = model.primary_key
-        readable = viewer_rows(key)
+        readable = viewer_rows(rows, key)
         matching = readable.where(key => rule_rows.select(key))
-        numbers = bounded { [bounded_count(matching, key), bounded_count(readable, key)] }
-        status = numbers.any? { |number| number > @limit } ? :over_limit : :counted
-        Result.new(status: status, matching: numbers.first, total: numbers.last, reason: nil, limit: @limit)
+        counted(*statement_timeout.around { [bounded_count(matching, key), bounded_count(readable, key)] })
       rescue *TIMEOUT_ERRORS
         self.class.result(:timeout, limit: @limit)
       end
 
-      # The rows of the scope the viewer's own rules let through.
-      def viewer_rows(key)
-        base = @scope || model.all
+      def counted(matching, total)
+        status = [matching, total].any? { |number| number > @limit } ? :over_limit : :counted
+        Result.new(status: status, matching: matching, total: total, reason: nil, limit: @limit)
+      end
+
+      # The rows the viewer's own rules let through.
+      def viewer_rows(base, key)
         rules, = PermissionForge::ResourceChain.rules(@viewer, PermissionForge::ResourceChain.names(model))
         return base if rules.empty?
 
@@ -360,71 +337,11 @@ module PermissionForge
                                     current_user: @as || @viewer)
       end
 
-      # The distinct rows of a relation, up to limit + 1, counted in one statement.
+      # The distinct rows of a relation, up to limit + 1, counted in one
+      # statement.
       def bounded_count(relation, key)
         inner = relation.unscope(:order).reselect(model.arel_table[key]).distinct.limit(@limit + 1)
-        outer = model.base_class.unscoped.from(inner, 'pf_counted_rows')
-        outer = outer.optimizer_hints("MAX_EXECUTION_TIME(#{timeout_ms})") if @timeout && adapter == :mysql
-        outer.count
-      end
-
-      # Runs the counts under PostgreSQL's statement timeout: SET LOCAL in a
-      # savepoint that is always rolled back, so the previous value comes
-      # back and an open transaction is never aborted.
-      def bounded
-        return yield unless @timeout && adapter == :postgresql
-
-        numbers = nil
-        model.transaction(requires_new: true) do
-          model.connection_pool.with_connection { |connection| connection.execute("SET LOCAL statement_timeout = #{timeout_ms}") }
-          numbers = yield
-          raise ActiveRecord::Rollback
-        end
-        numbers
-      end
-
-      def timeout_ms
-        [(@timeout * 1000).ceil, 1].max
-      end
-
-      # :postgresql, :mysql or nil. MariaDB answers to the MySQL adapters
-      # but ignores the MAX_EXECUTION_TIME hint: no timeout there.
-      def adapter
-        return @adapter if defined?(@adapter)
-
-        @adapter = model.connection_pool.with_connection do |connection|
-          kind = TIMEOUT_ADAPTERS[connection.adapter_name]
-          kind unless kind == :mysql && connection.respond_to?(:mariadb?) && connection.mariadb?
-        end
-      end
-    end
-
-    # The attribute guard's decision, read by RuleMatchCount#clear?.
-    class RuleMatchCount
-      # Takes the attribute guard's decision for one read (its observer:
-      # AttributeAccessGuard#notify calls add).
-      #
-      # @api private
-      class Decision
-        # @return [Symbol, nil] one of AttributeAccessGuard::ACTIONS
-        attr_reader :action
-
-        # @return [void]
-        def add(_resource_name, _attribute, action, _user)
-          @action = action
-        end
-
-        # @param included [Boolean] the guard's include?
-        # @param value [Object] the value the guard gave back
-        # @param probe [Object] the value it was handed
-        # @return [Boolean] whether the read hands over the stored value
-        def clear?(included, value, probe)
-          case @action
-          when :passed then true
-          when :unconfigured then included && value.equal?(probe)
-          else false
-          end
-        end
+        statement_timeout.hinted(model.base_class.unscoped.from(inner, 'pf_counted_rows')).count
       end
     end
   end

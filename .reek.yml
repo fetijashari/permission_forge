@@ -151,12 +151,15 @@ detectors:
       - PermissionForge::Audit::Subscribers::LegacyHooks::RuleBypass
       # Checks what the host's count lambda returned against the model it was asked for
       - PermissionForge::Admin::RuleMatchCountOption#scope_for
-      # Asks the rule's resolved column for its model and name
+      # Asks the rule's resolved column for its model and name, and the name for its qualifier
       - PermissionForge::Services::RuleMatchCount#field_clear?
-      # Read a join's reflection chain and a joined model's default scope, link by link
-      - PermissionForge::Services::RuleMatchCount#reflection_open?
-      - PermissionForge::Services::RuleMatchCount#default_scope_clear?
-      - PermissionForge::Services::RuleMatchCount#link_keys
+      - PermissionForge::Services::RuleMatchCount#named_as_stored?
+      # Asks the relation to count in for its own clauses
+      - PermissionForge::Services::RuleMatchCount#shaped?
+      # Read a join rule's path and each link of its reflection chain
+      - PermissionForge::Services::RuleMatchCount::ViewerAccess#path_open?
+      - PermissionForge::Services::RuleMatchCount::ViewerAccess#reflection_open?
+      - PermissionForge::Services::RuleMatchCount::ViewerAccess#link_keys
 
   # Tuned: Service objects with private utility methods are fine
   # Helpers are modules included into views — they don't use instance state by design

@@ -190,8 +190,10 @@ module PermissionForge
         assert_raises(PermissionForge::ConfigurationError) { config.admin_rule_match_count = :on }
       end
 
+      # A join rule is counted without a scope only: no tenancy here.
       test 'a join rule through a key the acting admin cannot read gives no number' do
-        PermissionForge.configuration.admin_rule_match_count = tenant_rows
+        PermissionForge.configuration.tenant_model = nil
+        PermissionForge.configuration.admin_rule_match_count = true
         create_resource_field(resource: @resource, name: 'supplier_id', label: 'Supplier', read_access: false)
         supplier = create_resource(permission_set: @set, name: 'Supplier', read_access: true)
         %w[id name].each { |name| create_resource_field(resource: supplier, name: name, label: name, read_access: true) }

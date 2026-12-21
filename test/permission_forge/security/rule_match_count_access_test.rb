@@ -254,7 +254,10 @@ module PermissionForge
         assert_equal :not_readable, count(viewer, title.merge(field_name: 'status', field_value: 'open')).reason
       end
 
+      # A join rule is counted only without a scope (a scope bounds the
+      # rule's model, not the rows the join reads): tenancy off here.
       test 'a join rule is counted only when every model on its path is readable and unrestricted for the viewer' do
+        PermissionForge.configuration.tenant_model = nil
         user = create_user
         set = create_permission_set
         create_permission_set_user(user: user, permission_set: set)
@@ -266,7 +269,7 @@ module PermissionForge
         rule = PermissionForge::PermissionSetRule.new(resource: customer, permission_set: set, name: 'Acme', join_type: 'joins',
                                                       field_accessor_path: 'supplier', field_name: 'name', operator: 'equal',
                                                       field_value: 'Acme', include_nulls: false)
-        counted = -> { user.regenerate_permissions && RuleCount.call(rule: rule, viewer: user, scope: Customer.all) }
+        counted = -> { user.regenerate_permissions && RuleCount.call(rule: rule, viewer: user) }
 
         assert_equal :path_not_readable, counted.call.reason, 'no Supplier entry'
         supplier = create_resource(permission_set: set, name: 'Supplier', read_access: false)

@@ -1084,9 +1084,11 @@ sq:
             not_readable: nuk mund t'i lexosh regjistrat e këtij modeli.
             path_not_readable: 'rregulli ndjek një lidhje që nuk e lexon plotësisht:
               një model në të, një kolonë që e lidh, ose një kusht të vetin.'
-            scope_not_plain: regjistrat ku numërohet janë të kufizuar (një kufi, një
-              zhvendosje, një grupim ose dallim), ndaj dy numrat nuk do të ishin të
-              të njëjtëve regjistra.
+            path_outside_scope: rregulli ndjek një lidhje, dhe ky numërim nuk mund
+              të kufizohet te regjistrat me të cilët lidhet.
+            scope_not_plain: regjistrat ku numërohet janë të kufizuar ose të ndryshuar
+              (një kufi, një zhvendosje, një grupim, një dallim, një kyçje ose një
+              burim i vetin), ndaj dy numrat nuk do të ishin të të njëjtëve regjistra.
             secret_column: rregulli krahason një kolonë që mban një sekret.
             tenant_missing: kjo kërkesë nuk ka qiramarrës.
           timeout: 'Nuk u numërua: numërimi zgjati më shumë se sa lejohet.'
