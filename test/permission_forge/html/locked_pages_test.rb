@@ -230,7 +230,9 @@ module PermissionForge
       def holder_rule_queries(path)
         rules = PermissionForge::PermissionSetRule.table_name
         count = 0
-        counter = ->(*, payload) { count += 1 if payload[:sql].to_s.include?(rules) && payload[:sql].to_s.include?('view_all') }
+        # The lock's question is an EXISTS over the rules (SELECT 1 AS one ... LIMIT 1).
+        asks = /SELECT 1 AS one FROM\W+#{Regexp.escape(rules)}\W/i
+        counter = ->(*, payload) { count += 1 if payload[:sql].to_s.match?(asks) }
         ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') { get path }
         assert_response :success
         count
@@ -256,14 +258,17 @@ module PermissionForge
       test 'a locked granting set with an active record rule: its holders are frozen both ways' do
         @set.update!(is_editable: false)
         @assignment.update!(expires_at: 3.days.from_now.end_of_day)
+        open_ended = create_permission_set_user(user: @bo, permission_set: @set) # no end date
 
         # The remove confirmation of a holder of such a set is refused (a redirect), not rendered.
-        assert_empty offences_on(set_pages(@set) + person_pages(@ana, remove: false)).map(&:to_s)
-        [pf("/permission_sets/#{@set.id}?tab=assignments"), pf("/people/#{@ana.id}")].each do |page|
-          get page
-          assert_select "a[href^='#{pf("/assignments/#{@assignment.id}/remove")}']", count: 0, message: "#{page}: Remove is not offered"
-          end_dates = "form[action='#{pf("/assignments/#{@assignment.id}")}'] select[name=expiry]"
-          assert_select end_dates, count: 0, message: "#{page}: no end date is offered"
+        assert_empty offences_on(set_pages(@set) + person_pages(@ana, remove: false) + person_pages(@bo, remove: false)).map(&:to_s)
+        [[@assignment, @ana], [open_ended, @bo]].each do |assignment, person|
+          [pf("/permission_sets/#{@set.id}?tab=assignments"), pf("/people/#{person.id}")].each do |page|
+            get page
+            assert_select "a[href^='#{pf("/assignments/#{assignment.id}/remove")}']", count: 0, message: "#{page}: Remove is not offered"
+            end_dates = "form[action='#{pf("/assignments/#{assignment.id}")}'] select[name=expiry]"
+            assert_select end_dates, count: 0, message: "#{page}: no end date is offered"
+          end
         end
         get pf("/permission_sets/#{@set.id}?tab=assignments")
         assert_select "form[action='#{pf("/permission_sets/#{@set.id}/bulk_assignment/revoke")}']", count: 0, message: 'no bulk revoke'

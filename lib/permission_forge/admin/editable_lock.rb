@@ -23,11 +23,12 @@ module PermissionForge
     # longer narrows, removing one or ending their assignment sooner widens.
     #
     # Removing a holder of a granting set, or ending their assignment
-    # sooner, narrows only when the set restricts nothing. The record rules
+    # sooner, narrows only when the set has no such rule. The record rules
     # of every granting set a person holds apply together, so a set that
     # restricts its holders (.restricts_holders?: an active rule on an
-    # active Resource whose own row does not skip rules with View All) keeps
-    # rows from them that another set's Read would show once they leave it.
+    # active Resource of the set, whatever that row's View All, which a
+    # Muting Permission Set can take away) keeps rows from them that
+    # another set's Read would show once they leave it.
     # Holding such a set less widens access: a locked one keeps its holders
     # both ways. The set's own active flag and activation conditions are not
     # read (adding a holder is judged without them too). Not gated, as
@@ -189,10 +190,7 @@ module PermissionForge
       # @param to [Time, nil] the one it would get (:change_expiry)
       # @return [Boolean]
       def widens_access?(permission_set, change, **expiry)
-        direction = HOLDING.fetch(change).call(**expiry)
-        return direction.negative? if permission_set.is_muting
-
-        direction.positive? || (direction.negative? && restricts_holders?(permission_set))
+        widens_by?(permission_set, HOLDING.fetch(change).call(**expiry))
       end
 
       # The locked record that refuses a change to the holders of
@@ -203,19 +201,22 @@ module PermissionForge
       #
       # @return [PermissionForge::PermissionSet, nil]
       def widening_lock(permission_set, change, **expiry)
-        HOLDING.fetch(change) # an unknown change raises, locked or not
+        # The direction first: an unknown change, or :change_expiry without
+        # from:/to:, raises whether the set is locked or not (no query).
+        direction = HOLDING.fetch(change).call(**expiry)
         locked = locked_record(permission_set)
-        return nil unless locked && widens_access?(permission_set, change, **expiry)
+        return nil unless locked && widens_by?(permission_set, direction)
 
         locked
       end
 
       # Whether holding `permission_set` keeps rows from its holders: a
       # granting set with an active record rule on an active Resource of its
-      # own whose row does not skip rules (View All, as
-      # PermissionHashBuilder.granted_flags reads it: Modify All counts only
-      # with View All). The set's own active flag and conditions are not
-      # read. One query, kept for the record instance (`reload` forgets it),
+      # own. The row's View All / Modify All are not read: whether a rule is
+      # skipped is decided on the person's merged entry, and a Muting
+      # Permission Set can take View All away, so the rule then applies. The
+      # set's own active flag and conditions are not read either. One query,
+      # kept for the record instance (`reload` and a copy forget it),
       # so a page that lists many holders of one set asks once; a Muting
       # Permission Set asks nothing (its rules are never read).
       #
@@ -231,7 +232,7 @@ module PermissionForge
       #
       # @return [ActiveRecord::Relation<PermissionForge::PermissionSetRule>]
       def restricting_rules(permission_set)
-        enforced = permission_set.resources.active.where(view_all: [false, nil]).select(:id)
+        enforced = permission_set.resources.active.select(:id)
         PermissionForge::PermissionSetRule.active.where(resource_id: enforced)
       end
 
@@ -258,6 +259,7 @@ module PermissionForge
       def expiry_choices(assignment, keys: ExpiryPresets::CHANGE_KEYS, today: Time.zone.today)
         set = assignment.permission_set
         return keys unless locked_record(set)
+        return [] if restricts_holders?(set) # frozen both ways: not even the end date it has
 
         keys.reject do |key|
           to = ExpiryPresets.change_to(key, from: assignment.expires_at, today: today)
@@ -281,6 +283,13 @@ module PermissionForge
 
         to.floor(6) <=> from.floor(6)
       end
+
+      def widens_by?(permission_set, direction)
+        return direction.negative? if permission_set.is_muting
+
+        direction.positive? || (direction.negative? && restricts_holders?(permission_set))
+      end
+      private_class_method :widens_by?
 
       def parent_of(record)
         PARENTS.fetch(record.class.name, []).each do |association|

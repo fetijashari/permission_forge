@@ -61,7 +61,8 @@ module PermissionForge
 
       # A granting set with Read on Customer and a rule "name is Open", in one
       # of five states: :active (the rule applies), :no_rule, :inactive_rule,
-      # :inactive_resource, :view_all (the set's own row skips its rules).
+      # :inactive_resource, :view_all (the row also has View All, which a
+      # Muting Permission Set can take away: the set still restricts).
       def rule_set(state = :active, locked: true)
         set = create_permission_set(name: "Open accounts #{state} #{SecureRandom.hex(2)}")
         resource = create_resource(permission_set: set, name: 'Customer', read_access: true, view_all: state == :view_all)
@@ -129,8 +130,8 @@ module PermissionForge
         end
       end
 
-      test 'the same changes pass on a locked granting set with no rule, an inactive rule, a rule on an inactive Resource or one its row skips' do
-        %i[no_rule inactive_rule inactive_resource view_all].each do |state|
+      test 'the same changes pass on a locked granting set with no rule, an inactive rule or a rule on an inactive Resource' do
+        %i[no_rule inactive_rule inactive_resource].each do |state|
           WAYS.each do |way, (effect, days, _request)|
             set = rule_set(state)
             _person, assignment = holder_of(set, days)
@@ -146,6 +147,33 @@ module PermissionForge
             when :shortened then assert_operator kept.expires_at, :<, 8.days.from_now, label
             end
           end
+        end
+      end
+
+      # Whether a rule is skipped is decided on the person's merged entry: a
+      # Muting Permission Set that takes View All away makes the rule of a
+      # View All row apply, so such a set restricts its holders too.
+      test 'a locked set whose row has View All still keeps its holders when a Muting set takes View All away' do
+        %w[Remove API].each do |way|
+          set = rule_set(:view_all)
+          person, assignment = holder_of(set, nil)
+          muting = create_permission_set(name: "No View All #{way}", is_muting: true)
+          create_resource(permission_set: muting, name: 'Customer', read_access: false, view_all: true)
+          create_permission_set_user(user: person, permission_set: muting)
+          before = rows_for(person)
+          assert_equal [@open.id], before, "#{way}: the mute lets the rule apply"
+
+          if way == 'API'
+            delete "#{ROOT}/api/permission_sets/#{set.uuid}/users/#{assignment.uuid}"
+            assert_response :forbidden
+          else
+            delete "#{ROOT}/assignments/#{assignment.id}"
+            assert_equal I18n.t(FROZEN_ALERT), flash[:alert]
+          end
+
+          assert_equal 1, lock_refusals(set), way
+          assert PermissionForge::PermissionSetUser.exists?(assignment.id), way
+          assert_equal before, rows_for(person), way
         end
       end
 

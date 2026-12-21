@@ -158,13 +158,16 @@ module PermissionForge
 
         @rule.update!(is_active: true)
         assert_empty EditableLock.expiry_choices(granting.reload, today: today), 'a locked rule set offers nothing'
+        open_ended = create_permission_set_user(user: create_user, permission_set: @set)
+        assert_empty EditableLock.expiry_choices(open_ended, today: today), 'not even "never" to a holder with no end date'
         assert_equal %w[30d eom never], EditableLock.expiry_choices(muting.reload, today: today)
       end
 
       RULE_STATES = %i[no_rule active inactive_rule inactive_resource view_all].freeze
 
       # A set (granting or muting) with a Customer Resource and a rule in one
-      # of RULE_STATES; only :active restricts a granting set's holders.
+      # of RULE_STATES; :active and :view_all (a View All row: a Muting set
+      # can take the bypass away) restrict a granting set's holders.
       def set_in(state, muting:, locked:)
         set = create_permission_set(name: "#{state} #{muting} #{locked} #{SecureRandom.hex(2)}", is_muting: muting)
         resource = create_resource(permission_set: set, read_access: !muting, view_all: state == :view_all && !muting)
@@ -192,7 +195,7 @@ module PermissionForge
               holder_changes.each do |name, ((change, expiry), direction)|
                 label = "locked=#{locked} muting=#{muting} #{state} #{name}"
                 widens = if muting then direction.negative?
-                         else direction.positive? || (direction.negative? && state == :active)
+                         else direction.positive? || (direction.negative? && %i[active view_all].include?(state))
                          end
 
                 assert_equal widens, EditableLock.widens_access?(set, change, **expiry), label
@@ -224,6 +227,30 @@ module PermissionForge
         PermissionForge::PermissionSetRule.where(permission_set_id: locked.id).find_each { |rule| rule.update!(is_active: false) }
         assert_equal locked, EditableLock.widening_lock(locked, :revoke), 'the answer is kept for the instance'
         assert_nil EditableLock.widening_lock(locked.reload, :revoke), 'reload forgets it'
+      end
+
+      test 'the kept answer: a copy forgets it, and a Muting Permission Set asked directly restricts nothing' do
+        set = set_in(:active, muting: false, locked: true)
+        assert EditableLock.restricts_holders?(set)
+        PermissionForge::PermissionSetRule.where(permission_set_id: set.id).find_each { |rule| rule.update!(is_active: false) }
+
+        assert EditableLock.restricts_holders?(set), 'kept for the instance'
+        assert_not EditableLock.restricts_holders?(set.dup), 'a copy asks again'
+
+        muting = set_in(:active, muting: true, locked: true)
+        count = 0
+        counter = ->(*, payload) { count += 1 unless payload[:name] == 'SCHEMA' || payload[:cached] }
+        ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') { assert_not EditableLock.restricts_holders?(muting) }
+        assert_equal 0, count, 'its rules are never read'
+      end
+
+      test 'widening_lock raises for a :change_expiry without from: and to:, locked or not' do
+        [false, true].each do |locked|
+          set = set_in(:no_rule, muting: false, locked: locked)
+
+          assert_raises(ArgumentError, "locked=#{locked}") { EditableLock.widening_lock(set, :change_expiry) }
+          assert_raises(KeyError, "locked=#{locked}") { EditableLock.widening_lock(set, :unknown) }
+        end
       end
 
       # A locked Permission Set Group freezes its members both ways: a
