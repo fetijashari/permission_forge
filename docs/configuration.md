@@ -500,6 +500,7 @@ PermissionForge.configure do |config|
   config.admin_app_name = nil                # name in "← Back to <app>" (nil = Rails app name)
   config.admin_back_url = nil                # target of that link (String or ->(view) { ... }; nil = host root)
   config.admin_docs_url = 'https://github.com/fetijashari/permission_forge/blob/main/docs/configuration.md'
+  config.admin_rule_operators = nil          # operators the rule builder offers (nil = all; an Array, or ->(controller, resource) { ... })
 
   # ---------------------------------------------------------------------------
   # Admin JSON API
@@ -723,6 +724,8 @@ The preset takes `:strict`, `:compat` or their String; anything else raises `Per
 ## Option values and hooks
 
 **Strategy options are checked when they are set.** `nil_user_strategy`, `no_read_access_strategy`, `response_filter_nil_user_strategy`, `masked_attributes_nil_user_strategy`, `masked_write_protection`, `action_guard_nil_user_strategy`, `admin_tenantless_access`, `unconfigured_action_strategy`, `extra_fields_default_access`, `unknown_custom_permission_strategy`, `auto_query_scoping`, `unscoped_query_detection` and the audit options take a Symbol from their list; a String is taken as its Symbol, and any other value raises `PermissionForge::ConfigurationError` in the initializer. (`action_guard_nil_user_strategy` also takes `nil` or blank.)
+
+**So is the list of operators the rule builder offers.** `admin_rule_operators` takes `nil`, an Array of operator names (Strings or Symbols) or a callable. A name that is no operator, or any other value, raises `PermissionForge::ConfigurationError` in the initializer; a callable's answer that is neither `nil` nor such an Array raises it on the request that asked. It is not an authorization hook: it shapes the rule builder, while the JSON API and Ruby calls take any operator. To refuse a rule, use `admin_change_authorization`.
 
 **What counts as "yes" in a hook.** Most hooks allow on any truthy answer, so a lambda that returns a relation, a String or `1` allows. Two require exactly `true`:
 
@@ -1059,6 +1062,22 @@ With nobody signed in, `nil_user_strategy` decides. Where the rules are lifted, 
 **Default:** `[/\Apassword_digest\z/, /_digest\z/, /token/, /\Aencrypted_/, /_secret/, /passw/, /\Asecret(?:_|\z)/, /(?:\A|_)(?:api|private|secret|access)_key\z/, /(?:\A|_)crypted(?:_|\z)/, /(?:\A|_)salt\z/, /(?:\A|_)otp(?:_|\z)/]`
 
 **Secret column patterns.** The column names a record rule may not compare (`PermissionForge::SecretColumns`, matched against the column name — after the rule's association path, qualified or not — in lower case). The defaults also name passwords and their salts (`*passw*`, `*_salt`), `secret*`, API / private / secret / access keys (`*_key` after one of those words only: `sort_key` stays allowed) and OTP seeds (`otp_*`), each tied to a name segment. A new rule on such a column, or a change of a rule's column, path, join type or model to one, is refused (`names a column that holds a secret`), and the admin's rule builder does not offer these columns. A rule stored before keeps evaluating as it did and stays editable in its other attributes, except its value and operator (a new value would be another guess at the secret); `rake permission_forge:audit` (`secret_rule_columns`) and the admin's Home list it. `[]` opts out; a narrower list (`[/\Apassword_digest\z/]`) keeps only those.
+
+#### admin_rule_operators
+
+**Default:** `nil` (the built-in behaviour)
+
+**Conditions offered for record rules.** The operators the rule builder (the New rule and Edit rule screens) offers and accepts. `nil` offers every operator the field takes, as before. An Array names the operators to offer, as Strings or Symbols (the names of [Available Operators](row-level-rules.md#available-operators)); a callable receives `(controller, resource)` and answers `nil` or such an Array. It is asked once per request of the builder (a page, its refresh, the preview, a create or an update), with a read-only, frozen copy of the Resource the rule is for: a separate object from the one the request saves through. A name that is no operator raises `PermissionForge::ConfigurationError` when the option is set; a callable's answer that is neither `nil` nor such an Array raises it on the request.
+
+The builder offers the listed operators the field takes, in its own order (a column that refers to the user model takes `equal`, `not_equal`, `in`, `not_in`, `is_null` and `is_not_null`), and a new rule starts on the first of them. A posted operator outside them is refused with the builder's own error ("Pick a condition from the list."), on create, on update and in the preview. A request that posts no operator is read as `equal`, as always, and is refused when `equal` is not offered. A stored rule keeps its own operator: it stays offered and selected, and the rule can be saved again with it (renamed, another value), but not changed to another operator outside the list. When nothing is offered for a field (an empty list, or none of the field's operators listed), the builder says so and the save is refused.
+
+The option shapes the builder; it is not an authorization. The JSON API, the on/off switch of a stored rule and Ruby or console calls take any operator, and no model validation reads it. To refuse an operator, refuse it in [`admin_change_authorization`](#admin_change_authorization), and list the operators it allows here so the builder offers only those.
+
+```ruby fragment
+config.admin_rule_operators = %w[equal not_equal in not_in is_null is_not_null]
+# Or per Resource (nil: every operator):
+config.admin_rule_operators = ->(_controller, resource) { %w[equal in] if resource.name == 'Invoice' }
+```
 
 ### Controller actions
 
