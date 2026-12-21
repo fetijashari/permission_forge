@@ -547,7 +547,9 @@ module PermissionForge
       # A Muting Permission Set subtracts only from an entry the person has,
       # and one that names a subclass reaches that subclass alone: the
       # locked set's every-action row on the subclass is what it acts on.
+      # On the shipped :block, where only the subclass's chain is read.
       test 'a locked set on a single-table subclass that grants every action keeps its holders while a Muting set names the subclass' do
+        PermissionForge.configuration.unconfigured_field_strategy = :block
         full = { read_access: true, edit_access: true, mask_access: false }
         {
           'a mute of Read' => [{}, { read_access: true }],

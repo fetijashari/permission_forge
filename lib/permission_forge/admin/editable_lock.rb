@@ -24,10 +24,12 @@ module PermissionForge
     #
     # Removing a holder of a granting set, or ending their assignment
     # sooner, narrows only when the set restricts nothing. A set that
-    # restricts its holders (.restricts_holders?, Admin::HolderRestriction:
-    # an active rule, a hiding or masking field row, a read-only row on a
-    # field that is no column, or a subclass Resource that grants less than
-    # every action) keeps from them what they would get once they leave it.
+    # restricts its holders (.restricts_holders?, Admin::HolderRestriction
+    # lists the cases: an active rule, a hiding or masking field row, a
+    # read-only row that takes the place of an implicit grant, a Resource
+    # that narrows a single-table chain, one a Muting set acts through)
+    # keeps from them what they would get once they leave it. Removing an
+    # assignment whose end date has passed changes nothing.
     # Holding such a set less widens access: a locked one keeps its holders
     # both ways. The set's own active flag and activation conditions are not
     # read (adding a holder is judged without them too). Not gated, as
