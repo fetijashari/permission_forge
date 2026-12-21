@@ -136,6 +136,18 @@ module PermissionForge
         assert_equal EVERY, offered_on_page, 'an answer of nil offers every operator'
       end
 
+      test 'the list keeps frozen copies of the names: a String the host changes later changes nothing' do
+        config = PermissionForge.configuration
+        names = [+'equal', +'in']
+        config.admin_rule_operators = names
+        assert config.admin_rule_operators.all?(&:frozen?), 'each name is frozen'
+        assert_not names.any?(&:frozen?), "the host's own Strings are left as they were"
+
+        names.first << '_nothing'
+        names << 'contains'
+        assert_equal %w[equal in], config.admin_rule_operators
+      end
+
       test 'the Settings page shows the option as default or custom and never asks the callable' do
         shown = lambda do
           get pf('/settings')

@@ -79,8 +79,9 @@ module PermissionForge
       # order (a column that refers to the user model takes equal, not_equal,
       # in, not_in, is_null and is_not_null), refuses a posted operator
       # outside them, and keeps a stored rule's own operator while it is
-      # unchanged. A list that names no operator raises ConfigurationError
-      # when it is set; a callable's answer, on the request.
+      # unchanged. A name that is no operator raises ConfigurationError: in a
+      # list, when it is set; in a callable's answer, on the request. An
+      # empty list is taken and offers nothing.
       #
       # It shapes the builder only and is not an authorization: the JSON API,
       # the on/off switch of a stored rule and Ruby calls take any operator.
@@ -112,13 +113,19 @@ module PermissionForge
         return if names.nil?
         raise PermissionForge::ConfigurationError, "#{expected}; got #{names.inspect}" unless operator_names?(names)
 
-        list = names.map(&:to_s).uniq.freeze
+        list = names.map { |name| -name.to_s }.uniq.freeze
         unknown = list - PermissionForge::Operators::Constants::OPERATORS
         return list if unknown.empty?
 
-        raise PermissionForge::ConfigurationError,
-              "#{expected}; #{unknown.map(&:inspect).join(', ')} #{unknown.one? ? 'is' : 'are'} not an operator " \
-              "(the operators: #{PermissionForge::Operators::Constants::OPERATORS.join(', ')})"
+        raise PermissionForge::ConfigurationError, "#{expected}; #{not_operators(unknown)}"
+      end
+
+      # @param unknown [Array<String>] the names that are no operator
+      # @return [String] the error message's second part
+      # @api private
+      def self.not_operators(unknown)
+        "#{unknown.map(&:inspect).join(', ')} #{unknown.one? ? 'is' : 'are'} not an operator " \
+          "(the operators: #{PermissionForge::Operators::Constants::OPERATORS.join(', ')})"
       end
 
       # @param names [Object]

@@ -29,10 +29,12 @@ module PermissionForge
     end
 
     # Re-renders the builder after a relationship/field/operator change; for
-    # a stored rule, offering its own operator as the edit page does.
+    # a stored rule, offering its own operator as the edit page does. Under
+    # config.admin_rule_operators an operator the field does not offer shows
+    # as the first one it offers (the save still takes the posted one).
     def refresh
       @rule = @resource.permission_set_rules.find_by(id: params[:rule_id])
-      @form = build_rule_form(params: rule_params, rule: @rule)
+      @form = build_rule_form(params: rule_params, rule: @rule).move_to_an_offered_operator
       render(@rule ? :edit : :new)
     end
 

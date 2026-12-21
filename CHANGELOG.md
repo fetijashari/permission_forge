@@ -31,11 +31,12 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/rule_preview_operators_property_test.rb#with a list configured, the preview says the first error the save would show, or none when the save goes through -->
 - **Under that list a stored rule keeps its own operator**: it stays offered and selected, and the rule can be saved
   again with it (renamed, another value); a change to another operator outside the list is refused. A new rule starts
-  on the first operator offered, and a field the list offers nothing for says so in the builder, whose save is then
-  refused.
+  on the first operator offered, a field that does not take the operator shown moves the builder to the first one it
+  offers, and a field the list offers nothing for says so in the builder, whose save is then refused.
   <!-- pin: test/permission_forge/admin/rule_form_operators_test.rb#a stored rule keeps its operator while it is unchanged -->
   <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#a stored rule whose operator the list leaves out keeps it: offered, previewed and saved again -->
   <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#a new rule starts on the first offered operator -->
+  <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#a refresh moves an operator the field does not offer to the first one it offers; a save and the preview refuse it -->
   <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#when nothing is offered for the field, the builder says so and the save is refused -->
 - **The option shapes the rule builder only; it is not an authorization.** The JSON API, the on/off switch of a stored
   rule and Ruby calls take any operator, and no model validation reads the option. To refuse an operator, refuse it in

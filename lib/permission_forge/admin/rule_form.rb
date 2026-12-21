@@ -42,7 +42,7 @@ module PermissionForge
           assign_inputs(RuleFormInput.from_params(normalize(params)))
         else
           assign_inputs(RuleFormInput.from_rule(rule))
-          start_on_an_offered_operator if rule.nil? && operators
+          move_to_an_offered_operator if rule.nil?
         end
         # What the save stores: as posted, or the stored generated text a
         # blank leaves as it is (Prefill.posted); the builder keeps showing
@@ -112,6 +112,20 @@ module PermissionForge
         return taken unless @allowed_operators
 
         taken.select { |operator| @allowed_operators.include?(operator) || operator == @stored_operator }
+      end
+
+      # Under a list (`operators:`), an operator the field does not offer
+      # becomes the first one it offers: what a new rule starts on ("equal"
+      # while it is offered), and what a refresh of the builder shows after
+      # the field changes. Nothing when the field offers none, and nothing
+      # without a list. Only for a page: a save and the preview take the
+      # operator as posted, and #valid? refuses one that is not offered.
+      #
+      # @return [self]
+      def move_to_an_offered_operator
+        offered = @allowed_operators && operators
+        @operator = offered.first unless offered.blank? || offered.include?(@operator)
+        self
       end
 
       def arity
@@ -209,14 +223,6 @@ module PermissionForge
       # Sets the reader ivars (@name, @path, ...) from RuleFormInput.
       def assign_inputs(inputs)
         inputs.each { |key, value| instance_variable_set(:"@#{key}", value) }
-      end
-
-      # A new rule starts on the first operator offered ("equal" while it
-      # is). Its value inputs are all empty, whatever the operator. A posted
-      # operator is never changed: one that is not offered is refused.
-      def start_on_an_offered_operator
-        offered = operators
-        @operator = offered.first unless offered.empty? || offered.include?(@operator)
       end
 
       def validate_value

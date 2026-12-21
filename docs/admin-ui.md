@@ -366,7 +366,8 @@ end
 ```
 
 The rule builder then offers the listed operators the field takes, in its own order, and a new rule starts on the
-first of them. A posted operator outside them is refused with the builder's own error, on create, on update and in
+first of them; when the field changes to one that does not take the operator shown, the builder shows the first
+operator that field offers. A posted operator outside them is refused with the builder's own error, on create, on update and in
 the preview; a request that posts no operator is read as `equal`, as always, so it is refused when `equal` is not
 listed. A stored rule keeps its own operator: it stays offered, and the rule can be saved again with it, but not
 changed to another operator outside the list. When nothing is offered for a field, the builder says so. The option

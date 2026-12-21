@@ -27,6 +27,7 @@ module PermissionForge
       def footer_errors = page.css('.pf-sheet__footer-note .pf-error').map { |node| node.text.strip }
       def preview_error = page.at_css('[data-pf-rule-preview-error]')&.text&.squish
       def operator_error = I18n.t('permission_forge.permission_set_rules.builder.errors.operator')
+      def refused = I18n.t('permission_forge.permission_set_rules.builder.preview_refused')
       def saved_events = PermissionForge::AuditEvent.where(event: SAVED).count
       def api_id(record) = record.public_send(PermissionForge.configuration.api_record_identifier)
 
@@ -135,11 +136,59 @@ module PermissionForge
         assert_equal %w[in not_in], offered, "the builder's own order"
         assert_equal 'in', selected
         assert page.at_css('#pf-rule-values'), 'with the value input of a list'
-        assert_nil preview_error, 'no refusal for an operator nobody chose'
+
+        # What the browser posts when the field is picked: the operator the page started on.
+        post rules_path('/refresh'), params: { rule: { name: '', field_name: 'name', operator: selected } }
+        assert_equal 'in', selected
+        assert_equal "⚠ #{refused} #{I18n.t('permission_forge.permission_set_rules.builder.errors.list')}", preview_error,
+                     'the preview names the missing values, not the condition'
 
         PermissionForge.configuration.admin_rule_operators = %w[is_not_null equal]
         get rules_path('/new')
         assert_equal 'equal', selected, '"equal" while it is offered'
+      end
+
+      test 'a refresh moves an operator the field does not offer to the first one it offers; a save and the preview refuse it' do
+        PermissionForge.configuration.admin_rule_operators = %w[less_than greater_than in not_in]
+        get rules_path('/new')
+        assert_equal 'less_than', selected
+        owner = { name: 'Owners', path: ['supplier'], field_name: 'owner_id', operator: 'less_than' }
+
+        # A column that refers to the user model takes neither comparison.
+        post rules_path('/refresh'), params: { rule: owner }
+        assert_equal %w[in not_in], offered
+        assert_equal 'in', selected, 'the first operator the field offers'
+        assert page.at_css('#pf-rule-values'), 'with the value input of a list'
+        assert_equal "⚠ #{refused} #{I18n.t('permission_forge.permission_set_rules.builder.errors.list')}", preview_error
+
+        preview(owner.merge(value: '5'))
+        assert_equal "⚠ #{refused} #{operator_error}", preview_error, 'the preview takes the operator as posted'
+        assert_no_difference -> { PermissionSetRule.count } do
+          post rules_path, params: { rule: owner.merge(value: '5') }
+        end
+        assert_response :unprocessable_entity
+        assert_equal [operator_error], footer_errors, 'a save takes it as posted too'
+
+        # After a field nothing is offered for, the empty select posts no operator ("equal", not listed).
+        PermissionForge.configuration.admin_rule_operators = %w[contains between]
+        post rules_path('/refresh'), params: { rule: owner.merge(operator: 'contains') }
+        assert_empty offered
+        post rules_path('/refresh'), params: { rule: { name: 'Names', field_name: 'name' } }
+        assert_equal 'contains', selected
+        assert_equal "⚠ #{refused} #{I18n.t('permission_forge.permission_set_rules.builder.errors.value')}", preview_error
+
+        # A stored rule's own operator stays.
+        rule = create_permission_set_rule(permission_set: @set, resource: @resource, name: 'Starts with A', field_name: 'name',
+                                          operator: 'starts_with', field_value: 'A', include_nulls: false)
+        post rules_path('/refresh'), params: { rule_id: rule.id, rule: { name: 'Starts with A', field_name: 'name', operator: 'starts_with' } }
+        assert_equal 'starts_with', selected
+      end
+
+      test 'without the option a refresh keeps the posted operator, as before' do
+        PermissionForge.configuration.admin_rule_operators = nil
+        post rules_path('/refresh'), params: { rule: { name: 'Owners', path: ['supplier'], field_name: 'owner_id', operator: 'contains' } }
+        assert_not_includes offered, 'contains'
+        assert_nil selected
       end
 
       test 'when nothing is offered for the field, the builder says so and the save is refused' do
