@@ -46,8 +46,8 @@ module PermissionForge
       # Read is OR-ed across the sets and the mask AND-ed, so a Hidden or
       # masked row can keep a field closed that the rest would open. A
       # read-only row takes the place of a declared extra field's implicit
-      # read and edit (ExtraFieldDefaults); on a column it takes nothing away
-      # (edit is OR-ed, and a column no row configures is never written).
+      # read and edit (ExtraFieldDefaults); on a column of a model that shares
+      # no table with other classes it does not count.
       test 'a field row restricts its holders when it hides or masks the field, or makes a field the model has no column for read-only' do
         {
           'Hidden, on a column' => ['Customer', { email: HIDDEN }, true],

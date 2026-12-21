@@ -364,9 +364,8 @@ module PermissionForge
       end
 
       # The seed pattern of the docs: every action and a row for every
-      # column, the timestamps read-only. A read-only row on a column takes
-      # nothing from another set (edit is OR-ed, and a column no row
-      # configures is never written), so the set restricts nobody.
+      # column, the timestamps read-only. Such rows do not count, so the
+      # lock lets the set's holders go.
       test 'a locked set made with Resource.grant_full_access! lets its holders go' do
         set = create_permission_set(name: 'Admin')
         %w[Customer Supplier].each { |model| PermissionForge::Resource.grant_full_access!(permission_set: set, resource_name: model) }
