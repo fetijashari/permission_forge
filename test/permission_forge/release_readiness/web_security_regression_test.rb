@@ -103,7 +103,7 @@ module PermissionForge
       end
 
       # Decision pinned (ws5-handoff, decision 1): the lock never blocks
-      # narrowing access, so offboarding never needs an unlock.
+      # narrowing access, so offboarding in the admin never needs an unlock.
       test 'WEB-M1 limit: holders can still be revoked from a locked Permission Set' do
         set, = locked_set_with_resource
         assignment = create_permission_set_user(user: create_user, permission_set: set)

@@ -213,7 +213,7 @@ module PermissionForge
       # Whether holding `permission_set` keeps rows from its holders: a
       # granting set with an active record rule on an active Resource of its
       # own. The row's View All / Modify All are not read: whether a rule is
-      # skipped is decided on the person's merged entry, and a Muting
+      # skipped is read from the person's merged entry, and a Muting
       # Permission Set can take View All away, so the rule then applies. The
       # set's own active flag and conditions are not read either. One query,
       # kept for the record instance (`reload` and a copy forget it),

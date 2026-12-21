@@ -16,8 +16,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   an assign, any end date change: refused with their own message and no longer offered) and the JSON API: on such a
   set `DELETE …/users/:uuid` and bulk `revoke` now answer 403 where they answered 200, each recorded as
   `admin.lock_refused`. Neither the admin nor the API can unlock a set (unlocking is `is_editable = true` in code).
-  What still takes a holder out: the admin's "Remove all access", `PermissionSetUser#destroy` in code, and an end
-  date that passes. Locked sets without such a rule, and unlocked sets, behave as before.
+  What still takes a holder out: the admin's "Remove all access", consent withdrawal, erasure,
+  `PermissionSetUser#destroy` in code, and an end date that passes. Locked sets without such a rule, and unlocked sets, behave as before.
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#every way to hold a locked rule set less is refused, and the person reads the same rows after -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#the same changes pass on a locked granting set with no rule, an inactive rule or a rule on an inactive Resource -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked rule in an unlocked set does not freeze the set's holders -->

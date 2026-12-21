@@ -150,7 +150,7 @@ module PermissionForge
         end
       end
 
-      # Whether a rule is skipped is decided on the person's merged entry: a
+      # Whether a rule is skipped is read from the person's merged entry: a
       # Muting Permission Set that takes View All away makes the rule of a
       # View All row apply, so such a set restricts its holders too.
       test 'a locked set whose row has View All still keeps its holders when a Muting set takes View All away' do
