@@ -6,6 +6,47 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ## [Unreleased]
 
+### Added
+
+- **`admin_change_authorization` and `admin_assignment_authorization` can say why they refuse.** In place of `false`
+  a hook returns `PermissionForge.refusal(code, message: "…")`: the screens show the message as their alert and the
+  API returns it as the 403's `messages`, in place of the generic sentence, and the refusal's event
+  (`admin.auth_failed` / `api.auth_failed`) records the code as `refusal_code`; the message is never stored. The value
+  is a frozen `PermissionForge::AuthorizationRefusal`: its code is a lower-case identifier of at most 64 characters,
+  else nil; its message one line of plain text of at most 300 characters, else nil (markup, an `html_safe` String
+  too, is printed as text; line breaks, control characters and bidirectional formatting characters become spaces;
+  a longer message is cut and ends in "…"). Building one never raises. A refusal with no usable message shows the
+  generic sentence; one of several sets refused shows the first set's reason. Plain `false` and `nil` keep the
+  generic sentence, the same 403 body and the same event data
+  ([Configuration](docs/configuration.md#option-values-and-hooks)).
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a refusal with a message: the screen shows it, nothing changes, one refusal event holds the code and not the message (the set editor's save) -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a refusal with a message: the screen shows it, nothing changes, one refusal event holds the code and not the message (the Delete confirmation page) -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a refusal with a message: the screen shows it, nothing changes, one refusal event holds the code and not the message (the review step) -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a refusal with a message: the screen shows it, nothing changes, one refusal event holds the code and not the message (an assignment's removal) -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a refusal with a message: the screen shows it, nothing changes, one refusal event holds the code and not the message (a bulk assignment) -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a refusal with a message: the API returns it in the 403, nothing changes, one refusal event holds the code and not the message (an API update of a Permission Set) -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a refusal with a message: the API returns it in the 403, nothing changes, one refusal event holds the code and not the message (an API assignment) -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a refusal of several sets shows the reason of the first set refused, and assigns none -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#plain false and nil: the flash, the 403 body and the event data are what they were -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a refusal without a usable code or message refuses with the generic sentence -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a message with markup is printed as text in the toast, in a dialog fragment and in the JSON body -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#the longest message survives the redirect -->
+  <!-- pin: test/permission_forge/authorization_refusal_test.rb#the value is frozen and holds a code and a message -->
+  <!-- pin: test/permission_forge/authorization_refusal_test.rb#a code that is no short lower-case identifier is dropped -->
+  <!-- pin: test/permission_forge/authorization_refusal_test.rb#a message is one plain line: markup stays text, an html_safe String loses its mark, line breaks and control characters become spaces, the length is capped -->
+  <!-- pin: test/permission_forge/authorization_refusal_test.rb#a message that is no String, or blank, is dropped; one in another encoding is read as UTF-8 -->
+  <!-- pin: test/permission_forge/authorization_refusal_test.rb#building one never raises -->
+- **Every option that answers yes or no reads a refusal as no.** A refusal is truthy in Ruby: `api_auth`,
+  `api_action_authorization`, `api_assignment_authorization`, `api_stats_authorization` and `user_active_check` read
+  it as `false` (with their own text), the options that allow only on exactly `true` never allow on it, and one
+  reading of an answer serves them all. Every other truthy value still allows, a bare Symbol or String included:
+  return the refusal, never its code.
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a refusal object refuses in every option that answers yes or no -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#every hook option is classified: it answers yes or no, or it returns something else -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a truthy answer that is no refusal still allows: true, 1, a String, a Symbol, a Hash -->
+  <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#only a refusal refuses: an object that looks like one allows, a subclass refuses with its values read again -->
+  <!-- pin: test/permission_forge/release_readiness/one_definition_guard_test.rb#one definition: a refusal is told from a yes in one place (HookAnswer) -->
+
 ## [0.16.0] - 2026-12-16
 
 ### Added

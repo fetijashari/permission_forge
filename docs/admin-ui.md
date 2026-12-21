@@ -182,6 +182,22 @@ config.admin_change_authorization = lambda { |_controller, action, _record|
 The editable lock is checked first: a locked record is refused as locked whatever the hook would answer. Until the
 hook is set, `bin/rails permission_forge:audit` reports `set_changes_unrestricted`.
 
+Either hook may say why it refuses: it returns `PermissionForge.refusal(code, message: "…")` in place of `false`.
+The alert then shows the message, as plain text on one line, in place of the generic sentence, and the event records
+the code as `refusal_code`; the message is not stored. A refusal of several sets at once shows the reason of the
+first set refused. What a code and a message may hold: [configuration.md](configuration.md#option-values-and-hooks).
+
+```ruby fragment
+config.admin_change_authorization = lambda { |_controller, action, _record|
+  admin = PermissionForge.current_user
+  next false unless admin&.admin?
+  next true unless action == :switch_mode
+
+  admin.security_officer? ||
+    PermissionForge.refusal(:security_officer_only, message: 'Only the security officer switches a set between granting and muting.')
+}
+```
+
 ### API-only applications
 
 An application generated with `rails new --api` (`config.api_only = true`) has no cookies, session or flash middleware, and its `ApplicationController` is an `ActionController::API`. The JSON [admin API](admin-api.md) works there as it is. The admin screens do not: they are plain Rails pages with forms, so every page raises until the three middlewares are back — first `NameError: undefined local variable or method 'flash'` (the flash's request methods are loaded with its middleware), then `ActionDispatch::Request::Session::DisabledSessionError` for the CSRF token. The log says so (`[PermissionForge] The application is API-only … the admin screens need ActionDispatch::Cookies, ActionDispatch::Session::CookieStore, ActionDispatch::Flash …`) whenever the engine is mounted in such an app, once the routes are drawn: at boot, or at the first request in development and test on Rails 8, which draw them lazily. An app that uses only the JSON API silences it with `config.api_only_admin_warning = false`. Add them in `config/application.rb`, in this order:
