@@ -16,7 +16,7 @@ plan.changed.each { |entry| puts "#{entry.kind} #{entry.name}: #{entry.changes.k
 ```
 
 `export(sets: [uuid, ...])` writes only the named sets and the groups they belong to. A uuid the current tenant
-has no set for raises `ArgumentError`.
+has no set for raises `ArgumentError`; its message names the first five such uuids as `parse` names a value.
 
 `export` asks no permission of its own: whoever may call it reads every definition of the tenant. Decide in your
 own code who may run it. `export` and `plan` read the gem's tables and need each of them, except the custom

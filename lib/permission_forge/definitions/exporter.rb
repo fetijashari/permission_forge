@@ -12,6 +12,9 @@ module PermissionForge
     #
     # @api private
     class Exporter
+      # How many unknown uuids a message names.
+      NAMED = 5
+
       # @param sets [:all, Array<String>]
       def initialize(sets:)
         @stored = StoredRows.new(sets: sets)
@@ -44,7 +47,14 @@ module PermissionForge
         unknown = @sets.uniq - rows.map { |row| row['uuid'] }
         return if unknown.empty?
 
-        raise ArgumentError, "No Permission Set of the current tenant has the uuid #{unknown.join(', ')}"
+        raise ArgumentError, "No Permission Set of the current tenant has the uuid #{named(unknown)}"
+      end
+
+      # The uuids as parse names a value of a file (they are the caller's:
+      # a request parameter, a line of a script), the first five only.
+      def named(uuids)
+        shown = uuids.first(NAMED).map { |uuid| Format.shown(uuid) }.join(', ')
+        uuids.size > NAMED ? "#{shown} and #{uuids.size - NAMED} more" : shown
       end
 
       # The kind's rows as records of the file, each with its children's

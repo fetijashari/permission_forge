@@ -121,7 +121,19 @@ module PermissionForge
 
         nowhere = assert_raises(ArgumentError) { Definitions.export(sets: ['b9999999-0000-4000-8000-00000000000a']) }
         theirs = assert_raises(ArgumentError) { Definitions.export(sets: ['b9999999-0000-4000-8000-000000000009']) }
-        assert_equal nowhere.message.sub(/\h+-\h+-\h+-\h+-\h+\z/, ''), theirs.message.sub(/\h+-\h+-\h+-\h+-\h+\z/, '')
+        assert_equal nowhere.message.sub(/"\h+-\h+-\h+-\h+-\h+"\z/, ''), theirs.message.sub(/"\h+-\h+-\h+-\h+-\h+"\z/, '')
+      end
+
+      test 'an unknown set uuid is named as parse names a value: quoted, cut, its hidden characters as escapes, five at most' do
+        hidden = assert_raises(ArgumentError) { Definitions.export(sets: ["x\n[FATAL] forged line\e[2J#{'y' * 100}"]) }
+        many = assert_raises(ArgumentError) { Definitions.export(sets: Array.new(2_000) { |index| "#{'u' * 500}#{index}" }) }
+
+        assert_includes hidden.message, '"x\\n[FATAL] forged line\\e[2J'
+        assert_no_match(/[\p{Cc}\p{Cf}]/, hidden.message)
+        assert_includes hidden.message, "#{'y' * 10}..."
+        assert_equal 5, many.message.scan(/"u+\d*\.*"/).size
+        assert_operator many.message.length, :<, 1_000
+        assert_match(/and 1995 more\z/, many.message)
       end
 
       test 'sets: takes :all or uuids, nothing else' do
