@@ -57,6 +57,8 @@ module PermissionForge
           'read-only on a column whose variant is a column' => ['PfVariantOrder', { owner_id: READ_ONLY }, false],
           'read-only on a column whose variant is a reader, not a declared field' => ['PfVariantOrder', { price_cents: READ_ONLY }, false],
           'read-only on a declared extra field' => ['PfVirtualAccount', { full_address: READ_ONLY }, true],
+          'read-only on a column the model also declares as an extra field' => ['PfVirtualProfile', { name: READ_ONLY }, true],
+          'read-only on a column the same model does not declare' => ['PfVirtualProfile', { email: READ_ONLY }, false],
           'read-only on a column whose variant is a declared extra field' => ['PfVariantOrder', { region_id: READ_ONLY }, true],
           'read-only on a name the model has no column for' => ['Customer', { no_such_field: READ_ONLY }, true],
           'read-only on a Resource whose name is no model' => ['PfNoSuchModel', { email: READ_ONLY }, true]

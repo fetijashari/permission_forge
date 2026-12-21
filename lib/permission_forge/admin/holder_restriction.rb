@@ -22,9 +22,10 @@ module PermissionForge
     #   (FieldPermissionMerger.merge_row), so such a row can keep the field
     #   hidden, or masked or in a stricter style, where the rest would not;
     # - has an active read-only row (read on, edit off, unmasked) on a name
-    #   that is no column of its model (a declared extra field), or on a
-    #   column whose variant (FieldVariants) is a declared extra field: a
-    #   row takes the place of that field's implicit read and edit. A
+    #   that is no column of its model (a declared extra field), on a column
+    #   the model also declares as an extra field, or on a column whose
+    #   variant (FieldVariants) is a declared extra field: a row takes the
+    #   place of that field's implicit read and edit. A
     #   read-only row on a column takes nothing away: edit is OR-ed, and a
     #   column no row configures is never written;
     # - grants less than every action (read, create, edit and delete) and
@@ -151,10 +152,13 @@ module PermissionForge
       end
 
       # Whether the field could be readable or editable without the row: a
-      # name that is no column of the model, or a column with a variant the
-      # model declares as an extra field (the row writes the variant too).
+      # name that is no column of the model, a column the model also declares
+      # as an extra field (ExtraFieldDefaults gives every declared name its
+      # implicit entry), or a column with a variant the model declares as an
+      # extra field (the row writes the variant too).
       def open_without_row?(model, resource_name, field)
         return true unless PermissionForge::SchemaRead.column?(model, field, ignored: false)
+        return true if PermissionForge::VirtualFields.extra_names(model).include?(field)
 
         variants = PermissionForge::FieldVariants.new(resource_name).call(field)
         variants.any? && variants.intersect?(PermissionForge::VirtualFields.extra_names(model))
