@@ -6,6 +6,28 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ## [Unreleased]
 
+### Changed
+
+- **A mask that a Muting Permission Set forces uses the `full` strategy, and a field row that does not mask no longer
+  decides the strategy.** The strategy of a masked field is the first masking row's (sets in `created_at`, `id`
+  order, rows within a set in id order), as before whenever every read-granting row masks. It used to be the first
+  read-granting row's even when that row did not mask: an unmasked entry carried that row's stored strategy, and a
+  mask a Muting Permission Set forced took it, so the person read the field in the strategy of a row that granted it
+  unmasked, which could be weaker than the masking rows' strategy and changed when they left that row's set. Now an
+  unmasked entry carries `mask_strategy: 'full'` in the permission hash, a forced mask is the full mask (`********`),
+  and the admin's effective access shows the same (and credits the mute when it changed the strategy). Without a
+  Muting Permission Set nobody reads a field differently. Hashes cached before the upgrade keep the earlier strategy
+  until they are built again; `bin/rails permission_forge:cache:clear` applies the change at once. **No opt-out:**
+  the stored strategy of a row that does not mask could weaken a forced mask, and made what a person reads depend on
+  a set that restricts nothing.
+  <!-- pin: test/permission_forge/services/field_permission_merger_test.rb#the style is the first masking row's, and a row that does not mask never decides it, in any order -->
+  <!-- pin: test/permission_forge/services/field_permission_merger_test.rb#merges into the hash it is given: read and edit are OR-ed, the mask is AND-ed, an unmasked entry has the full style -->
+  <!-- pin: test/permission_forge/services/field_permission_merger_test.rb#mute_row takes away what the muting row mutes and forces the mask in the full style -->
+  <!-- pin: test/permission_forge/services/field_permission_merger_test.rb#nobody reads more than before: the same without a forced mask, the full mask under one -->
+  <!-- pin: test/permission_forge/security/muted_mask_style_test.rb#masked rows of several sets, a mute on masked rows and a mute with no masking row: nobody reads a weaker style -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set whose rows only grant lets its holders go, and a mask a Muting set forces stays the full mask -->
+  <!-- pin: test/permission_forge/html/admin_view_models_test.rb#every WHY level word equals the level the hash entry gives, for every state -->
+
 ### Security
 
 - **A locked granting Permission Set that restricts its holders keeps them both ways.** The record rules of every

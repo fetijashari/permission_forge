@@ -290,7 +290,7 @@ If your model has `company_id`, PermissionForge auto-creates a permission entry 
 
 **Rule:** Always create field permissions using the actual database column name (`company_id`), and the variants will be auto-generated.
 
-If you do create both, the row merged first wins the mask strategy of the variant name (sets in `created_at` order, rows within a set in id order; the first read-granting row of a name sets the strategy). So an explicit `company_uuid` row created after `company_id` in the same set cannot change the strategy the `company_id` variant brought; its read, edit and unmask still count.
+If you do create both in one set, the explicit `company_uuid` row decides `company_uuid` alone, whichever row is older: the `company_id` row writes no variant for a name a row of its Resource has. Across sets the two merge like any rows: read, edit and unmask count from every set, and the first masking row sets the strategy (sets in `created_at` order, rows within a set in id order).
 
 ## Useful Helpers
 

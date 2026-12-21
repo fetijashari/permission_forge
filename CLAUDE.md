@@ -360,7 +360,7 @@ When a user belongs to multiple permission sets, sets are partitioned into **gra
 
 - **Resource CRUD / Field read/edit**: `||=` — TRUE wins (if any granting set allows, user has access)
 - **mask_access**: AND logic over the rows that grant read — FALSE wins (if any granting set unmasks, user sees full value); a Hidden row (read off) never votes
-- **mask_strategy**: first strategy of a read-granting row wins (sets merge in `PermissionSet.in_hash_order` — `created_at, id` — rows within a set in id order)
+- **mask_strategy**: the first masking row's strategy (sets merge in `PermissionSet.in_hash_order` — `created_at, id` — rows within a set in id order); a row that does not mask never decides it, and an unmasked entry carries `full`
 - **Variants within one Resource**: the explicit row for a name beats a derived variant (`FieldPermissionMerger.targets_of`); across sets the rules above stand
 - **Resource action is_permitted**: `||=` — TRUE wins (if any granting set permits, user can perform action)
 - **Permission set rules**: Accumulative (all rules from all granting sets apply together, so they intersect: a set with a rule narrows rows another set allowed)
@@ -373,7 +373,7 @@ When a user belongs to multiple permission sets, sets are partitioned into **gra
 - **Resource read muted**: every field entry of that resource (variants and implicit virtual fields included) is forced to `read_access: false, edit_access: false`; a muted edit mutes only the flag
 - **STI**: a muting resource reaches every entry whose `ResourceChain` names it (a muted base reaches the subclass entries; a muted subclass only itself)
 - **Field read/edit access**: `read_access` set to `false` if the muting field has it as `true`; `edit_access` set to `false` if the muting field has read or edit as `true`
-- **Field mask_access**: Forced to `true` if muting field has `mask_access: true`
+- **Field mask_access**: Forced to `true`, with `mask_strategy: 'full'`, if muting field has `mask_access: true` (`FieldPermissionMerger.mute_row`, shared with `Admin::EffectiveFields`)
 - **Field variants**: Muting a field also mutes its configured variants (`_id` → `_uuid`, `_cents` → base name) via `Configuration#field_variants_for`
 - **Action is_permitted**: Set to `false` if muting action has `is_permitted: true`
 - **Rules**: Muting sets do NOT add rules (subtraction only)

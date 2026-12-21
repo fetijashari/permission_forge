@@ -124,6 +124,7 @@ module PermissionForge
         'muted: hide' => [[:grant, 'read'], [:mute, 'hide']],
         'muted: mask' => [[:grant, 'read'], [:mute, 'mask']],
         'muted: mask on a masked field' => [[:grant, 'masked', { strategy: 'email' }], [:mute, 'mask']],
+        'muted: mask on a field masked in the full style' => [[:grant, 'masked', { strategy: 'full' }], [:mute, 'mask']],
         'muted: no edit' => [[:grant, 'edit'], %i[mute no_edit]],
         'muted: no edit on a read-only field' => [[:grant, 'read'], %i[mute no_edit]],
         'muted: the resource read' => [[:grant, 'edit'], [:mute, nil, { resource: { read_access: true } }]],
@@ -281,7 +282,7 @@ module PermissionForge
         def changed?(mute_level) # rubocop:disable Metrics/CyclomaticComplexity -- one rule per mute level
           case mute_level
           when 'hide' then @before[:read_access] && @level == 'hidden'
-          when 'mask' then LEVEL.effective_level(@before) != 'masked' && @level == 'masked'
+          when 'mask' then @level == 'masked' && (LEVEL.effective_level(@before) != 'masked' || @before[:mask_strategy] != @entry[:mask_strategy])
           when 'no_edit' then @before[:edit_access] && @level != 'hidden' && !@entry[:edit_access]
           end
         end

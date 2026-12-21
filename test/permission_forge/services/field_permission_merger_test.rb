@@ -40,14 +40,14 @@ module PermissionForge
         assert_equal %w[name], merge.keys
       end
 
-      test 'merges into the hash it is given: read and edit are OR-ed, the mask is AND-ed, the first strategy stays' do
+      test 'merges into the hash it is given: read and edit are OR-ed, the mask is AND-ed, an unmasked entry has the full style' do
         create_resource_field(resource: @resource, name: 'email', read_access: true, mask_access: true, mask_strategy: 'email')
         other = create_resource(permission_set: create_permission_set, name: 'Customer', read_access: true, edit_access: true)
         create_resource_field(resource: other, name: 'email', read_access: true, edit_access: true, mask_strategy: 'last4')
         fields = merge
 
         assert_same fields, merge(other, fields: fields)
-        assert_equal({ read_access: true, edit_access: true, mask_access: false, mask_strategy: 'email' }, fields['email'])
+        assert_equal({ read_access: true, edit_access: true, mask_access: false, mask_strategy: 'full' }, fields['email'])
       end
 
       # A row that grants no read (the admin UI's Hidden: read=f, mask=f) used
@@ -88,6 +88,91 @@ module PermissionForge
 
         assert_same entry, FieldPermissionMerger.merge_row(entry, masked)
         assert_equal({ read_access: true, edit_access: false, mask_access: true, mask_strategy: 'email' }, entry)
+      end
+
+      # The entry stays masked only while every read-granting row masks, so
+      # the first masking row decides the style; a row that does not mask
+      # decides none, whatever style it stores.
+      test 'the style is the first masking row\'s, and a row that does not mask never decides it, in any order' do
+        email = row(read_access: true, mask_access: true, mask_strategy: 'email')
+        last4 = row(read_access: true, mask_access: true, mask_strategy: 'last4')
+        open = row(read_access: true, edit_access: true, mask_access: false, mask_strategy: 'last4')
+
+        [email, last4].permutation.each do |rows|
+          assert_equal [true, rows.first.mask_strategy], merged(rows).values_at(:mask_access, :mask_strategy), rows.map(&:mask_strategy).inspect
+        end
+        [email, last4, open].permutation.each do |rows|
+          assert_equal({ read_access: true, edit_access: true, mask_access: false, mask_strategy: 'full' },
+                       merged(rows), rows.map(&:mask_access).inspect)
+        end
+      end
+
+      test 'mute_row takes away what the muting row mutes and forces the mask in the full style' do
+        mute = ->(**flags) { PermissionForge::ResourceField.new(read_access: false, edit_access: false, mask_access: false, **flags) }
+        email = -> { { read_access: true, edit_access: true, mask_access: true, mask_strategy: 'email' } }
+        open = -> { { read_access: true, edit_access: true, mask_access: false, mask_strategy: 'full' } }
+        entry = email.call
+
+        assert_same entry, FieldPermissionMerger.mute_row(entry, mute.call(mask_access: true))
+        assert_equal email.call.merge(mask_strategy: 'full'), entry
+        assert_equal open.call.merge(mask_access: true), FieldPermissionMerger.mute_row(open.call, mute.call(mask_access: true))
+        assert_equal email.call.merge(edit_access: false), FieldPermissionMerger.mute_row(email.call, mute.call(edit_access: true))
+        assert_equal email.call.merge(read_access: false, edit_access: false),
+                     FieldPermissionMerger.mute_row(email.call, mute.call(read_access: true))
+        assert_equal email.call, FieldPermissionMerger.mute_row(email.call, mute.call)
+      end
+
+      # The rule the style followed before: the first read-granting row's,
+      # masking or not, and a mask a mute forced kept it.
+      def previous_entry(rows, mute)
+        entry = previous_merge(rows.select(&:read_access))
+        mute ? previous_mute(entry, mute) : entry
+      end
+
+      def previous_merge(reading)
+        { read_access: reading.any?, edit_access: reading.any?(&:edit_access),
+          mask_access: reading.any? && reading.all?(&:mask_access), mask_strategy: reading.first&.mask_strategy || 'full' }
+      end
+
+      def previous_mute(entry, mute)
+        entry.merge(read_access: entry[:read_access] && !mute.read_access,
+                    edit_access: entry[:edit_access] && !(mute.read_access || mute.edit_access),
+                    mask_access: entry[:mask_access] || mute.mask_access)
+      end
+
+      # What a reader gets of the value through the entry.
+      def read_through(entry, value)
+        return :no_read unless entry[:read_access]
+
+        entry[:mask_access] ? MaskValue.call(value, strategy: entry[:mask_strategy]) : value
+      end
+
+      # A row for each combination of the three flags (read, edit, mask), in each style.
+      def rows_of(styles)
+        [false, true].repeated_permutation(3).to_a.product(styles).map do |(read, edit, mask), style|
+          PermissionForge::ResourceField.new(read_access: read, edit_access: edit, mask_access: mask, mask_strategy: style)
+        end
+      end
+
+      # The rows of up to three granting sets, every flag combination (those
+      # past the validation too) in three styles, with no Muting Permission
+      # Set or a row of one with any flags: without a forced mask the reader
+      # gets what the rows gave before, under one the full mask, the
+      # strictest built-in (nil and an empty value stay as they are in every
+      # style).
+      test 'nobody reads more than before: the same without a forced mask, the full mask under one' do
+        palette = rows_of(%w[full email last4])
+        values = ['pat.person@example.com', 'abc', '', nil]
+        failures = (1..3).flat_map { |size| palette.repeated_permutation(size).to_a }.product([nil] + rows_of([nil])).reject do |rows, mute|
+          entry = rows.each_with_object({}) { |field, merged| FieldPermissionMerger.merge_row(merged, field) }
+          FieldPermissionMerger.mute_row(entry, mute) if mute
+          before = previous_entry(rows, mute)
+          forced = mute&.mask_access && entry[:read_access]
+          expected = values.map { |value| forced ? MaskValue.call(value, strategy: 'full') : read_through(before, value) }
+          entry.except(:mask_strategy) == before.except(:mask_strategy) && values.map { |value| read_through(entry, value) } == expected
+        end
+
+        assert_empty failures.first(5).map(&:inspect), "#{failures.size} configurations read differently"
       end
 
       # P5/P5b: an owner_uuid row (Hidden) next to an owner_id row (Editable)

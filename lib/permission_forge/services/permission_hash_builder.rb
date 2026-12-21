@@ -47,7 +47,7 @@ module PermissionForge
       # Resources and their rows in id order, in place. The database returns
       # them in whatever order its plan gives, and order decides: the first row
       # of a name wins a tie between derived variants (two fields mapping to
-      # one name — "first mask_strategy wins"; an explicit row for the name
+      # one name — the first masking row's strategy wins; an explicit row for the name
       # decides it whatever the order, FieldPermissionMerger.targets_of), and
       # rules and actions keep it in the hash. The one definition:
       # Admin::EffectiveAccess sorts the rows it shows with it. An unsaved row
@@ -127,8 +127,8 @@ module PermissionForge
 
       # --- Loading (every row of the build, one query per table) ---
 
-      # The sets in the order given (created_at, id: "first mask_strategy
-      # wins" depends on it), each with its resources and their rows loaded.
+      # The sets in the order given (created_at, id: which masking row comes
+      # first depends on it), each with its resources and their rows loaded.
       def load_permission_rows
         @permission_sets = @permission_sets.to_a
         preload(@permission_sets, resources: RESOURCE_ROWS)
@@ -342,17 +342,14 @@ module PermissionForge
         (@field_variants ||= {})[name.to_s] ||= PermissionForge::FieldVariants.new(name.to_s)
       end
 
-      # A row that mutes read mutes edit too: a field nobody may read is not
-      # one they may write (the admin UI's Hide writes both flags; the API
-      # and code can write read alone, which left the field writable through
-      # PermitsAttributes). Admin::EffectiveFields#mute_field says the same.
+      # FieldPermissionMerger.mute_row, which Admin::EffectiveFields#mute_field
+      # shares: a row that mutes read mutes edit too, as a field nobody may
+      # read is not one they may write (the admin UI's Hide writes both
+      # flags; the API and code can write read alone, which left the field
+      # writable through PermitsAttributes), and a forced mask is the full one.
       def mute_single_field(fields, field_name, field)
         entry = fields[field_name]
-        return unless entry
-
-        entry[:read_access] = false if field.read_access
-        entry[:edit_access] = false if field.read_access || field.edit_access
-        entry[:mask_access] = true if field.mask_access
+        FieldPermissionMerger.mute_row(entry, field) if entry
       end
 
       def mute_resource_actions(actions, resource)

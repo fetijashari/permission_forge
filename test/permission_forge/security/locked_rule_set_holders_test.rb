@@ -361,6 +361,36 @@ module PermissionForge
         assert_not PermissionForge::PermissionSetUser.exists?(user_id: person.id)
       end
 
+      # A mask a Muting Permission Set forces is the full mask, so a row
+      # that does not mask decides no style, and a set of such rows can go.
+      test 'a locked set whose rows only grant lets its holders go, and a mask a Muting set forces stays the full mask' do
+        record = create_customer(name: 'Open', email: 'pat.person@example.com')
+        %w[Remove API].each do |way|
+          plain = field_set('Customer', 'email', read_access: true, edit_access: true, mask_access: false, mask_strategy: 'full')
+          masking = other_set('Customer', 'email', read_access: true, mask_access: true, mask_strategy: 'email')
+          person, assignment = field_holder_of(plain, masking)
+          mute = create_permission_set(name: "Force the mask #{way}", is_muting: true)
+          muted = create_resource(permission_set: mute, name: 'Customer', read_access: false)
+          create_resource_field(resource: muted, name: 'email', label: 'Email', read_access: false, edit_access: false, mask_access: true)
+          create_permission_set_user(user: person, permission_set: mute)
+          assert_equal '********', email_seen(person, record), way
+
+          remove_holder(way, assignment, plain)
+
+          assert_equal 0, lock_refusals(plain), way
+          assert_not PermissionForge::PermissionSetUser.exists?(assignment.id), "#{way}: removed"
+          assert_equal '********', email_seen(person, record), "#{way}: the same mask after"
+        end
+      end
+
+      # What the person's request reads from the Customer's email (the masking getter).
+      def email_seen(person, record)
+        Current.user = User.find(person.id)
+        Customer.unscoped.find(record.id).email
+      ensure
+        Current.user = nil
+      end
+
       test 'the refusal names the frozen holders in en, sq and mk, and the flash shows it' do
         set = rule_set
         _person, assignment = holder_of(set, nil)

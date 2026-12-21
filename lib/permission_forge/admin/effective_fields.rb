@@ -127,7 +127,7 @@ module PermissionForge
       end
 
       def apply_muting_fields
-        @entries.each_value { |entry| entry[:before] = entry.slice(:read_access, :edit_access, :mask_access) }
+        @entries.each_value { |entry| entry[:before] = entry.slice(:read_access, :edit_access, :mask_access, :mask_strategy) }
         @sources.mutes.each do |ps, resource|
           active_fields(resource).each { |field| apply_muting_field(ps, field, resource.name) }
           hide_every_field(ps, resource.name) if resource.read_access
@@ -156,16 +156,14 @@ module PermissionForge
         end
       end
 
-      # The engine's own muting of a row (PermissionHashBuilder
-      # #mute_single_field: a row that mutes read mutes edit too), plus
-      # provenance (`muting`: [set, the name of the Resource of the row]).
+      # The engine's own muting of a row (FieldPermissionMerger.mute_row: a
+      # row that mutes read mutes edit too, a forced mask is the full one),
+      # plus provenance (`muting`: [set, the name of the Resource of the row]).
       def mute_field(entry, field, muting)
         level = FieldLevel.muting_provenance(field)
         return if level == 'leave'
 
-        entry[:read_access] = false if field.read_access
-        entry[:edit_access] = false if field.read_access || field.edit_access
-        entry[:mask_access] = true if field.mask_access
+        Services::FieldPermissionMerger.mute_row(entry, field)
         permission_set, resource_name = muting
         (entry[:mutes] ||= []) << [permission_set, level, resource_name]
       end
