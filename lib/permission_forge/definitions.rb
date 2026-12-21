@@ -105,6 +105,7 @@ module PermissionForge
       # @param document [Document] from `parse` or `export`
       # @return [Plan]
       # @raise [TenantRequired] tenancy is on and no tenant is current
+      # @raise [ArgumentError] `document` is not a Document
       def plan(document)
         raise ArgumentError, "plan takes a #{Document.name}, not #{document.class}" unless document.is_a?(Document)
 
