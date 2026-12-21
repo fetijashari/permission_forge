@@ -153,6 +153,10 @@ detectors:
       - PermissionForge::Admin::RuleMatchCountOption#scope_for
       # Asks the rule's resolved column for its model and name
       - PermissionForge::Services::RuleMatchCount#field_clear?
+      # Read a join's reflection chain and a joined model's default scope, link by link
+      - PermissionForge::Services::RuleMatchCount#reflection_open?
+      - PermissionForge::Services::RuleMatchCount#default_scope_clear?
+      - PermissionForge::Services::RuleMatchCount#link_keys
 
   # Tuned: Service objects with private utility methods are fine
   # Helpers are modules included into views — they don't use instance state by design
@@ -251,6 +255,8 @@ detectors:
       # The public keywords of the rule count: rule, viewer, as:, scope:, limit:, timeout:
       - PermissionForge::Services::RuleMatchCount#self.call
       - PermissionForge::Services::RuleMatchCount#initialize
+      # The attribute guard's observer contract: add(resource_name, attribute, action, user)
+      - PermissionForge::Services::RuleMatchCount::Decision#add
       # Public view-helper signatures called from the views: keyword options
       # (href:, selected:, count:, ...) are the Rails tag-helper idiom
       - PermissionForge::ApplicationHelper#pf_nav_link

@@ -259,6 +259,7 @@ module PermissionForge
         set = create_permission_set
         create_permission_set_user(user: user, permission_set: set)
         customer = create_resource(permission_set: set, name: 'Customer', read_access: true)
+        create_resource_field(resource: customer, name: 'supplier_id', label: 'Supplier', read_access: true)
         acme = create_supplier(name: 'Acme')
         globex = create_supplier(name: 'Globex')
         [acme, acme, globex, nil].each { |supplier| create_customer(supplier: supplier) }
@@ -271,6 +272,7 @@ module PermissionForge
         supplier = create_resource(permission_set: set, name: 'Supplier', read_access: false)
         assert_equal :path_not_readable, counted.call.reason, 'Supplier not readable'
         supplier.update!(read_access: true)
+        create_resource_field(resource: supplier, name: 'id', label: 'Id', read_access: true)
         rule_on_path = create_permission_set_rule(permission_set: set, resource: supplier, name: 'Own', field_name: 'owner_id',
                                                   operator: 'equal', field_value: 'current_user', include_nulls: false)
         assert_equal :path_not_readable, counted.call.reason, 'Supplier read through rules of the viewer'

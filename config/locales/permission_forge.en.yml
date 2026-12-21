@@ -1063,8 +1063,10 @@ en:
             not_counted_here: this application does not count the records of this
               model.
             not_readable: you cannot read the records of this model.
-            path_not_readable: the rule follows a relationship to records you cannot
-              read in full.
+            path_not_readable: 'the rule follows a relationship you cannot read in
+              full: a model on it, a column that joins it, or a condition of its own.'
+            scope_not_plain: the records to count in are cut down (a limit, an offset,
+              a group or distinct), so the two numbers would not be of the same records.
             secret_column: the rule compares a column that holds a secret.
             tenant_missing: no tenant is set for this request.
           timeout: 'Not counted: the count took longer than allowed.'

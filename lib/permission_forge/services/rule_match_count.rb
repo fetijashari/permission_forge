@@ -21,6 +21,8 @@ module PermissionForge
     # - `tenant_missing` — tenancy is on (tenant_model) and no `scope:` was
     #   given or no tenant is current: a model's own rows are not scoped by
     #   tenant unless the host scopes them;
+    # - `scope_not_plain` — the `scope:` has a limit, an offset, a group, a
+    #   having or a distinct: its rows are not one set both counts can share;
     # - `not_readable` — the viewer's entries along the model's Resource
     #   chain (and that of each loaded single-table subclass) do not grant
     #   Read (ResourceChain.readable?);
@@ -28,8 +30,13 @@ module PermissionForge
     #   (Operators::Constants::OPERATORS): what a host strategy compares
     #   cannot be told;
     # - `secret_column` — the rule compares a secret column (SecretColumns);
-    # - `path_not_readable` — a join rule whose path goes through a model the
-    #   viewer cannot read, or reads only through rules of their own;
+    # - `path_not_readable` — a join rule whose path the viewer cannot read
+    #   whole: a model on it (a :through model included) the viewer cannot
+    #   read, or reads only through rules of their own; a key or type column
+    #   the join compares that the viewer does not read as stored; an
+    #   association with a scope of its own; a default scope of a joined
+    #   model that does more than match such columns to values; or a link
+    #   that cannot be judged (a composite key, a polymorphic one);
     # - `field_not_readable` — the compared column is one the gem's own read
     #   would not hand the viewer as stored (hidden, masked, unconfigured and
     #   blocked: AttributeAccessGuard), on its model or a loaded single-table
@@ -37,16 +44,21 @@ module PermissionForge
     #   be told (RuleColumn::UNKNOWN).
     #
     # A rule that compares the current user differs per person: it is counted
-    # only for the person named with `as:`, else :per_person. A rule the
-    # applier cannot read (an unknown join type, a broken path, a value the
-    # column cannot hold) matches nothing and counts 0, without an error.
+    # only for the person named with `as:`, else :per_person. A rule whose
+    # path cannot be followed gives no number (`field_not_readable`: there
+    # is no column to compare). Any other rule the applier cannot read (an
+    # unknown join type, a value the column cannot hold) matches nothing and
+    # counts 0, without an error.
     #
-    # Each count stops at `limit + 1` rows (:over_limit when one of them
-    # does) and, on PostgreSQL and MySQL, at a statement timeout (:timeout):
-    # PostgreSQL inside a savepoint that is rolled back (the previous
-    # statement_timeout comes back, the connection stays usable), MySQL with
-    # a MAX_EXECUTION_TIME hint on the statement. Other databases have the
-    # limit only. Two count queries at most, on the model's own connection.
+    # Each count stops at `limit + 1` counted rows (:over_limit when one of
+    # them does): the limit bounds what is counted, not what the database
+    # reads to find it. On PostgreSQL and MySQL each also stops at a
+    # statement timeout (:timeout): PostgreSQL inside a savepoint that is
+    # rolled back (the previous statement_timeout comes back, the
+    # connection stays usable), MySQL with a MAX_EXECUTION_TIME hint on the
+    # statement. MariaDB (which ignores that hint) and other databases have
+    # the limit only. Two count queries at most, on the model's own
+    # connection.
     #
     # @example
     #   result = PermissionForge::Services::RuleMatchCount.call(rule: rule, viewer: current_user,
@@ -64,7 +76,7 @@ module PermissionForge
       # Every status a Result has.
       STATUSES = %i[counted over_limit per_person timeout unavailable].freeze
       # Every reason an :unavailable Result of this service has.
-      REASONS = %i[no_viewer no_model no_key tenant_missing not_readable custom_operator secret_column
+      REASONS = %i[no_viewer no_model no_key tenant_missing scope_not_plain not_readable custom_operator secret_column
                    path_not_readable field_not_readable].freeze
       # The adapters a statement timeout is set on.
       TIMEOUT_ADAPTERS = { 'PostgreSQL' => :postgresql, 'PostGIS' => :postgresql, 'Mysql2' => :mysql,
@@ -168,9 +180,21 @@ module PermissionForge
         return :no_viewer unless @viewer.respond_to?(:permissions_hash)
         return :no_model unless model
         return :no_key unless model.primary_key.is_a?(String)
+
+        scope_refusal
+      end
+
+      # The rows to count in: of the model, one set, and the tenant's.
+      def scope_refusal
         raise ArgumentError, "scope must be a relation of #{model.name} (got #{@scope.model.name})" if @scope && @scope.model != model
+        return :scope_not_plain if shaped_scope?
 
         :tenant_missing if tenant_missing?
+      end
+
+      def shaped_scope?
+        @scope && (@scope.limit_value || @scope.offset_value || @scope.group_values.any? || !@scope.having_clause.empty? ||
+                   @scope.distinct_value)
       end
 
       def tenant_missing?
@@ -207,13 +231,77 @@ module PermissionForge
         readable?(klass) && PermissionForge::ResourceChain.rules(@viewer, PermissionForge::ResourceChain.names(klass)).first.empty?
       end
 
-      # Every model a join rule's path goes through is unrestricted for the
-      # viewer. A path that cannot be followed matches nothing.
+      # Every link of a join rule's path, as ActiveRecord joins it (the
+      # reflection chain: a :through and its source both), is one the viewer
+      # reads whole. A path that cannot be followed is left to the field
+      # check: it has no column to compare.
       def path_open?
         return true unless @rule.join_rule?
 
-        path = PermissionForge::Operators::RulePath.follow(model, PermissionForge::Operators::RuleColumn.path_segments(@rule.field_accessor_path))
-        path.broken? || path.models.drop(1).all? { |klass| family(klass).all? { |member| unrestricted?(member) } }
+        segments = PermissionForge::Operators::RuleColumn.path_segments(@rule.field_accessor_path)
+        return true if PermissionForge::Operators::RulePath.follow(model, segments).broken?
+
+        owner = model
+        segments.all? do |name|
+          reflection = owner._reflect_on_association(name.to_s)
+          owner = reflection.klass
+          reflection_open?(reflection)
+        end
+      end
+
+      # Each link of the chain joins its model to the next one's (the last
+      # to the association's owner), as ActiveRecord builds the join. A
+      # chain that cannot be walked is refused.
+      def reflection_open?(reflection)
+        chain = reflection.chain
+        chain.each_with_index.all? do |link, index|
+          link_open?(link, chain[index + 1]&.klass || reflection.active_record)
+        end
+      rescue StandardError
+        false
+      end
+
+      # The joined model is read whole, the columns the join compares on
+      # both sides are read as stored, and nothing else is compared.
+      def link_open?(link, foreign)
+        keys = link_keys(link)
+        return false unless keys
+
+        klass = link.klass
+        family(klass).all? { |member| unrestricted?(member) } &&
+          columns_clear?(klass, [keys.first, link.type].compact) &&
+          columns_clear?(foreign, [keys.last]) && default_scope_clear?(klass)
+      end
+
+      # The single column on each side a link joins on ([its model's, the
+      # other side's]), or nil for a link that cannot be judged: polymorphic,
+      # scoped, or on a composite key.
+      def link_keys(link)
+        return if link.polymorphic? || own_scope?(link)
+
+        keys = [link.join_primary_key, link.join_foreign_key]
+        keys if keys.all?(String)
+      end
+
+      def own_scope?(link)
+        !link.scope.nil? || (link.through_reflection? && link.has_scope?)
+      end
+
+      def columns_clear?(klass, columns)
+        family(klass).all? { |member| columns.all? { |column| clear?(member, column) } }
+      end
+
+      # A joined model's default scope is part of the join: it may only
+      # match its own columns to values (`where(column: value)`, or a list),
+      # each column read as stored, and join nothing. Anything else (a
+      # condition in SQL, `or`, `not`) cannot be judged.
+      def default_scope_clear?(klass)
+        scoped = klass.default_scoped
+        return false unless scoped.joins_values.empty? && scoped.left_outer_joins_values.empty?
+
+        clause = scoped.where_clause
+        equalities = clause.to_h(klass.table_name)
+        klass.unscoped.where(equalities).where_clause == clause && columns_clear?(klass, equalities.keys.map(&:to_s))
       end
 
       # The compared column is read in the clear by the viewer, on its model
@@ -225,18 +313,22 @@ module PermissionForge
         return false if target.nil? || target.equal?(PermissionForge::Operators::RuleColumn::UNKNOWN)
         return true if target.model.nil? || target.column.nil?
 
-        family(target.model).all? { |klass| clear?(klass, target.column.name) }
+        columns_clear?(target.model, [target.column.name])
       end
 
-      # Whether the gem's own read hands the viewer the stored value: the
-      # attribute guard gives back the very object it was handed.
+      # Whether the gem's own read hands the viewer the stored value, by the
+      # attribute guard's own decision: :passed is; an unconfigured field
+      # is when the unconfigured strategy gives back the very object it was
+      # handed; :masked, :hidden and :bypassed never are, whatever value a
+      # mask strategy gives back.
       def clear?(klass, attribute)
         probe = +'probe'
+        decision = Decision.new
         included, value = PermissionForge::Services::AttributeAccessGuard.call(
           resource_name: PermissionForge::ResourceChain.names(klass), attribute: attribute, raw_value: probe,
-          user: @viewer, observer: nil, model: klass
+          user: @viewer, observer: decision, model: klass
         )
-        included && value.equal?(probe)
+        decision.clear?(included, value, probe)
       end
 
       def per_person?
@@ -270,15 +362,10 @@ module PermissionForge
 
       # The distinct rows of a relation, up to limit + 1, counted in one statement.
       def bounded_count(relation, key)
-        inner = relation.unscope(:order).reselect(model.arel_table[key]).distinct.limit(row_cap(relation))
+        inner = relation.unscope(:order).reselect(model.arel_table[key]).distinct.limit(@limit + 1)
         outer = model.base_class.unscoped.from(inner, 'pf_counted_rows')
         outer = outer.optimizer_hints("MAX_EXECUTION_TIME(#{timeout_ms})") if @timeout && adapter == :mysql
         outer.count
-      end
-
-      # limit + 1, or the scope's own limit when it is lower.
-      def row_cap(relation)
-        [relation.limit_value, @limit + 1].compact.min
       end
 
       # Runs the counts under PostgreSQL's statement timeout: SET LOCAL in a
@@ -300,8 +387,44 @@ module PermissionForge
         [(@timeout * 1000).ceil, 1].max
       end
 
+      # :postgresql, :mysql or nil. MariaDB answers to the MySQL adapters
+      # but ignores the MAX_EXECUTION_TIME hint: no timeout there.
       def adapter
-        @adapter ||= TIMEOUT_ADAPTERS[model.connection_pool.with_connection(&:adapter_name)]
+        return @adapter if defined?(@adapter)
+
+        @adapter = model.connection_pool.with_connection do |connection|
+          kind = TIMEOUT_ADAPTERS[connection.adapter_name]
+          kind unless kind == :mysql && connection.respond_to?(:mariadb?) && connection.mariadb?
+        end
+      end
+    end
+
+    # The attribute guard's decision, read by RuleMatchCount#clear?.
+    class RuleMatchCount
+      # Takes the attribute guard's decision for one read (its observer:
+      # AttributeAccessGuard#notify calls add).
+      #
+      # @api private
+      class Decision
+        # @return [Symbol, nil] one of AttributeAccessGuard::ACTIONS
+        attr_reader :action
+
+        # @return [void]
+        def add(_resource_name, _attribute, action, _user)
+          @action = action
+        end
+
+        # @param included [Boolean] the guard's include?
+        # @param value [Object] the value the guard gave back
+        # @param probe [Object] the value it was handed
+        # @return [Boolean] whether the read hands over the stored value
+        def clear?(included, value, probe)
+          case @action
+          when :passed then true
+          when :unconfigured then included && value.equal?(probe)
+          else false
+          end
+        end
       end
     end
   end

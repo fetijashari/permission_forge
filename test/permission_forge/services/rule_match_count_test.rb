@@ -1,5 +1,6 @@
 require 'test_helper'
 require_relative '../sti_models'
+require_relative '../rule_count_join_models'
 
 module PermissionForge
   module Services
@@ -103,7 +104,8 @@ module PermissionForge
       test 'the statement timeout stops a slow count, leaves the connection usable and restores the previous timeout' do
         adapter = PfStiTicket.connection_pool.with_connection(&:adapter_name)
         kind = RuleMatchCount::TIMEOUT_ADAPTERS[adapter]
-        skip "#{adapter} has no statement timeout: the row limit bounds a count there" unless kind
+        mariadb = PfStiTicket.connection_pool.with_connection { |c| c.respond_to?(:mariadb?) && c.mariadb? }
+        skip "#{adapter} has no statement timeout: the row limit bounds a count there" unless kind && !mariadb
 
         slow = PfStiTicket.where(Arel.sql(kind == :mysql ? 'SLEEP(0.2) = 0' : 'pg_sleep(0.2) IS NOT NULL'))
         setting = kind == :mysql ? 'max_execution_time' : 'statement_timeout'
@@ -127,6 +129,48 @@ module PermissionForge
             c.execute(kind == :mysql ? 'SET SESSION max_execution_time = 0' : 'SET statement_timeout = 0')
           end
         end
+      end
+
+      test "a timeout inside the caller's transaction keeps that transaction, its rows and its own timeout" do
+        adapter = PfStiTicket.connection_pool.with_connection(&:adapter_name)
+        skip 'PostgreSQL sets the timeout in a savepoint' unless RuleMatchCount::TIMEOUT_ADAPTERS[adapter] == :postgresql
+
+        setting = -> { PfStiTicket.connection_pool.with_connection { |c| c.select_value('SHOW statement_timeout').to_s } }
+        depth = -> { PfStiTicket.connection_pool.with_connection(&:open_transactions) }
+        slow = PfStiTicket.where(Arel.sql('pg_sleep(0.3) IS NOT NULL'))
+        PfStiTicket.transaction(requires_new: true) do
+          mine = PfStiTicket.create!(title: 'mine', status: 'open')
+          PfStiTicket.connection_pool.with_connection { |c| c.execute("SET LOCAL statement_timeout = '9s'") }
+          before = depth.call
+
+          assert_equal :timeout, RuleMatchCount.call(rule: rule, viewer: @viewer, scope: slow, timeout: 0.05).status
+          assert_equal '9s', setting.call
+          assert_equal before, depth.call
+          assert PfStiTicket.exists?(mine.id), 'the row written before the count is still there'
+          assert_equal [:counted, 3, 4], numbers(count(rule))
+        end
+      end
+
+      test 'a scope with a limit, an offset, a group, a having or a distinct gives no number' do
+        assert_equal [:counted, 2, 3], numbers(count(rule))
+        { 'limit' => PfStiTicket.limit(2), 'offset' => PfStiTicket.offset(1), 'group' => PfStiTicket.group(:status),
+          'having' => PfStiTicket.group(:status).having('COUNT(*) > 0'), 'distinct' => PfStiTicket.distinct }.each do |shape, scope|
+          result = RuleMatchCount.call(rule: rule, viewer: @viewer, scope: scope)
+          assert_equal %i[unavailable scope_not_plain], [result.status, result.reason], shape
+        end
+      end
+
+      test "without a scope, the model's default scopes are kept" do
+        PermissionForge.configuration.tenant_model = nil
+        note = create_resource(permission_set: @set, name: 'PfCountOpenNote', read_access: true)
+        create_resource_field(resource: note, name: 'pf_count_doc_id', label: 'Doc', read_access: true)
+        %w[open open closed].each { |status| PfCountOpenNote.unscoped.create!(status: status, pf_count_doc_id: 1) }
+        @viewer.regenerate_permissions
+        probe = PermissionForge::PermissionSetRule.new(resource: note, permission_set: @set, name: 'Probe', field_name: 'pf_count_doc_id',
+                                                       operator: 'equal', field_value: '1', include_nulls: false)
+
+        assert_equal [:counted, 2, 2], numbers(RuleMatchCount.call(rule: probe, viewer: @viewer))
+        assert_equal 2, PfCountOpenNote.count
       end
 
       test 'the arguments are checked' do

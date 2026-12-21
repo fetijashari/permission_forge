@@ -189,6 +189,40 @@ module PermissionForge
         assert_raises(PermissionForge::ConfigurationError) { config.admin_rule_match_count = 'true' }
         assert_raises(PermissionForge::ConfigurationError) { config.admin_rule_match_count = :on }
       end
+
+      test 'a join rule through a key the acting admin cannot read gives no number' do
+        PermissionForge.configuration.admin_rule_match_count = tenant_rows
+        create_resource_field(resource: @resource, name: 'supplier_id', label: 'Supplier', read_access: false)
+        supplier = create_resource(permission_set: @set, name: 'Supplier', read_access: true)
+        %w[id name].each { |name| create_resource_field(resource: supplier, name: name, label: name, read_access: true) }
+        acme = create_supplier(name: 'Acme', account_id: ActsAsTenant.current_tenant.id)
+        Customer.where(domain: 'b.example.com').update_all(supplier_id: acme.id)
+        @ana.regenerate_permissions
+
+        filter = count({ rule: { name: 'P', field_name: 'supplier_id', operator: 'equal', value: acme.id.to_s } })
+        join = count({ rule: { name: 'P', path: ['supplier'], field_name: 'id', operator: 'equal', value: acme.id.to_s } })
+        assert_equal 'field_not_readable', filter.at_css('[data-pf-rule-count-reason]')&.[]('data-pf-rule-count-reason')
+        assert_equal 'path_not_readable', join.at_css('[data-pf-rule-count-reason]')&.[]('data-pf-rule-count-reason')
+        assert_no_match(/\d+ of \d+/, join.text)
+      end
+
+      test 'with the option on, no hostile shape of a parameter is a 500' do
+        PermissionForge.configuration.admin_rule_match_count = tenant_rows
+        shapes = { 'hash' => { 'a' => '1' }, 'array' => ['x', { 'b' => '2' }], 'nul' => "a\u0000b", 'huge' => '9' * 40,
+                   'blank' => '', 'mixed' => '1abc', 'overbig' => '9223372036854775808', 'negative' => '-1' }
+        failures = [{}, { 'X-PF-Fragment' => '1' }].product(shapes.to_a).flat_map do |headers, (shape, value)|
+          { 'rule_id' => domain_rule.merge(rule_id: value), 'rule' => { rule: value }, 'as' => domain_rule.merge(as: value),
+            'rule[field_name]' => domain_rule(field_name: value), 'rule[operator]' => domain_rule(operator: value),
+            'rule[value]' => domain_rule(value), 'rule[path]' => domain_rule(path: value), 'rule[join]' => domain_rule(join: value),
+            'rule[values]' => domain_rule(operator: 'in', values: value), 'rule[current_user]' => domain_rule(current_user: value),
+            'rule[include_nulls]' => domain_rule(include_nulls: value) }.filter_map do |param, params|
+            post rules_path('/count'), params: params, headers: headers
+            "#{param} #{shape}: #{response.status}" if response.status >= 500
+          end
+        end
+
+        assert_empty failures
+      end
     end
   end
 end
