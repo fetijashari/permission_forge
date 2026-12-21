@@ -13,9 +13,10 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   API returns it as the 403's `messages`, in place of the generic sentence, and the refusal's event
   (`admin.auth_failed` / `api.auth_failed`) records the code as `refusal_code`; the message is never stored. The value
   is a frozen `PermissionForge::AuthorizationRefusal`: its code is a lower-case identifier of at most 64 characters,
-  else nil; its message one line of plain text of at most 300 characters, else nil (markup, an `html_safe` String
-  too, is printed as text; line breaks, control characters and bidirectional formatting characters become spaces;
-  a longer message is cut and ends in "…"). Building one never raises. A refusal with no usable message shows the
+  else nil; its message is one line of plain text of at most 300 characters, or nil when it is no String or has
+  nothing to read (markup, an `html_safe` String too, is printed as text; line breaks, control characters and
+  bidirectional formatting characters become spaces; a longer message is cut and ends in "…"). Building one never
+  raises. A refusal with no usable message shows the
   generic sentence; one of several sets refused shows the first set's reason. Plain `false` and `nil` keep the
   generic sentence, the same 403 body and the same event data
   ([Configuration](docs/configuration.md#option-values-and-hooks)).
@@ -38,8 +39,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/authorization_refusal_test.rb#building one never raises -->
 - **Every option that answers yes or no reads a refusal as no.** A refusal is truthy in Ruby: `api_auth`,
   `api_action_authorization`, `api_assignment_authorization`, `api_stats_authorization` and `user_active_check` read
-  it as `false` (with their own text), the options that allow only on exactly `true` never allow on it, and one
-  reading of an answer serves them all. Every other truthy value still allows, a bare Symbol or String included:
+  it as `false` (the API answers its own 401 or 403, the security audit counts the person as inactive), and the
+  options that allow only on exactly `true` never allow on it. Every other truthy value still allows, a bare Symbol or String included:
   return the refusal, never its code.
   <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a refusal object refuses in every option that answers yes or no -->
   <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#every hook option is classified: it answers yes or no, or it returns something else -->
