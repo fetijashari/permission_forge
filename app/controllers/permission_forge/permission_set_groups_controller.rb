@@ -7,7 +7,7 @@ module PermissionForge
     include PermissionForge::CopyRefusal
 
     before_action :set_group, except: %i[index create]
-    before_action :reject_locked, only: %i[update destroy confirm_destroy add_set remove_set]
+    pf_lock_check :reject_locked, only: %i[update destroy confirm_destroy add_set remove_set]
     pf_authorize_changes create: :create, update: :update, duplicate: :clone, destroy: :destroy, confirm_destroy: :destroy,
                          add_set: :update, remove_set: :update
 
@@ -20,7 +20,12 @@ module PermissionForge
       @group = new_group
       return render_blank_name if @group.name.blank?
 
-      @group.save!
+      pf_change_save do
+        pf_change_ask!(@group)
+        @group.save!
+      end
+      return if performed?
+
       redirect_to permission_forge.group_path(@group), notice: t('permission_forge.flash.groups.created', name: pf_record_name(@group))
     end
 
@@ -35,20 +40,24 @@ module PermissionForge
     # "Group saved. No one's access changed." for a change; an unchanged
     # group is not saved, and says so (SaveNotice).
     def update
-      attrs = group_params
-      return redirect_to(group_page, alert: t('permission_forge.errors.admin.group_blank')) if blank_name?(attrs)
+      return redirect_to(group_page, alert: t('permission_forge.errors.admin.group_blank')) if blank_name?(group_params)
 
-      saved = pf_save_changed(@group, attrs, &:save)
+      saved = save_group
+      return if performed?
       return redirect_to(group_page, alert: PermissionForge::Admin::ErrorSentence.first(@group.errors)) unless saved
 
       redirect_to group_page, **pf_save_flash(@group) { t('permission_forge.flash.groups.updated') }
     end
 
     def duplicate
-      copy = PermissionForge::Services::PermissionSetGroupCloner.call(
-        permission_set_group: @group, attrs: { name: t('permission_forge.permission_sets.copy_name', name: @group.name), is_editable: true },
-        unlock: true
-      )
+      copy = pf_change_save(ask_first: true) do
+        PermissionForge::Services::PermissionSetGroupCloner.call(
+          permission_set_group: @group, attrs: { name: t('permission_forge.permission_sets.copy_name', name: @group.name), is_editable: true },
+          unlock: true
+        )
+      end
+      return if performed?
+
       redirect_to permission_forge.group_path(copy), notice: t('permission_forge.flash.groups.duplicated', name: pf_record_name(@group))
     rescue ActiveRecord::RecordInvalid => e
       redirect_to permission_forge.group_path(@group), alert: pf_copy_refused_message(e, pf_record_name(@group))
@@ -57,8 +66,11 @@ module PermissionForge
     def confirm_destroy; end
 
     def destroy
-      name = pf_record_name(@group)
-      @group.destroy!
+      name = pf_change_save(ask_first: true) do
+        pf_record_name(@group).tap { @group.destroy! }
+      end
+      return if performed?
+
       redirect_to permission_forge.groups_path, notice: t('permission_forge.flash.groups.deleted', name: name)
     end
 
@@ -66,19 +78,16 @@ module PermissionForge
     # locked one keeps it (EditableLock.locked_group_for_move), as in the
     # set editor and the API.
     def add_set
-      set = PermissionForge::PermissionSet.find(params[:permission_set_id])
-      leaving = PermissionForge::Admin::EditableLock.locked_group_for_move(from: set.permission_set_group_id, to: @group.id)
-      return if pf_reject_locked!([set, leaving], permission_forge.group_path(@group))
+      set = pf_change_save { set_added }
+      return if performed?
 
-      set.update!(permission_set_group: @group)
       redirect_to permission_forge.group_path(@group), notice: t('permission_forge.flash.groups.set_added', set: pf_record_name(set))
     end
 
     def remove_set
-      set = @group.permission_sets.find(params[:permission_set_id])
-      return if pf_reject_locked!(set, permission_forge.group_path(@group))
+      set = pf_change_save { set_removed }
+      return if performed?
 
-      set.update!(permission_set_group: nil)
       redirect_to permission_forge.group_path(@group), notice: t('permission_forge.flash.groups.set_removed', set: pf_record_name(set))
     end
 
@@ -89,6 +98,35 @@ module PermissionForge
     end
 
     def group_page = permission_forge.group_path(@group)
+
+    # The posted values saved, unless unchanged (SaveNotice); read under a
+    # save's lock against the group read there (Admin::Prefill).
+    def save_group
+      pf_change_save { pf_save_asked(@group, group_params, &:save) }
+    end
+
+    # add_set's save: the set moved into the group, unless it, or the
+    # locked group it leaves, is locked. Answers the set.
+    def set_added
+      set = PermissionForge::PermissionSet.find(params[:permission_set_id])
+      leaving = PermissionForge::Admin::EditableLock.locked_group_for_move(from: set.permission_set_group_id, to: @group.id)
+      return if pf_reject_locked!([set, leaving], group_page)
+
+      set.permission_set_group = @group
+      pf_change_ask!(set)
+      set.tap(&:save!)
+    end
+
+    # remove_set's save: the set taken out of the group, unless it is
+    # locked. Answers the set.
+    def set_removed
+      set = @group.permission_sets.find(params[:permission_set_id])
+      return if pf_reject_locked!(set, group_page)
+
+      set.permission_set_group = nil
+      pf_change_ask!(set)
+      set.tap(&:save!)
+    end
 
     # admin_change_authorization (ChangeAuthorization). Moving a set is an
     # :update of the set, then :add_set / :remove_set of the groups; a copy
@@ -114,7 +152,7 @@ module PermissionForge
     end
 
     def pf_change_refused_path
-      @group ? group_page : permission_forge.groups_path
+      @group&.persisted? ? group_page : permission_forge.groups_path
     end
 
     def load_index

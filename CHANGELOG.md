@@ -6,6 +6,31 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ## [Unreleased]
 
+### Added
+
+- **`config.admin_change_authorization` can judge a change as it will be stored, under the save's lock.** A lambda
+  (or any callable) that declares a fourth positional parameter, required or optional, is handed a
+  `PermissionForge::PendingChange` with every question: `action`, `record`, `pending` (a read-only, frozen copy of the
+  record as the save will store it; `nil` for a deletion), `changes` (every value the save changes, each a
+  `PermissionForge::PendingChange::Entry` with `record`, `attribute`, `from` and `to`) and `locked?`. For a request
+  that saves, in the admin screens and in the API, such a lambda is asked inside the save: in a transaction of its
+  own, once the rows the request touches are locked (`SELECT … FOR UPDATE`, in one order: groups, sets, Resources,
+  field rows, actions, record rules, custom permission rows, each by ascending id) and read again. Two saves of the
+  same rows are then judged one after the other, so a rule such as "at most one active record rule per set" holds
+  under concurrent requests. A refusal writes nothing, and its event is written once the transaction has ended. The
+  confirmation pages and the review step ask it with nothing locked. A lambda with three parameters is asked as
+  before, and with no hook set nothing extra runs ([configuration](docs/configuration.md#admin_change_authorization)).
+  <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#a hook with four parameters is asked once per save, inside the save’s transaction, after the lock -->
+  <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#permission_sets#apply: what the hook was shown is what was stored -->
+  <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#a confirmation page and the review step ask without a lock, and the change says so -->
+  <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#a refusal inside the transaction writes nothing, keeps a row the hook wrote and records one refusal event -->
+  <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#~a three-parameter hook is asked as before -->
+  <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#with no hook, a save opens no transaction and runs no query it did not run before -->
+  <!-- pin: test/permission_forge/api/change_authorization_pending_api_test.rb#one operation shows the hook the same pending change in the screens and in the API -->
+  <!-- pin: test/permission_forge/pending_change_test.rb#a callable opts in by a fourth positional parameter -->
+  <!-- pin: test/permission_forge/pending_change_test.rb#a pending change is frozen; its copy is read-only and frozen -->
+  <!-- pin: test/permission_forge/security/change_hook_concurrency_test.rb#two saves of one set at once are judged one after the other -->
+
 ## [0.16.0] - 2026-12-16
 
 ### Added
