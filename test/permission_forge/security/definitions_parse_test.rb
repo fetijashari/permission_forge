@@ -219,7 +219,7 @@ module PermissionForge
 
         files.each do |code, file|
           error = assert_refused(code, file)
-          assert_no_match Definitions::Format::HIDDEN, error.message
+          assert_no_match(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/, error.message)
         end
         assert_equal 'x\u001B[2J\u000Ay\u202Ez\u200B\u2028', assert_refused(:unknown_key, files[:unknown_key]).path
         assert_equal 'x\u001B[2J\u000Ay\u202Ez\u200B\u2028', assert_refused(:duplicate_key, files[:duplicate_key]).path

@@ -150,19 +150,19 @@ module PermissionForge
         end
       end
 
-      # A character a message never holds as it is: a control character (a
-      # new line, an escape sequence), a format character (a direction
-      # override, a zero-width one), a line or paragraph separator.
-      HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/
-
+      # The text cut to 80 characters, with every character a message never
+      # holds as it is written as `\uXXXX`: a control character (a new line,
+      # an escape sequence), a format character (a direction override, a
+      # zero-width one), a line or paragraph separator.
+      #
       # @api private
       # @param text [String]
       # @param quoted [Boolean]
-      # @return [String] the text cut to 80 characters, its hidden characters as `\uXXXX`
+      # @return [String]
       def shown_text(text, quoted)
         text = "#{text[0, 77]}..." if text.length > 80
         text = text.inspect if quoted || !(text.encoding == Encoding::UTF_8 && text.valid_encoding?)
-        text.gsub(HIDDEN) { |char| format('\u%04X', char.ord) }
+        text.gsub(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/) { |char| format('\u%04X', char.ord) }
       end
 
       # The kind whose record holds `kind`'s records (a set, a Resource); nil
