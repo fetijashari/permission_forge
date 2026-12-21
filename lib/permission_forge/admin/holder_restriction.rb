@@ -25,14 +25,23 @@ module PermissionForge
     #   that is no column of its model (a declared extra field), on a column
     #   the model also declares as an extra field, or on a column whose
     #   variant (FieldVariants) is a declared extra field: a row takes the
-    #   place of that field's implicit read and edit. A
-    #   read-only row on a column takes nothing away: edit is OR-ed, and a
-    #   column no row configures is never written;
+    #   place of that field's implicit read and edit;
+    # - names a class that shares its table with other classes (a
+    #   single-table-inheritance subclass, or a class whose own table has its
+    #   inheritance column, read from the model, never from the subclasses
+    #   loaded so far) and grants no Read, or has an active read-only row on
+    #   a column other than Rails' timestamps: ResourceChain reads a class of
+    #   such a table only when every entry along its chain grants read, and
+    #   a field there is editable only when every entry that configures it
+    #   grants edit;
     # - grants less than every action (read, create, edit and delete) and
     #   names a single-table-inheritance subclass: ResourceChain reads a
-    #   subclass's flags from its nearest entry and reads it only when every
-    #   entry along the chain grants read, so the row narrows what an entry
-    #   of its base in another set gives.
+    #   subclass's flags from its nearest entry, so the row narrows what an
+    #   entry of its base in another set gives.
+    #
+    # Any other read-only row on a column does not count, nor does a
+    # read-only row on a Rails timestamp, so a locked set that
+    # Resource.grant_full_access! makes lets its holders go.
     #
     # A Resource whose name is no model (ModelLookup) counts when it grants
     # less than every action or has a read-only row: what its name stands
@@ -89,8 +98,8 @@ module PermissionForge
       # @param permission_set [PermissionForge::PermissionSet]
       # @return [Boolean]
       def restricted_by_models?(permission_set)
-        resources_with_read_only_rows(permission_set).any? do |name, (every_action, read_only)|
-          restricted_by_model?(name, every_action, read_only)
+        resources_with_read_only_rows(permission_set).any? do |name, (flags, read_only)|
+          restricted_by_model?(name, flags, read_only)
         end
       end
 
@@ -100,13 +109,13 @@ module PermissionForge
         relation.where(relation.klass.arel_table[:resource_id].eq(PermissionForge::Resource.arel_table[:id]))
       end
 
-      # The set's active Resources, each with whether it grants every action
-      # and the names of its active read-only rows: one statement.
+      # The set's active Resources, each with its ACTIONS flags and the names
+      # of its active read-only rows: one statement.
       #
-      # @return [Hash{String => Array(Boolean, Array<String>)}]
+      # @return [Hash{String => Array(Hash{Symbol => Boolean}, Array<String>)}]
       def resources_with_read_only_rows(permission_set)
         rows = permission_set.resources.active.joins(read_only_join).pluck(*plucked_columns)
-        rows.group_by(&:first).transform_values { |of_resource| [every_action?(of_resource.first), of_resource.filter_map(&:last)] }
+        rows.group_by(&:first).transform_values { |of_resource| [flags_of(of_resource.first), of_resource.filter_map(&:last)] }
       end
 
       # A Resource's name and ACTIONS flags, then the name of one of its
@@ -126,24 +135,50 @@ module PermissionForge
       end
 
       # @param row [Array] a plucked row: the name, then the ACTIONS flags
-      def every_action?(row)
-        row[1, ACTIONS.size].all? { |flag| BOOLEAN.cast(flag) == true }
+      # @return [Hash{Symbol => Boolean}]
+      def flags_of(row)
+        ACTIONS.zip(row[1, ACTIONS.size]).to_h { |flag, value| [flag, BOOLEAN.cast(value) == true] }
       end
 
       # A model the answer cannot be read from (no model, a schema that
       # cannot be read, an extra_fields_method that raises) restricts.
-      def restricted_by_model?(name, every_action, read_only)
-        return false if every_action && read_only.empty?
+      def restricted_by_model?(name, flags, read_only)
+        return false if flags.values.all? && read_only.empty?
 
         model = PermissionForge::ModelLookup.model_for(name)
-        model.nil? || (!every_action && subclass?(model)) || read_only_opens?(model, name, read_only)
+        model.nil? || narrows_through_table?(model, flags, read_only) || read_only_opens?(model, name, read_only)
       rescue StandardError
         true
+      end
+
+      # What the Resource's flags and read-only rows narrow along the classes
+      # of a shared table: a subclass that grants less than every action
+      # (it answers with its own entry's flags), and on any class of such a
+      # table no Read or a read-only row (.narrows_chain?).
+      def narrows_through_table?(model, flags, read_only)
+        (!flags.values.all? && subclass?(model)) || (shares_table?(model) && narrows_chain?(model, flags, read_only))
       end
 
       # A single-table-inheritance subclass: its chain names a base too (ResourceChain).
       def subclass?(model)
         PermissionForge::ResourceChain.names(model).size > 1
+      end
+
+      # A class that shares its table with other classes: a subclass, or a
+      # class whose own table has its inheritance column. Read from the model
+      # alone, never from the subclasses loaded so far.
+      def shares_table?(model)
+        return true if subclass?(model)
+
+        column = model.inheritance_column
+        !model.abstract_class? && column.present? && PermissionForge::SchemaRead.column?(model, column, ignored: false)
+      end
+
+      # On a class that shares its table: no Read, or a read-only row on a
+      # field other than Rails' timestamps (a generated set writes those
+      # read-only), narrows what an entry on another class of the table gives.
+      def narrows_chain?(model, flags, read_only)
+        !flags[:read_access] || (read_only - PermissionForge::TimestampFields.names(model)).any?
       end
 
       # Whether one of the read-only rows leaves its field open once it is gone.
@@ -163,8 +198,9 @@ module PermissionForge
         variants = PermissionForge::FieldVariants.new(resource_name).call(field)
         variants.any? && variants.intersect?(PermissionForge::VirtualFields.extra_names(model))
       end
-      private_class_method :of_the_resource, :resources_with_read_only_rows, :plucked_columns, :read_only_join, :every_action?,
-                           :restricted_by_model?, :subclass?, :read_only_opens?, :open_without_row?
+      private_class_method :of_the_resource, :resources_with_read_only_rows, :plucked_columns, :read_only_join, :flags_of,
+                           :restricted_by_model?, :narrows_through_table?, :subclass?, :shares_table?, :narrows_chain?,
+                           :read_only_opens?, :open_without_row?
     end
   end
 end

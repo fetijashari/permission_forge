@@ -4,6 +4,7 @@ require 'test_helper'
 require_relative 'shipped_api_authorization'
 require_relative '../virtual_field_models'
 require_relative '../sti_models'
+require_relative '../sti_base_models'
 
 module PermissionForge
   module Security
@@ -429,6 +430,69 @@ module PermissionForge
 
         assert_equal 0, lock_refusals(narrow)
         assert_not PermissionForge::PermissionSetUser.exists?(assignment.id), 'every action: removed'
+      end
+
+      # A set with a Resource on `model` (every action unless `flags` says
+      # otherwise) and the given field rows, locked unless told; the other
+      # set has every action on `other` and Edit on `title`.
+      def family_sets(model, other, rows: {}, locked: true, **flags)
+        every = { read_access: true, create_access: true, edit_access: true, delete_access: true }
+        set = create_permission_set(name: PermissionForge::PermissionSet.unique_name("Family #{model}"))
+        resource = create_resource(permission_set: set, name: model, **every.merge(flags))
+        rows.each { |field, row| create_resource_field(resource: resource, name: field.to_s, label: field.to_s.humanize, **row) }
+        set.update!(is_editable: false) if locked
+        open = create_permission_set(name: PermissionForge::PermissionSet.unique_name("Family #{other}"))
+        granted = create_resource(permission_set: open, name: other, **every)
+        create_resource_field(resource: granted, name: 'title', label: 'Title', read_access: true, edit_access: true)
+        [set, open]
+      end
+
+      # The classes of a single table read through one chain, so a base row
+      # without Read, or a read-only row on a column of the base or the
+      # subclass, keeps closed what the other set opens on the subclass.
+      test 'a locked set on a class that shares its table keeps its holders where its row closes what another set opens on the subclass' do
+        read_only = { read_access: true, edit_access: false, mask_access: false }
+        {
+          'a base row without Read' => ['PfStiTicket', 'PfStiBugTicket', {},
+                                        { read_access: false, create_access: false, edit_access: false, delete_access: false }],
+          'a read-only title on the base' => ['PfStiTicket', 'PfStiBugTicket', { title: read_only }, {}],
+          'a read-only title on the subclass' => ['PfStiBugTicket', 'PfStiTicket', { title: read_only }, {}]
+        }.each do |label, (model, other, rows, flags)|
+          loose, loose_other = family_sets(model, other, rows: rows, locked: false, **flags)
+          person, assignment = field_holder_of(loose, loose_other)
+          before = bug_ticket_answer(person)
+          remove_holder('Remove', assignment, loose)
+          assert_not_equal before, bug_ticket_answer(person), "#{label}: leaving an unlocked twin gives more"
+
+          %w[Remove API].each do |way|
+            set, open = family_sets(model, other, rows: rows, **flags)
+            person, assignment = field_holder_of(set, open)
+            before = bug_ticket_answer(person)
+
+            remove_holder(way, assignment, set)
+
+            assert_refused(way, set)
+            assert PermissionForge::PermissionSetUser.exists?(assignment.id), "#{label}: #{way}: the assignment stays"
+            assert_equal before, bug_ticket_answer(person), "#{label}: #{way}: the same answer"
+          end
+        end
+      end
+
+      # Its only read-only rows are Rails' timestamps.
+      test 'a locked set made with Resource.grant_full_access! on a class that shares its table lets its holders go' do
+        set = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Folders admin'))
+        PermissionForge::Resource.grant_full_access!(permission_set: set, resource_name: 'PfStiFolder')
+        set.update!(is_editable: false)
+        assert(set.resources.flat_map(&:resource_fields).any? { |field| field.read_access && !field.edit_access }, 'read-only timestamps')
+
+        %w[Remove API].each do |way|
+          _person, assignment = holder_of(set, nil)
+
+          remove_holder(way, assignment, set)
+
+          assert_equal 0, lock_refusals(set), way
+          assert_not PermissionForge::PermissionSetUser.exists?(assignment.id), "#{way}: removed"
+        end
       end
 
       # A mask a Muting Permission Set forces is the full mask, so a row

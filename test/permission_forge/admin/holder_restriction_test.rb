@@ -4,6 +4,7 @@ require 'test_helper'
 require_relative '../virtual_field_models'
 require_relative '../field_variant_models'
 require_relative '../sti_models'
+require_relative '../sti_base_models'
 
 module PermissionForge
   module Admin
@@ -85,6 +86,45 @@ module PermissionForge
         }.each do |label, (resource_name, flags, restricts)|
           assert_restricts restricts, locked_set(resource_name, **flags), label
         end
+      end
+
+      # The classes of a single table read through one chain: a subclass is
+      # read only when every entry along it grants Read, and a field is
+      # editable only when every entry that configures it grants edit. So on
+      # such a class a Resource without Read, or a read-only row on a column,
+      # narrows what another set's entry on another class of the table gives.
+      # Rails' timestamps are left out: a generated set writes them read-only.
+      test 'a Resource on a class that shares its table restricts its holders without Read or with a read-only row on a column' do
+        no_read = { read_access: false, create_access: false, edit_access: false, delete_access: false }
+        read_only = { create_access: false, edit_access: false, delete_access: false }
+        {
+          'a base without Read' => ['PfStiTicket', {}, no_read, true],
+          'a base, Read only' => ['PfStiTicket', {}, read_only, false],
+          'a base, read-only on a column' => ['PfStiTicket', { title: READ_ONLY }, {}, true],
+          'a subclass with every action, read-only on a column' => ['PfStiBugTicket', { title: READ_ONLY }, {}, true],
+          'a base, read-only on its timestamps' => ['PfStiFolder', { created_at: READ_ONLY, updated_at: READ_ONLY }, {}, false],
+          'a base, a full grant on a column' => ['PfStiFolder', { title: FULL }, {}, false],
+          'a base with no subclass defined, read-only on a column' => ['PfStiFolder', { title: READ_ONLY }, {}, true],
+          'a base with no subclass defined, without Read' => ['PfStiFolder', {}, no_read, true],
+          'a subclass with a table of its own, read-only on a column' => ['PfStiArchivedTicket', { title: READ_ONLY }, {}, false],
+          'a plain model without Read' => ['Customer', {}, no_read, false],
+          'a plain model, read-only on a column' => ['Customer', { name: READ_ONLY }, {}, false]
+        }.each do |label, (resource_name, rows, flags, restricts)|
+          assert_restricts restricts, locked_set(resource_name, rows, **flags), label
+        end
+      end
+
+      # Judged from the model: its chain, or its own table's inheritance
+      # column, whether or not a subclass is loaded.
+      test 'a class whose table has its inheritance column counts with no subclass loaded, and the sets grant_full_access! makes for it do not' do
+        assert_empty PfStiFolder.descendants
+        assert_restricts true, locked_set('PfStiFolder', { title: READ_ONLY }), 'a read-only column row'
+
+        generated = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Folders admin'))
+        PermissionForge::Resource.grant_full_access!(permission_set: generated, resource_name: 'PfStiFolder')
+        generated.update!(is_editable: false)
+        assert(generated.resources.flat_map(&:resource_fields).any? { |field| field.read_access && !field.edit_access }, 'read-only timestamps')
+        assert_restricts false, PermissionForge::PermissionSet.find(generated.id), 'grant_full_access!'
       end
 
       test 'two statements at most: the models are asked only when no rule and no hiding or masking row restricts' do
