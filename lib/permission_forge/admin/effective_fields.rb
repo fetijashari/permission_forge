@@ -159,13 +159,16 @@ module PermissionForge
       # The engine's own muting of a row (FieldPermissionMerger.mute_row: a
       # row that mutes read mutes edit too, a forced mask is the full one),
       # plus provenance (`muting`: [set, the name of the Resource of the row]).
+      # A row that stops editing and forces the mask is credited with both;
+      # FieldProvenance keeps the effects that changed the entry.
       def mute_field(entry, field, muting)
         level = FieldLevel.muting_provenance(field)
         return if level == 'leave'
 
         Services::FieldPermissionMerger.mute_row(entry, field)
         permission_set, resource_name = muting
-        (entry[:mutes] ||= []) << [permission_set, level, resource_name]
+        levels = level == 'no_edit' && field.mask_access ? %w[mask no_edit] : [level]
+        levels.each { |credited| (entry[:mutes] ||= []) << [permission_set, credited, resource_name] }
       end
 
       def unconfigured_outcome(name, virtual)

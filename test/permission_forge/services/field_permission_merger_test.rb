@@ -98,6 +98,8 @@ module PermissionForge
         last4 = row(read_access: true, mask_access: true, mask_strategy: 'last4')
         open = row(read_access: true, edit_access: true, mask_access: false, mask_strategy: 'last4')
 
+        assert_equal({ read_access: true, edit_access: true, mask_access: false, mask_strategy: 'full' }, merged([open]),
+                     'one row that does not mask, whatever style it stores')
         [email, last4].permutation.each do |rows|
           assert_equal [true, rows.first.mask_strategy], merged(rows).values_at(:mask_access, :mask_strategy), rows.map(&:mask_strategy).inspect
         end
@@ -159,8 +161,9 @@ module PermissionForge
       # Set or a row of one with any flags: without a forced mask the reader
       # gets what the rows gave before, under one the full mask, the
       # strictest built-in (nil and an empty value stay as they are in every
-      # style).
-      test 'nobody reads more than before: the same without a forced mask, the full mask under one' do
+      # style). The built-in strategies only: a custom one is replaced by the
+      # full mask too (muted_mask_style_test.rb).
+      test 'the built-in strategies read the same without a forced mask, and the full mask under one' do
         palette = rows_of(%w[full email last4])
         values = ['pat.person@example.com', 'abc', '', nil]
         failures = (1..3).flat_map { |size| palette.repeated_permutation(size).to_a }.product([nil] + rows_of([nil])).reject do |rows, mute|

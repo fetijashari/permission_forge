@@ -110,7 +110,8 @@ module PermissionForge
 
       # name => [[:grant | :mute, level, options]] for the Customer email field.
       # A muting level nil adds the Resource row only; :no_edit is the row
-      # with Edit alone (API / console).
+      # with Edit alone, :no_edit_mask the row with Edit and Mask (API /
+      # console).
       STI = 'PfStiBugTicket'.freeze
       WHY_STATES = {
         'hidden' => [[:grant, 'hidden']],
@@ -133,6 +134,8 @@ module PermissionForge
         'muted: hide on a field nobody shows' => [[:grant, 'hidden'], [:mute, 'hide']],
         'muted: mask, then hide' => [[:grant, 'edit'], [:mute, 'mask'], [:mute, 'hide']],
         'muted: no edit, then mask' => [[:grant, 'edit'], %i[mute no_edit], [:mute, 'mask']],
+        'muted: no edit and mask on a masked field' => [[:grant, 'masked', { strategy: 'email' }], %i[mute no_edit_mask]],
+        'muted: no edit and mask on an editable field' => [[:grant, 'edit'], %i[mute no_edit_mask]],
         'not configured' => [[:grant, nil]],
         # Single-table inheritance (review R4 P1-2): the subclass's field is
         # composed with its base's (ResourceChain); `on:` names the Resource
@@ -179,6 +182,7 @@ module PermissionForge
       def why_flags(kind, level)
         return if level.nil?
         return { read_access: false, edit_access: true, mask_access: false } if level == :no_edit
+        return { read_access: false, edit_access: true, mask_access: true } if level == :no_edit_mask
 
         PermissionForge::FieldLevel.flags_for(level, muting: kind == :mute)
       end
