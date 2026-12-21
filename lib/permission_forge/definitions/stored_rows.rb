@@ -94,13 +94,23 @@ module PermissionForge
       # column (custom permissions before their tenant migration) is read
       # through its set only, which is.
       def tenant_rows(model)
-        config = PermissionForge.configuration
-        return model.all unless config.tenant_enabled?
+        return model.all unless PermissionForge.configuration.tenant_enabled?
 
-        column = config.resolved_tenant_column.to_s
-        return model.unscoped unless SchemaRead.column?(model, column, ignored: false)
+        of_tenant(model.unscoped, tenant_column(model))
+      end
 
-        @tenant_id.nil? ? model.none : model.unscoped.where(column => @tenant_id)
+      # The tenant column, when the model's table has it.
+      def tenant_column(model)
+        column = PermissionForge.configuration.resolved_tenant_column.to_s
+        column if SchemaRead.column?(model, column, ignored: false)
+      end
+
+      # The rows whose tenant column holds the tenant read in initialize
+      # (every row of a table without the column).
+      def of_tenant(rows, column)
+        return rows unless column
+
+        @tenant_id.nil? ? rows.none : rows.where(column => @tenant_id)
       end
 
       def custom_permission_scope
