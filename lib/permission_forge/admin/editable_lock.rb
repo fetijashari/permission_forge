@@ -162,18 +162,23 @@ module PermissionForge
 
       # A holder change on a set goes by direction (.widening_lock); one on a
       # Permission Set Group (a membership, or the group) has none — a
-      # locked group freezes its members both ways.
+      # locked group freezes its members both ways. Removing an assignment
+      # says whether it has ended.
       def holder_change_permitted?(record, action, **expiry)
         set = permission_set_of(record)
-        set ? widening_lock(set, action, **expiry).nil? : !locked?(record)
+        return !locked?(record) unless set
+
+        expiry = expiry.merge(ended: record.expired?) if action == :revoke && record.is_a?(PermissionForge::PermissionSetUser)
+        widening_lock(set, action, **expiry).nil?
       end
 
       # How a change moves a person's holding of a set: +1 they hold it more
       # (added, or kept longer), -1 less (removed, or ended sooner), 0 not at
-      # all (the same end date again).
+      # all (the same end date again, or the removal of an assignment whose
+      # end date has passed: it applies nothing).
       HOLDING = {
         grant: ->(**) { 1 },
-        revoke: ->(**) { -1 },
+        revoke: ->(ended: false) { ended ? 0 : -1 },
         change_expiry: ->(from:, to:) { expiry_direction(from: from, to: to) }
       }.freeze
 
@@ -184,7 +189,8 @@ module PermissionForge
       # for a granting set held less.
       #
       # @param permission_set [PermissionForge::PermissionSet]
-      # @param change [Symbol] :grant, :revoke, or :change_expiry (with from:/to:)
+      # @param change [Symbol] :grant, :revoke (with ended: when the
+      #   assignment's end date has passed), or :change_expiry (with from:/to:)
       # @param from [Time, nil] the end date the assignment has (:change_expiry)
       # @param to [Time, nil] the one it would get (:change_expiry)
       # @return [Boolean]
@@ -213,7 +219,7 @@ module PermissionForge
       # a granting set that Admin::HolderRestriction says so of (judged on
       # the set, whatever the holder's other sets). Asked once per record
       # instance (`reload` and a copy forget the answer), so a page that
-      # lists many holders of one set asks once: at most two statements. A
+      # lists many holders of one set asks once: at most three statements. A
       # Muting Permission Set asks nothing (its rules, fields and Resources
       # are never read).
       #

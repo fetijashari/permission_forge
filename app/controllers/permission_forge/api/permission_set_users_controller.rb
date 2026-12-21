@@ -37,13 +37,14 @@ module PermissionForge
       # otherwise). Revoking narrows access for a granting set, also a locked
       # one; on a locked Muting Permission Set, and on a locked set that
       # restricts its holders (EditableLock.restricts_holders?), it widens
-      # and is refused.
+      # and is refused, unless the assignment's end date has passed (it
+      # applies nothing).
       def destroy
         psu = find_record(@permission_set.permission_set_users)
         return unless find_host_user(psu.user_id)
 
         authorize_assignment!(@permission_set, [psu.user_id])
-        reject_widening!(:revoke) unless performed?
+        reject_widening!(:revoke, ended: psu.expired?) unless performed?
         return if performed? || pf_assignment_refused_api?(@permission_set, psu.user_id, :revoke)
 
         # The revoked assignment and what the cache store confirmed
@@ -65,9 +66,11 @@ module PermissionForge
       private
 
       # 403 when the change would widen access on a locked set
-      # (Admin::EditableLock.widening_lock: which way depends on is_muting).
-      def reject_widening!(change)
-        reject_locked!(pf_widening_lock(@permission_set, change))
+      # (Admin::EditableLock.widening_lock: which way depends on is_muting),
+      # with the admin's sentence for the refusal.
+      def reject_widening!(change, **expiry)
+        locked = pf_widening_lock(@permission_set, change, **expiry)
+        reject_locked!(locked, message: locked && pf_widening_alert(locked))
       end
 
       # The new assignment and what the cache store confirmed (meta.cache).

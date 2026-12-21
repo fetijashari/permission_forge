@@ -133,6 +133,27 @@ module PermissionForge
         end
       end
 
+      # An ended assignment applies nothing (PermissionSetUser.active_assignments),
+      # so its removal gives nobody anything, and the lock lets it go.
+      test 'an ended assignment of a locked rule set can be removed, and the person reads the same rows' do
+        set = rule_set
+        assert PermissionForge::Admin::EditableLock.restricts_holders?(set)
+        ['Remove (confirmation page)', 'Remove', 'API DELETE …/users/:uuid'].each do |way|
+          person, assignment = holder_of(set, nil)
+          assignment.update_columns(expires_at: 2.days.ago)
+          before = rows_for(person)
+          assert PermissionForge::Admin::EditableLock.permits?(assignment.reload, :revoke), "#{way}: Remove is offered"
+
+          perform(way, assignment, set)
+
+          assert_equal 0, lock_refusals(set), way
+          way == 'Remove (confirmation page)' ? assert_response(:success) : assert_not(PermissionForge::PermissionSetUser.exists?(assignment.id), way)
+          assert_equal before, rows_for(person), "#{way}: the same rows"
+        end
+        _person, current = holder_of(set, 3)
+        assert_not PermissionForge::Admin::EditableLock.permits?(current, :revoke), 'an assignment that has not ended stays frozen'
+      end
+
       test 'the same changes pass on a locked granting set with no rule, an inactive rule or a rule on an inactive Resource' do
         %i[no_rule inactive_rule inactive_resource].each do |state|
           WAYS.each do |way, (effect, days, _request)|
@@ -477,26 +498,127 @@ module PermissionForge
         end
       end
 
-      # Its only read-only rows are Rails' timestamps.
-      test 'a locked set made with Resource.grant_full_access! on a class that shares its table lets its holders go' do
-        set = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Folders admin'))
-        PermissionForge::Resource.grant_full_access!(permission_set: set, resource_name: 'PfStiFolder')
-        set.update!(is_editable: false)
-        assert(set.resources.flat_map(&:resource_fields).any? { |field| field.read_access && !field.edit_access }, 'read-only timestamps')
+      # The attributes of a sticky note the person may write, through a fresh instance.
+      def note_writable(person)
+        Current.user = User.find(person.id)
+        params = { 'title' => 'x', 'created_at' => 'x', 'updated_at' => 'x' }
+        PermissionForge::Services::PermitsAttributes.call(resource: PfStiStickyNote, permitted_params: params).keys.sort
+      ensure
+        Current.user = nil
+      end
+
+      # Resource.grant_full_access! writes Rails' timestamps read-only, and
+      # along a single-table chain the strictest row that configures a field
+      # wins: such a set on a base keeps the subclass's timestamps read-only
+      # where another set opens them.
+      test 'a locked set made with Resource.grant_full_access! on a class that shares its table keeps its holders, its timestamps read-only' do
+        generated = lambda do |locked|
+          set = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Notes admin'))
+          PermissionForge::Resource.grant_full_access!(permission_set: set, resource_name: 'PfStiNote')
+          set.update!(is_editable: false) if locked
+          set
+        end
+        sticky = lambda do
+          set = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Sticky notes'))
+          resource = create_resource(permission_set: set, name: 'PfStiStickyNote', read_access: true, create_access: true,
+                                     edit_access: true, delete_access: true)
+          %w[title created_at updated_at].each do |field|
+            create_resource_field(resource: resource, name: field, label: field.humanize, read_access: true, edit_access: true)
+          end
+          set
+        end
+        person, assignment = field_holder_of(generated.call(false), sticky.call)
+        assert_equal %w[title], note_writable(person)
+        remove_holder('Remove', assignment, assignment.permission_set)
+        assert_equal %w[created_at title updated_at], note_writable(person), 'leaving an unlocked twin gives more'
 
         %w[Remove API].each do |way|
-          _person, assignment = holder_of(set, nil)
+          set = generated.call(true)
+          person, assignment = field_holder_of(set, sticky.call)
 
           remove_holder(way, assignment, set)
 
-          assert_equal 0, lock_refusals(set), way
-          assert_not PermissionForge::PermissionSetUser.exists?(assignment.id), "#{way}: removed"
+          assert_refused(way, set)
+          assert PermissionForge::PermissionSetUser.exists?(assignment.id), "#{way}: the assignment stays"
+          assert_equal %w[title], note_writable(person), "#{way}: the timestamps stay read-only"
+        end
+      end
+
+      # A Muting Permission Set subtracts only from an entry the person has,
+      # and one that names a subclass reaches that subclass alone: the
+      # locked set's every-action row on the subclass is what it acts on.
+      test 'a locked set on a single-table subclass that grants every action keeps its holders while a Muting set names the subclass' do
+        full = { read_access: true, edit_access: true, mask_access: false }
+        {
+          'a mute of Read' => [{}, { read_access: true }],
+          'a mute that forces the mask of the title' => [{ title: full },
+                                                         { fields: { 'title' => { read_access: false, edit_access: false, mask_access: true } } }]
+        }.each do |label, (rows, muted)|
+          build = lambda do |locked|
+            set, open = family_sets('PfStiBugTicket', 'PfStiTicket', rows: rows, locked: locked)
+            person, assignment = field_holder_of(set, open)
+            mute = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Mute bug tickets'), is_muting: true)
+            resource = create_resource(permission_set: mute, name: 'PfStiBugTicket', read_access: muted.fetch(:read_access, false))
+            muted.fetch(:fields, {}).each { |field, row| create_resource_field(resource: resource, name: field, label: field.humanize, **row) }
+            create_permission_set_user(user: person, permission_set: mute)
+            [set, person, assignment]
+          end
+          loose, person, assignment = build.call(false)
+          before = bug_ticket_answer(person)
+          remove_holder('Remove', assignment, loose)
+          assert_not_equal before, bug_ticket_answer(person), "#{label}: leaving an unlocked twin gives more"
+
+          %w[Remove API].each do |way|
+            set, person, assignment = build.call(true)
+            before = bug_ticket_answer(person)
+
+            remove_holder(way, assignment, set)
+
+            assert_refused(way, set)
+            assert PermissionForge::PermissionSetUser.exists?(assignment.id), "#{label}: #{way}: the assignment stays"
+            assert_equal before, bug_ticket_answer(person), "#{label}: #{way}: the same answer"
+          end
+        end
+      end
+
+      # Under a strategy that reads a field with no row (here :pass_through),
+      # a mute of a field acts only on the person's entry of it: the locked
+      # set's row is what the mute hides.
+      test 'under a strategy that reads a field with no row, a locked set keeps its holders while a Muting set names its model' do
+        PermissionForge.configuration.unconfigured_field_strategy = :pass_through
+        record = create_customer(name: 'Open', email: 'pat.person@example.com')
+        build = lambda do |locked|
+          set = field_set('Customer', 'email', read_access: true, edit_access: true, mask_access: false)
+          set.update!(is_editable: true) unless locked
+          person, assignment = field_holder_of(set, other_set('Customer', 'name', read_access: true, edit_access: true))
+          mute = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Hide the email'), is_muting: true)
+          muted = create_resource(permission_set: mute, name: 'Customer', read_access: false)
+          create_resource_field(resource: muted, name: 'email', label: 'Email', read_access: true, edit_access: false, mask_access: false)
+          create_permission_set_user(user: person, permission_set: mute)
+          [set, person, assignment]
+        end
+        loose, person, assignment = build.call(false)
+        assert_nil email_seen(person, record)
+        remove_holder('Remove', assignment, loose)
+        assert_equal 'pat.person@example.com', email_seen(person, record), 'leaving an unlocked twin shows the email'
+
+        %w[Remove API].each do |way|
+          set, person, assignment = build.call(true)
+
+          remove_holder(way, assignment, set)
+
+          assert_refused(way, set)
+          assert PermissionForge::PermissionSetUser.exists?(assignment.id), "#{way}: the assignment stays"
+          assert_nil email_seen(person, record), "#{way}: the email stays hidden"
         end
       end
 
       # A mask a Muting Permission Set forces is the full mask, so a row
-      # that does not mask decides no style, and a set of such rows can go.
+      # that does not mask decides no style, and a set of such rows can go
+      # (on the shipped :block; under a strategy that reads a field with no
+      # row, a mute of the model keeps the set's holders, as tested above).
       test 'a locked set whose rows only grant lets its holders go, and a mask a Muting set forces stays the full mask' do
+        PermissionForge.configuration.unconfigured_field_strategy = :block
         record = create_customer(name: 'Open', email: 'pat.person@example.com')
         %w[Remove API].each do |way|
           plain = field_set('Customer', 'email', read_access: true, edit_access: true, mask_access: false, mask_strategy: 'full')
@@ -524,7 +646,7 @@ module PermissionForge
         Current.user = nil
       end
 
-      test 'the refusal names the frozen holders in en, sq and mk, and the flash shows it' do
+      test 'the refusal names the frozen holders in en, sq and mk, and the flash and the API show it' do
         set = rule_set
         _person, assignment = holder_of(set, nil)
         sentences = %i[en sq mk].map { |locale| I18n.t(FROZEN_ALERT, locale: locale, raise: true) }
@@ -533,6 +655,10 @@ module PermissionForge
         delete "#{ROOT}/assignments/#{assignment.id}"
         assert_equal sentences.first, flash[:alert]
         assert_not_equal I18n.t('permission_forge.flash.locked_widening'), flash[:alert]
+
+        delete "#{ROOT}/api/permission_sets/#{set.uuid}/users/#{assignment.uuid}"
+        assert_response :forbidden
+        assert_equal sentences.first, response.parsed_body.dig('error', 'messages'), 'the API says why too'
       end
     end
   end

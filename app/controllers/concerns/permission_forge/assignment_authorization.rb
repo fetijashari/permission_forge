@@ -86,11 +86,13 @@ module PermissionForge
       pf_reject_locked!(locked, path, alert: pf_widening_alert(locked))
     end
 
+    # I18n.t, not the controller's t: an API base controller may have no
+    # translation helper.
     def pf_widening_alert(locked)
-      return t('permission_forge.flash.locked_widening_muting') if locked.is_muting
-      return t('permission_forge.flash.locked_widening_rules') if PermissionForge::Admin::EditableLock.restricts_holders?(locked)
+      return I18n.t('permission_forge.flash.locked_widening_muting') if locked.is_muting
+      return I18n.t('permission_forge.flash.locked_widening_rules') if PermissionForge::Admin::EditableLock.restricts_holders?(locked)
 
-      t('permission_forge.flash.locked_widening')
+      I18n.t('permission_forge.flash.locked_widening')
     end
 
     # pf_audit_refused: the including base controller's (HTML or API).

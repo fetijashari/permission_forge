@@ -36,6 +36,20 @@ module PermissionForge
         count
       end
 
+      # A Muting set with an active Resource on `resource_name` that mutes Read.
+      def mute(resource_name, active: true)
+        set = create_permission_set(name: PermissionForge::PermissionSet.unique_name("Mute #{resource_name}"), is_muting: true)
+        create_resource(permission_set: set, name: resource_name, read_access: true, is_active: active)
+      end
+
+      def with_strategy(strategy)
+        before = PermissionForge.configuration.unconfigured_field_strategy
+        PermissionForge.configuration.unconfigured_field_strategy = strategy
+        yield
+      ensure
+        PermissionForge.configuration.unconfigured_field_strategy = before
+      end
+
       # The answer, and the lock it gives a removal.
       def assert_restricts(expected, set, label)
         assert_equal expected, EditableLock.restricts_holders?(set), label
@@ -88,46 +102,102 @@ module PermissionForge
         end
       end
 
-      # The classes of a single table read through one chain: a subclass is
-      # read only when every entry along it grants Read, and a field is
+      # The classes of a single table read through one chain: a class is
+      # read only when every entry along it grants Read, a declared extra
+      # field is editable only when every entry grants Edit, and a field is
       # editable only when every entry that configures it grants edit. So on
-      # such a class a Resource without Read, or a read-only row on a column,
-      # narrows what another set's entry on another class of the table gives.
-      # Rails' timestamps are left out: a generated set writes them read-only.
-      test 'a Resource on a class that shares its table restricts its holders without Read or with a read-only row on a column' do
+      # such a class a Resource without Read or Edit, or with a read-only row
+      # on any column (Rails' timestamps included), narrows what another
+      # set's entry on another class of the table gives. Create and Delete
+      # of the root are read for the root alone.
+      test 'a Resource on a class that shares its table restricts its holders without Read or Edit or with a read-only row on a column' do
         no_read = { read_access: false, create_access: false, edit_access: false, delete_access: false }
         read_only = { create_access: false, edit_access: false, delete_access: false }
         {
           'a base without Read' => ['PfStiTicket', {}, no_read, true],
-          'a base, Read only' => ['PfStiTicket', {}, read_only, false],
+          'a base, Create only' => ['PfStiTicket', {}, { read_access: false, edit_access: false, delete_access: false }, true],
+          'a base, Read only' => ['PfStiTicket', {}, read_only, true],
+          'a base, Read and Edit only' => ['PfStiTicket', {}, { create_access: false, delete_access: false }, false],
+          'a base without Delete' => ['PfStiTicket', {}, { delete_access: false }, false],
           'a base, read-only on a column' => ['PfStiTicket', { title: READ_ONLY }, {}, true],
           'a subclass with every action, read-only on a column' => ['PfStiBugTicket', { title: READ_ONLY }, {}, true],
-          'a base, read-only on its timestamps' => ['PfStiFolder', { created_at: READ_ONLY, updated_at: READ_ONLY }, {}, false],
+          'a base, read-only on its timestamps' => ['PfStiFolder', { created_at: READ_ONLY, updated_at: READ_ONLY }, {}, true],
           'a base, a full grant on a column' => ['PfStiFolder', { title: FULL }, {}, false],
           'a base with no subclass defined, read-only on a column' => ['PfStiFolder', { title: READ_ONLY }, {}, true],
           'a base with no subclass defined, without Read' => ['PfStiFolder', {}, no_read, true],
           'a subclass with a table of its own, read-only on a column' => ['PfStiArchivedTicket', { title: READ_ONLY }, {}, false],
           'a plain model without Read' => ['Customer', {}, no_read, false],
-          'a plain model, read-only on a column' => ['Customer', { name: READ_ONLY }, {}, false]
+          'a plain model, Read only' => ['Customer', {}, read_only, false],
+          'a plain model, read-only on a column' => ['Customer', { name: READ_ONLY }, {}, false],
+          'a plain model, read-only on its timestamps' => ['Customer', { created_at: READ_ONLY, updated_at: READ_ONLY }, {}, false]
         }.each do |label, (resource_name, rows, flags, restricts)|
           assert_restricts restricts, locked_set(resource_name, rows, **flags), label
         end
       end
 
       # Judged from the model: its chain, or its own table's inheritance
-      # column, whether or not a subclass is loaded.
-      test 'a class whose table has its inheritance column counts with no subclass loaded, and the sets grant_full_access! makes for it do not' do
+      # column, whether or not a subclass is loaded. Resource.grant_full_access!
+      # writes Rails' timestamps read-only, so its set on such a class keeps
+      # its holders, and its set on a plain model does not.
+      test 'a class whose table has its inheritance column counts with no subclass loaded, a set grant_full_access! makes for it included' do
         assert_empty PfStiFolder.descendants
         assert_restricts true, locked_set('PfStiFolder', { title: READ_ONLY }), 'a read-only column row'
-
-        generated = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Folders admin'))
-        PermissionForge::Resource.grant_full_access!(permission_set: generated, resource_name: 'PfStiFolder')
-        generated.update!(is_editable: false)
-        assert(generated.resources.flat_map(&:resource_fields).any? { |field| field.read_access && !field.edit_access }, 'read-only timestamps')
-        assert_restricts false, PermissionForge::PermissionSet.find(generated.id), 'grant_full_access!'
+        { 'PfStiFolder' => true, 'Customer' => false, 'PfStiArchivedTicket' => false }.each do |model, restricts|
+          generated = create_permission_set(name: PermissionForge::PermissionSet.unique_name("#{model} admin"))
+          PermissionForge::Resource.grant_full_access!(permission_set: generated, resource_name: model)
+          generated.update!(is_editable: false)
+          assert_restricts restricts, PermissionForge::PermissionSet.find(generated.id), "grant_full_access! #{model}"
+        end
       end
 
-      test 'two statements at most: the models are asked only when no rule and no hiding or masking row restricts' do
+      # A Muting Permission Set subtracts only from an entry the person has,
+      # and one that names a subclass reaches that subclass alone: beside it,
+      # a row on the subclass that grants every action is what the mute acts
+      # on (without it the subclass is its base, unmuted). A mute of the base
+      # reaches every class of the table, whichever set gave the entry.
+      test 'a Resource on a single-table subclass that grants every action restricts its holders while a Muting set names the subclass' do
+        with_strategy(:block) do
+          {
+            'no Muting set' => ['PfStiBugTicket', nil, true, false],
+            'a mute of the subclass' => ['PfStiBugTicket', 'PfStiBugTicket', true, true],
+            'an inactive mute of the subclass' => ['PfStiBugTicket', 'PfStiBugTicket', false, false],
+            'a mute of the base' => ['PfStiBugTicket', 'PfStiTicket', true, false],
+            'a mute of a class between the subclass and the base' => ['PfStiUrgentBugTicket', 'PfStiBugTicket', true, true],
+            'a mute of a subclass of the subclass' => ['PfStiBugTicket', 'PfStiUrgentBugTicket', true, false],
+            'a base beside a mute of its subclass' => ['PfStiTicket', 'PfStiBugTicket', true, false],
+            'a plain model beside a mute of it' => ['Customer', 'Customer', true, false]
+          }.each do |label, (resource_name, muted, active, restricts)|
+            mute(muted, active: active) if muted
+            assert_restricts restricts, locked_set(resource_name), label
+            PermissionForge::Resource.where(permission_set_id: PermissionForge::PermissionSet.muting.select(:id)).delete_all
+          end
+        end
+      end
+
+      # Under a strategy that reads a field with no row (anything but
+      # :block), a mute of a field needs the person's entry of it: beside a
+      # Muting set that names a class of the set's Resources, the set's rows
+      # can be what the mute acts on.
+      test 'under a strategy that reads a field with no row, a Resource restricts its holders while a Muting set names its class' do
+        %i[block warn pass_through mask_all].each do |strategy|
+          with_strategy(strategy) do
+            open = strategy != :block
+            %w[Customer PfStiTicket].each { |name| mute(name) }
+            assert_restricts open, locked_set('Customer', { email: FULL }), "#{strategy}: a mute of the model"
+            assert_restricts open, locked_set('PfStiBugTicket'), "#{strategy}: a subclass, a mute of its base"
+            assert_restricts false, locked_set('Supplier', { email: FULL }), "#{strategy}: a mute of another model"
+            mute('PfNoSuchModel')
+            assert_restricts open, locked_set('PfNoSuchModel'), "#{strategy}: a name that is no model, every action"
+            PermissionForge::Resource.where(permission_set_id: PermissionForge::PermissionSet.muting.select(:id)).delete_all
+          end
+        end
+      end
+
+      # The first statement also asks, under a strategy other than :block,
+      # for a Muting set that names one of the set's Resources; the third
+      # asks for a mute below the base of a single-table family, only for a
+      # set with an every-action row on a subclass that nothing else restricts.
+      test 'three statements at most: the models are asked only when the first finds nothing, a mute below a base only for a subclass' do
         rule_set = locked_set('Customer')
         create_permission_set_rule(permission_set: rule_set, resource: rule_set.resources.first)
         {
@@ -136,7 +206,8 @@ module PermissionForge
           'a read-only row on a column' => [locked_set('Customer', { email: READ_ONLY }), 2],
           'a read-only declared extra field' => [locked_set('PfVirtualAccount', { full_address: READ_ONLY }), 2],
           'a subclass, without Edit' => [locked_set('PfStiBugTicket', edit_access: false), 2],
-          'full grants only' => [locked_set('Customer', { email: FULL }), 2]
+          'full grants only' => [locked_set('Customer', { email: FULL }), 2],
+          'a subclass that grants every action' => [locked_set('PfStiBugTicket'), 3]
         }.each do |label, (set, expected)|
           assert_equal expected, statements { EditableLock.restricts_holders?(set) }, label
           assert_equal 0, statements { EditableLock.restricts_holders?(set) }, "#{label}: kept for the instance"

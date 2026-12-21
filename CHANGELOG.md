@@ -41,20 +41,26 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   a declared extra field (a column the model also declares included), on a name that is not a column of the model,
   or on a column whose variant is a declared extra field (a row takes the place of the field's implicit read and
   edit); on a class that shares its table with other classes (a single-table-inheritance subclass, or a class whose
-  own table has its inheritance column, told from the model whether or not a subclass is loaded), no Read, or an
-  active read-only row on a column other than Rails' timestamps (such a class is readable only when every Resource
-  along its chain grants Read, and a field of it is editable only when every row that configures it grants edit);
-  or, on a single-table-inheritance subclass, flags that grant less than every action (Read, Create, Edit and
-  Delete: a subclass answers with its own Resource's flags). A Resource whose name is no model counts when it
-  grants less than every action or has a read-only row. Any other read-only row on a column does not count, nor
-  does a read-only row on a Rails timestamp, so the locked sets `Resource.grant_full_access!` makes still let their
-  holders go. On a set that restricts its holders the lock now refuses these changes as widening, in the admin
-  screens (Remove, bulk revoke, Undo of an assign, any end date change: refused with their own message and no
-  longer offered) and the JSON API: `DELETE …/users/:uuid` and bulk `revoke` now answer 403 where they answered
-  200, each recorded as `admin.lock_refused`. Neither the admin nor the API can unlock a set (unlocking is
-  `is_editable = true` in code). What still takes a holder out: the admin's "Remove all access", consent
-  withdrawal, erasure, `PermissionSetUser#destroy` in code, and an end date that passes. Other locked sets, and
-  unlocked sets, behave as before.
+  own table has its inheritance column, told from the model whether or not a subclass is loaded), no Read, no Edit,
+  or an active read-only row on any column, Rails' timestamps included (such a class is readable only when every
+  Resource along its chain grants Read, a declared extra field of it is editable only when every one grants Edit,
+  and any other field only when every row that configures it grants edit); on a single-table-inheritance subclass,
+  flags that grant less than every action (Read, Create, Edit and Delete: a subclass answers with its own Resource's
+  flags), or an active Resource of a Muting Permission Set that names the subclass or a class between it and its
+  base (a mute takes away only from an entry the person has, so the set's row can be the one it acts on); and, under
+  an `unconfigured_field_strategy` other than `:block`, an active Resource of a Muting Permission Set with the
+  Resource's name (for a subclass, the name of any class along its chain). A Resource whose name is no model counts
+  when it grants less than every action or has a read-only row. Any other read-only row on a column does not count:
+  the locked sets `Resource.grant_full_access!` makes for models that share no table still let their holders go,
+  while one made for a single-table-inheritance class with Rails' timestamps keeps them (it writes the timestamps
+  read-only, and along the chain those rows win). On a set that restricts its holders the lock now refuses these
+  changes as widening, in the admin screens (Remove, bulk revoke, Undo of an assign, any end date change: refused
+  with their own message and no longer offered) and the JSON API: `DELETE …/users/:uuid` and bulk `revoke` now
+  answer 403 where they answered 200, with the admin's sentence for the refusal, each recorded as
+  `admin.lock_refused`. Removing an assignment whose end date has passed is no change (it applies nothing) and
+  passes everywhere. Neither the admin nor the API can unlock a set (unlocking is `is_editable = true` in code). What
+  still takes a holder out: the admin's "Remove all access", consent withdrawal, erasure, `PermissionSetUser#destroy`
+  in code, and an end date that passes. Other locked sets, and unlocked sets, behave as before.
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#every way to hold a locked rule set less is refused, and the person reads the same rows after -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#the same changes pass on a locked granting set with no rule, an inactive rule or a rule on an inactive Resource -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked rule in an unlocked set does not freeze the set's holders -->
@@ -71,13 +77,18 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set made with Resource.grant_full_access! lets its holders go -->
   <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#a field row restricts its holders when it hides or masks the field, or makes a field the model has no column for read-only -->
   <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#a Resource row on a single-table subclass restricts its holders when it grants less than every action -->
-  <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#two statements at most: the models are asked only when no rule and no hiding or masking row restricts -->
+  <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#three statements at most: the models are asked only when the first finds nothing, a mute below a base only for a subclass -->
   <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#the rules and field rows are read for the set's own Resources only -->
-  <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#a Resource on a class that shares its table restricts its holders without Read or with a read-only row on a column -->
-  <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#a class whose table has its inheritance column counts with no subclass loaded, and the sets grant_full_access! makes for it do not -->
+  <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#a Resource on a class that shares its table restricts its holders without Read or Edit or with a read-only row on a column -->
+  <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#a Resource on a single-table subclass that grants every action restricts its holders while a Muting set names the subclass -->
+  <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#under a strategy that reads a field with no row, a Resource restricts its holders while a Muting set names its class -->
+  <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#a class whose table has its inheritance column counts with no subclass loaded, a set grant_full_access! makes for it included -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set on a class that shares its table keeps its holders where its row closes what another set opens on the subclass -->
-  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set made with Resource.grant_full_access! on a class that shares its table lets its holders go -->
-  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#the refusal names the frozen holders in en, sq and mk, and the flash shows it -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set made with Resource.grant_full_access! on a class that shares its table keeps its holders, its timestamps read-only -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set on a single-table subclass that grants every action keeps its holders while a Muting set names the subclass -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#under a strategy that reads a field with no row, a locked set keeps its holders while a Muting set names its model -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#an ended assignment of a locked rule set can be removed, and the person reads the same rows -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#the refusal names the frozen holders in en, sq and mk, and the flash and the API show it -->
 - **"Remove all access" is all or nothing.** It still removes every granting assignment of the person, a locked set
   that restricts its holders included, and keeps locked Muting Permission Sets, but now in one transaction: a failure
   half-way removed some sets and left others, which could give a person back what such a set kept from them while a

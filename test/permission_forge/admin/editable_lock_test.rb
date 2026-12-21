@@ -187,7 +187,12 @@ module PermissionForge
           same: [[:change_expiry, { from: soon, to: soon }], 0] }
       end
 
+      # Under the shipped :block: the Muting sets the loop makes name the
+      # same model, which under a strategy that reads a field with no row
+      # makes every granting set beside them restrict its holders
+      # (holder_restriction_test.rb).
       test 'widens_access? counts holding a granting set less as widening only when the set restricts its holders' do
+        PermissionForge.configuration.unconfigured_field_strategy = :block
         [false, true].each do |locked|
           [false, true].each do |muting|
             RULE_STATES.each do |state|
@@ -209,6 +214,7 @@ module PermissionForge
       end
 
       test 'widening_lock asks about rules only for a locked granting set held less' do
+        PermissionForge.configuration.unconfigured_field_strategy = :block # the Muting set below names Customer
         queries = lambda do |set, change, **expiry|
           count = 0
           counter = ->(*, payload) { count += 1 unless payload[:name] == 'SCHEMA' || payload[:cached] }

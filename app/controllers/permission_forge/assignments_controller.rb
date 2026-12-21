@@ -127,7 +127,7 @@ module PermissionForge
     end
 
     def removal_refused?
-      pf_widening_refused?(pf_widening_lock(@assignment.permission_set, :revoke), return_path)
+      pf_widening_refused?(pf_widening_lock(@assignment.permission_set, :revoke, ended: @assignment.expired?), return_path)
     end
 
     def change_refused?
