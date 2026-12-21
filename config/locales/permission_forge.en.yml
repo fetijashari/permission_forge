@@ -1045,11 +1045,14 @@ en:
           counted:
             one: "%{matching} of %{total} record you can read"
             other: "%{matching} of %{total} records you can read"
+          failed: 'Not counted: the count request failed. Press Count records to try
+            again.'
           hint: Counts once, when pressed, among the records you can read.
           hints:
             all: The rule lets through every record you can read.
             none: The rule lets through none of the records you can read.
           more_than: more than %{limit}
+          pending: Counting…
           per_person: 'Depends on the person: the rule compares the current user.'
           reasons:
             custom_operator: the rule uses an operator of this application, which

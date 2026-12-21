@@ -1,4 +1,5 @@
 require_relative 'admin_test_case'
+require_relative '../rule_count_join_models'
 require 'nokogiri'
 
 module PermissionForge
@@ -37,12 +38,23 @@ module PermissionForge
 
       def status_of(doc) = doc.at_css('[data-pf-rule-count-status]')&.[]('data-pf-rule-count-status')
 
+      def reason_of(doc) = doc.at_css('[data-pf-rule-count-reason]')&.[]('data-pf-rule-count-reason')
+
+      def counted_events = AuditEvent.unscoped.where(event: 'admin.rule_match_counted')
+
       test 'off by default: no control, and the route answers as a missing page' do
         assert_equal false, PermissionForge.configuration.admin_rule_match_count
         get rules_path('/new')
         assert_response :success
         assert_nil Nokogiri::HTML(response.body).at_css('[data-pf-rule-count-button]')
 
+        assert_no_difference -> { AuditEvent.unscoped.count } do
+          assert_raises(ActionController::RoutingError) { post rules_path('/count'), params: domain_rule }
+        end
+      end
+
+      test 'off: the count route is a missing page on a locked Resource too, before the lock is asked' do
+        @resource.update_columns(is_editable: false)
         assert_no_difference -> { AuditEvent.unscoped.count } do
           assert_raises(ActionController::RoutingError) { post rules_path('/count'), params: domain_rule }
         end
@@ -56,6 +68,20 @@ module PermissionForge
         assert_equal rules_path('/count'), button['formaction']
         assert_equal 'post', button['formmethod']
         assert_equal 'Count records', button.text.strip
+      end
+
+      test 'the count panel carries what the page says while a count runs and when one fails, in the page language' do
+        PermissionForge.configuration.admin_rule_match_count = tenant_rows
+        texts = %i[en sq mk].index_with do |locale|
+          get rules_path('/new'), params: { locale: locale }
+          panel = Nokogiri::HTML(response.body).at_css('[data-pf-rule-count]')
+          %w[pending failed].map { |state| panel["data-pf-rule-count-#{state}"] }
+        end
+        expected = %i[en sq mk].index_with do |locale|
+          %w[pending failed].map { |state| I18n.t("permission_forge.permission_set_rules.builder.count.#{state}", locale: locale) }
+        end
+        assert_equal expected, texts
+        assert_equal ['Counting…', 'Not counted: the count request failed. Press Count records to try again.'], texts[:en]
       end
 
       test 'a count says N of M records you can read, with the hints for none and for every record' do
@@ -84,16 +110,15 @@ module PermissionForge
 
       test 'the reasons a count gives no number are said' do
         PermissionForge.configuration.admin_rule_match_count = tenant_rows
-        reason = ->(doc) { doc.at_css('[data-pf-rule-count-reason]')&.[]('data-pf-rule-count-reason') }
 
         masked = count(domain_rule.deep_merge(rule: { field_name: 'email', value: 'a@example.com' }))
-        assert_equal 'field_not_readable', reason.call(masked)
+        assert_equal 'field_not_readable', reason_of(masked)
         assert_includes masked.text, 'Not counted: you do not read the compared field as stored'
 
-        assert_equal 'incomplete', reason.call(count({ rule: { name: 'Probe', operator: 'equal' } }))
+        assert_equal 'incomplete', reason_of(count({ rule: { name: 'Probe', operator: 'equal' } }))
 
         PermissionForge.configuration.current_user_resolver = -> {}
-        assert_equal 'no_viewer', reason.call(count)
+        assert_equal 'no_viewer', reason_of(count)
       end
 
       test 'works as a page without JavaScript and as a fragment' do
@@ -125,10 +150,26 @@ module PermissionForge
         new_events = AuditEvent.unscoped.order(:id).offset(events).to_a
         assert_equal %w[admin.rule_match_counted], new_events.map(&:event)
         event = new_events.first
-        assert_equal({ 'model' => 'Customer', 'status' => 'counted' }, event.data.slice('model', 'status', 'reason'))
+        assert_equal({ 'model' => 'Customer', 'status' => 'counted' }, event.data, 'the Resource and the outcome, nothing else')
         assert_equal [@resource.class.name, @resource.id], [event.record_type, event.record_id.to_i]
         assert_not_includes event.to_json, 'secret-guess', 'never the rule value'
-        assert_not_includes event.data.to_json, '"0"', 'never the numbers'
+        assert_nil event.reason
+
+        count({ rule: { name: 'Probe', field_name: 'email', operator: 'equal', value: 'guess@example.com' } })
+        refused = counted_events.order(:id).last
+        assert_equal({ 'model' => 'Customer', 'status' => 'unavailable', 'reason' => 'field_not_readable' }, refused.data)
+        stored = counted_events.flat_map { |each_event| each_event.data.values }
+        assert_empty stored.grep_v(String), 'never a number'
+        assert_empty stored.grep(/guess|domain|email|Probe/), 'never a part of the rule'
+      end
+
+      test 'the count event keeps no reason typed in the builder: the count saves nothing' do
+        PermissionForge.configuration.admin_rule_match_count = tenant_rows
+        count(domain_rule.merge(reason: 'a reason for a save'))
+        count(domain_rule.merge(reason: 'a reason for a save'), fragment: false)
+
+        assert_equal [nil, nil], counted_events.order(:id).last(2).map(&:reason)
+        assert_no_match(/a reason for a save/, counted_events.map { |event| event.attributes.to_json }.join)
       end
 
       test 'with a tenant model, true is not enough and a request without a tenant gets no count' do
@@ -141,10 +182,71 @@ module PermissionForge
         PermissionForge.configuration.admin_tenantless_access = :allow
         previous = ActsAsTenant.test_tenant
         ActsAsTenant.test_tenant = nil
-        doc = count
-        assert_equal 'tenant_missing', doc.at_css('[data-pf-rule-count-reason]')['data-pf-rule-count-reason']
+        assert_equal 'tenant_missing', reason_of(count)
       ensure
         ActsAsTenant.test_tenant = previous
+      end
+
+      test 'the documented tenant lambda is not asked on a request without a tenant: no tenant, no count' do
+        calls = 0
+        PermissionForge.configuration.admin_rule_match_count = lambda { |_controller, model|
+          calls += 1
+          model.where(account_id: ActsAsTenant.current_tenant.id)
+        }
+        PermissionForge.configuration.admin_tenantless_access = :allow
+        previous = ActsAsTenant.test_tenant
+        ActsAsTenant.test_tenant = nil
+        get rules_path('/new')
+        assert Nokogiri::HTML(response.body).at_css('[data-pf-rule-count-button]'), 'the builder offers the count'
+
+        doc = count
+        assert_equal [200, 'unavailable', 'tenant_missing', 0], [response.status, status_of(doc), reason_of(doc), calls]
+      ensure
+        ActsAsTenant.test_tenant = previous
+      end
+
+      test 'the lambda is not asked for a count that is refused before any row is read' do
+        calls = 0
+        PermissionForge.configuration.admin_rule_match_count = lambda { |_controller, model|
+          calls += 1
+          model.where(account_id: ActsAsTenant.current_tenant.id)
+        }
+        PermissionForge.configuration.current_user_resolver = -> {}
+        nobody = reason_of(count)
+        bo = @bo # holds no set: reads no Customer
+        PermissionForge.configuration.current_user_resolver = -> { bo }
+        unreadable = reason_of(count)
+        ana = @ana
+        PermissionForge.configuration.current_user_resolver = -> { ana }
+        secret = reason_of(count({ rule: { name: 'Probe', field_name: 'email', operator: 'equal', value: 'a@example.com' } }))
+
+        assert_equal [%w[no_viewer not_readable field_not_readable], 0], [[nobody, unreadable, secret], calls]
+        assert_equal 'counted', status_of(count)
+        assert_equal 1, calls
+      end
+
+      # A scope bounds the counted model's rows, not those the join reads on
+      # the models along the path: rows of another tenant among them.
+      test "a join rule gives no number under the lambda: another tenant's rows on its path never tell" do
+        PermissionForge.configuration.admin_rule_match_count = tenant_rows
+        %w[id supplier_id domain].each { |name| create_resource_field(resource: @resource, name: name, label: name, read_access: true) }
+        supplier = create_resource(permission_set: @set, name: 'Supplier', read_access: true)
+        %w[id name account_id].each { |name| create_resource_field(resource: supplier, name: name, label: name, read_access: true) }
+        acme = create_supplier(name: 'Acme', account_id: ActsAsTenant.current_tenant.id)
+        Customer.where(domain: 'b.example.com').update_all(supplier_id: acme.id)
+        @ana.regenerate_permissions
+        guess = { rule: { name: 'P', path: ['customers'], field_name: 'domain', operator: 'equal', value: 'rival.example.com' } }
+        path = pf("/permission_sets/#{@set.id}/resources/Supplier/rules/count")
+        answer = lambda do
+          post path, params: guess, headers: { 'X-PF-Fragment' => '1' }
+          doc = Nokogiri::HTML(response.body)
+          [response.status, status_of(doc), reason_of(doc), doc.text.match?(/\d+ of \d+/)]
+        end
+
+        before = answer.call
+        create_customer(domain: 'rival.example.com', account_id: @other_account.id, supplier: acme) # the other tenant's row
+        assert_equal [200, 'unavailable', 'path_outside_scope', false], before
+        assert_equal before, answer.call
       end
 
       test 'without a tenant model, true counts every row of the model' do
@@ -169,7 +271,7 @@ module PermissionForge
         assert_equal [[PermissionForge::PermissionSetRulesController, Customer]], seen
 
         PermissionForge.configuration.admin_rule_match_count = ->(_controller, _model) {}
-        assert_equal 'not_counted_here', count.at_css('[data-pf-rule-count-reason]')['data-pf-rule-count-reason']
+        assert_equal 'not_counted_here', reason_of(count)
 
         PermissionForge.configuration.admin_rule_match_count = ->(_controller, _model) { Supplier.all }
         assert_raises(PermissionForge::ConfigurationError) { post rules_path('/count'), params: domain_rule }
@@ -203,9 +305,37 @@ module PermissionForge
 
         filter = count({ rule: { name: 'P', field_name: 'supplier_id', operator: 'equal', value: acme.id.to_s } })
         join = count({ rule: { name: 'P', path: ['supplier'], field_name: 'id', operator: 'equal', value: acme.id.to_s } })
-        assert_equal 'field_not_readable', filter.at_css('[data-pf-rule-count-reason]')&.[]('data-pf-rule-count-reason')
-        assert_equal 'path_not_readable', join.at_css('[data-pf-rule-count-reason]')&.[]('data-pf-rule-count-reason')
+        assert_equal 'field_not_readable', reason_of(filter)
+        assert_equal 'path_not_readable', reason_of(join)
         assert_no_match(/\d+ of \d+/, join.text)
+      end
+
+      # PfCountArchivedItem has a table of its own and inherits :coded_owner
+      # from PfCountItem: its own key decides, hidden here, read on the parent.
+      test 'a join through a key hidden on a model with a table of its own gives no number, its parent reading it' do
+        PermissionForge.configuration.tenant_model = nil
+        PermissionForge.configuration.admin_rule_match_count = true
+        fields = { 'PfCountItem' => %w[id title owner_code], 'PfCountArchivedItem' => %w[id title], 'PfCountOwner' => %w[id name code] }
+        fields.each do |model, names|
+          resource = create_resource(permission_set: @set, name: model, read_access: true)
+          names.each { |name| create_resource_field(resource: resource, name: name, label: name, read_access: true) }
+          create_resource_field(resource: resource, name: 'owner_code', label: 'Owner', read_access: false) if model == 'PfCountArchivedItem'
+        end
+        PfCountOwner.create!(name: 'Acme', code: 'AC')
+        rows = %w[AC AC GL].map { |code| PfCountArchivedItem.create!(title: 't', owner_code: code) }
+        @ana.regenerate_permissions
+        path = pf("/permission_sets/#{@set.id}/resources/PfCountArchivedItem/rules/count")
+        answer = lambda do |rule|
+          post path, params: { rule: rule }, headers: { 'X-PF-Fragment' => '1' }
+          doc = Nokogiri::HTML(response.body)
+          [response.status, status_of(doc), reason_of(doc)]
+        end
+
+        assert_equal [200, 'unavailable', 'field_not_readable'], answer.call({ name: 'P', field_name: 'owner_code', operator: 'equal', value: 'AC' })
+        join = { name: 'P', path: ['coded_owner'], field_name: 'code', operator: 'equal', value: 'AC' }
+        before = answer.call(join)
+        rows.last.update_columns(owner_code: 'AC') # a value the admin cannot read
+        assert_equal [[200, 'unavailable', 'path_not_readable']] * 2, [before, answer.call(join)]
       end
 
       test 'with the option on, no hostile shape of a parameter is a 500' do

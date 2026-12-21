@@ -3,6 +3,10 @@ module PermissionForge
   #
   # @api private
   class PermissionSetRulesController < ApplicationController
+    # The count route while the option does not offer it: a missing page,
+    # before the Resource is looked up or its lock asked (no lock refusal,
+    # no event).
+    before_action(only: :count) { pf_not_found unless rule_count_offered? }
     before_action :set_resource
     before_action :set_rule, only: %i[edit update destroy confirm_destroy toggle]
     before_action :reject_locked
@@ -53,8 +57,6 @@ module PermissionForge
     # builder is drawn again with the count. Recorded as
     # admin.rule_match_counted (Audit::AuditedViews). Changes nothing.
     def count
-      pf_not_found unless rule_count_offered?
-
       @rule = @resource.permission_set_rules.find_by(id: params[:rule_id]) if params[:rule_id].present?
       @form = PermissionForge::Admin::RuleForm.new(resource: @resource, params: rule_params, rule: @rule)
       @rule_count = count_rule

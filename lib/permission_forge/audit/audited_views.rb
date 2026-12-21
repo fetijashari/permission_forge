@@ -167,10 +167,11 @@ module PermissionForge
         end
 
         # The Resource and the outcome of a rule count, never the rule's
-        # value nor the numbers (they tell the rule's value apart).
+        # value nor the numbers (they tell the rule's value apart), nor the
+        # reason typed in the builder (the count saves nothing).
         def rule_count(controller)
           resource, result = controller.request.env.fetch(RULE_COUNT).values_at(:resource, :result)
-          { record: resource, permission_set: resource.permission_set,
+          { record: resource, permission_set: resource.permission_set, reason: false,
             data: { 'model' => resource.name, 'status' => result.status.to_s, 'reason' => result.reason&.to_s }.compact }
         end
       end

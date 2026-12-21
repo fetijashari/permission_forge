@@ -162,7 +162,8 @@
     </div>
     <%# The count of the records the rule lets through, among those the acting admin can read
         (config.admin_rule_match_count): asked only when the button is pressed, never while typing. Without JS
-        the builder comes back with the count; pf_admin.js fills the panel with the count action's fragment. %>
+        the builder comes back with the count; pf_admin.js fills the panel with the count action's fragment,
+        empties it when a value changes, and says so (the panel's texts) while a count runs or when one fails. %>
     <% if rule_count_offered? %>
       <div class="pf-panel pf-stack pf-stack--tight">
         <span class="pf-eyebrow"><%= t('.count.title') %></span>
@@ -171,7 +172,8 @@
                   formmethod="post" name="_method" value="post" aria-describedby="pf-rule-count-hint" data-pf-rule-count-button><%= t('.count.button') %></button>
           <span id="pf-rule-count-hint" class="pf-hint"><%= t('.count.hint') %></span>
         </div>
-        <div aria-live="polite" data-pf-rule-count><% if @rule_count %><%= render 'count', count: @rule_count %><% end %></div>
+        <div aria-live="polite" data-pf-rule-count data-pf-rule-count-pending="<%= t('.count.pending') %>"
+             data-pf-rule-count-failed="<%= t('.count.failed') %>"><% if @rule_count %><%= render 'count', count: @rule_count %><% end %></div>
       </div>
     <% end %>
     <%= render 'permission_forge/shared/reason_field', id: 'pf-rule-reason', value: params[:reason] %>

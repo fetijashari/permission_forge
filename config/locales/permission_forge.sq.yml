@@ -1063,11 +1063,14 @@ sq:
           counted:
             one: "%{matching} nga %{total} regjistër që mund të lexosh"
             other: "%{matching} nga %{total} regjistra që mund të lexosh"
+          failed: 'Nuk u numërua: kërkesa e numërimit dështoi. Shtyp Numëro regjistrat
+            për ta provuar sërish.'
           hint: Numëron një herë, kur e shtyp, ndër regjistrat që mund të lexosh.
           hints:
             all: Rregulli lë të kalojnë të gjithë regjistrat që mund të lexosh.
             none: Rregulli nuk lë të kalojë asnjë nga regjistrat që mund të lexosh.
           more_than: më shumë se %{limit}
+          pending: Po numërohet…
           per_person: 'Varet nga personi: rregulli krahason përdoruesin aktual.'
           reasons:
             custom_operator: rregulli përdor një operator të këtij aplikacioni, që

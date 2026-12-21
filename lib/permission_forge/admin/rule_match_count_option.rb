@@ -12,13 +12,16 @@ module PermissionForge
     # Offered for `true` without tenancy, and for a lambda. A lambda returns
     # the relation to count in, or nil ("not this model", reason
     # :not_counted_here); anything else raises ConfigurationError, and a
-    # lambda that raises fails the request: nothing is counted.
+    # lambda that raises fails the request: nothing is counted. The lambda
+    # is the service's callable `scope:`: it runs only when a count will
+    # follow, after every refusal the service can tell without it (no
+    # viewer, no tenant, no Read, a join rule: path_outside_scope, …).
     #
     # @api private
     class RuleMatchCountOption
-      # Reasons the admin adds to the service's: the lambda left the model
-      # out, or the builder holds no rule the save would accept.
-      REASONS = %i[not_counted_here incomplete].freeze
+      # The reason the admin adds to the service's: the builder holds no
+      # rule the save would accept.
+      REASONS = %i[incomplete].freeze
 
       def initialize(configuration: PermissionForge.configuration)
         @configuration = configuration
@@ -43,8 +46,7 @@ module PermissionForge
         model = PermissionForge::Operators::RuleColumn.rule_model(rule)
         return Services::RuleMatchCount.call(rule: rule, viewer: viewer) unless model && lambda?
 
-        scope = scope_for(controller, model)
-        scope ? Services::RuleMatchCount.call(rule: rule, viewer: viewer, scope: scope) : unavailable(:not_counted_here)
+        Services::RuleMatchCount.call(rule: rule, viewer: viewer, scope: -> { scope_for(controller, model) })
       end
 
       private

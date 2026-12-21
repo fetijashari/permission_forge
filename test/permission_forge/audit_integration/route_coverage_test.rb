@@ -94,8 +94,10 @@ module PermissionForge
                                                          events: %w[resource_action.destroyed] },
         'permission_forge/permission_set_rules#refresh' => { verbs: %w[POST], drive: :rule_refresh,
                                                              none: 're-renders the rule builder, saves nothing' },
-        # A read: the count of the records the rule lets through; no permission row changes.
-        'permission_forge/permission_set_rules#count' => { verbs: %w[POST], drive: :rule_count, events: %w[admin.rule_match_counted] },
+        # A read: the count of the records the rule lets through; no permission row changes. Its
+        # event keeps no reason (no_reason:).
+        'permission_forge/permission_set_rules#count' => { verbs: %w[POST], drive: :rule_count, events: %w[admin.rule_match_counted],
+                                                           no_reason: 'the count saves nothing: a reason typed is for a save' },
         'permission_forge/permission_set_rules#toggle' => { verbs: %w[PATCH], drive: :rule_toggle, events: %w[permission_set_rule.updated] },
         'permission_forge/permission_set_rules#create' => { verbs: %w[POST], drive: :rule_create, events: %w[permission_set_rule.created] },
         'permission_forge/permission_set_rules#update' => { verbs: %w[PATCH PUT], drive: :rule_update,
@@ -268,8 +270,16 @@ module PermissionForge
         label = "#{endpoint}: #{event.event} ##{event.id}"
         assert_equal expected_actor(mode), [event.actor_type, event.actor_id, event.actor_label], "#{label} actor"
         assert_equal endpoint.start_with?(API_PREFIX) ? 'api' : 'admin_ui', event.source, "#{label} source"
-        assert_equal REASON, event.reason, "#{label} reason"
+        assert_reason(endpoint, event, label)
         assert event.request_id.present?, "#{label} request id"
+      end
+
+      # The reason the request was given, on every event but one of a route
+      # whose events keep none (no_reason:).
+      def assert_reason(endpoint, event, label)
+        return assert_nil(event.reason, "#{label} keeps no reason") if ROUTES.dig(endpoint, :no_reason)
+
+        assert_equal REASON, event.reason, "#{label} reason"
       end
 
       # The reviewer / acknowledger column names the admin when the admin is
