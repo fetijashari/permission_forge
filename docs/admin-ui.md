@@ -354,6 +354,30 @@ PermissionForge.configure do |config|
 end
 ```
 
+### Counting the records a rule lets through
+
+The rule builder can count the records a rule lets through, among those the acting admin can read
+(`PermissionForge.current_user`), with `Services::RuleMatchCount`
+([Row-Level Rules](row-level-rules.md#counting-the-records-a-rule-lets-through)). It is off by default: the button is
+not drawn and the count route answers as a missing page.
+
+```ruby fragment
+PermissionForge.configure do |config|
+  # Count among every row of the model (not with tenant_model: then only a lambda turns it on)
+  config.admin_rule_match_count = true
+  # Or return the relation to count in, or nil to leave a model out
+  config.admin_rule_match_count = ->(controller, model_class) { model_class.where(account_id: Current.account.id) }
+end
+```
+
+The count runs only when **Count records** is pressed, never while the rule is typed: without JavaScript the form is
+posted and the builder comes back with the count; with it, the count panel is filled in place. It answers "N of M
+records you can read", says when the rule lets none or every one of them through, says "Depends on the person" for a
+rule that compares the current user, and says why when there is no number. Each count is two bounded queries on your
+table and is recorded as `admin.rule_match_counted`, with the Resource and the outcome, never the rule's value or the
+numbers ([Audit log](audit-log.md)). A lambda that raises fails the request; one that returns anything but a relation
+of the model or nil raises `PermissionForge::ConfigurationError`.
+
 ### People in lists and pickers
 
 ```ruby fragment

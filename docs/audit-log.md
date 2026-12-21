@@ -94,7 +94,7 @@ Housekeeping and the log's own upkeep. Written by `Audit.record`.
 | `audit.settings_observed` | `data.settings`: the ten audit options as they stood at boot (a lambda reads `set` or `unset`, never its code). Its actor is `system` with the label `boot` (a code: the admin names it in the page's language) |
 | `report.generated` | `data.task` and `data.counts` of a read-only rake task (`audit`, `audit_masks`, `stale_assignments`, `expired_assignments`) |
 
-### Admin events (6)
+### Admin events (7)
 
 Viewing, exporting and refused requests. Written by `Audit.record`.
 
@@ -106,6 +106,7 @@ Viewing, exporting and refused requests. Written by `Audit.record`.
 | `admin.auth_failed` | `data.reason` (`invalid_credentials`, `basic_auth_not_configured`, `assignment_not_authorized`, `change_not_authorized`, `audit_log_not_authorized`, `tenant_missing`), `method`, `path`, `endpoint`; for a Basic sign-in the typed username as actor label, never the password. An assignment refusal adds `hook`, `action`, `user_ids` (at most 100) and `user_count`. A change refusal (`admin_change_authorization`) adds `hook` and `action`; the record is the one changed, or for a create its class (`record_type`). `tenant_missing`: tenancy is on, the request has no current tenant and `admin_tenantless_access` is not `:allow` |
 | `api.auth_failed` | `data.reason` (`api_auth_not_configured`, `api_auth_denied`, `action_not_authorized`, `assignment_not_authorized`, `change_not_authorized`, `audit_log_not_authorized`, `stats_not_authorized`, `tenant_missing`), `hook` (the option that refused), `method`, `path`, `endpoint`; `status` for the two `api_auth` reasons; `action` for an action or change refusal; `user_ids` (at most 100) and `user_count` for an assignment refusal |
 | `admin.lock_refused` | a change refused because a record is locked (`is_editable: false`), from the admin screens or the API: `method`, `path`, `endpoint`; the event's record is the locked one, which may be the changed record itself or what holds it (its Resource, its Permission Set, or a membership's Permission Set Group). A change to a locked set's holders is refused only when it widens access: adding holders or extending/clearing end dates on a granting set, removing holders or ending them sooner on a Muting Permission Set |
+| `admin.rule_match_counted` | the rule builder counted the records a rule lets through (`config.admin_rule_match_count`): the Resource as the record and its Permission Set, `data.model`, `data.status` and, for no number, `data.reason`; never the rule's value nor the numbers |
 
 ### Runtime (access) events (10)
 

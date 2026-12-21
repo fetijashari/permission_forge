@@ -6,6 +6,44 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ## [Unreleased]
 
+### Added
+
+- **`PermissionForge::Services::RuleMatchCount` counts the records a rule lets through, under the viewer's own
+  access: "N of M records you can read".** M is the rows of `scope:` the viewer's own rules let through, N those the
+  rule also lets through, both compiled by the rule applier. Stricter than the read paths, whatever
+  `nil_user_strategy` and `no_read_access_strategy` say: no number (`:unavailable`, with the reason) without a viewer,
+  without Read on the model, for a compared field the viewer does not read as stored (hidden, masked, unconfigured and
+  blocked, also on a loaded single-table subclass), a secret column, an operator that is not built in, a join through
+  a model the viewer cannot read whole, or, with `tenant_model` set, without a `scope:` and a current tenant. A rule
+  that compares the current user is counted only for the person passed as `as:` (`:per_person` otherwise). Each count
+  stops at `limit + 1` rows (`:over_limit`) and, on PostgreSQL and MySQL, at a statement timeout (`:timeout`; the
+  previous PostgreSQL `statement_timeout` comes back) ([Row-Level Rules](docs/row-level-rules.md#counting-the-records-a-rule-lets-through)).
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a rule with matches, with none, with every readable record, and a refused rule -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#the count stops at the limit and says more than -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a rule that compares the current user is counted only for a named person -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a rule the applier cannot read counts nothing and runs no error -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#the statement timeout stops a slow count, leaves the connection usable and restores the previous timeout -->
+  <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#the answer equals what the viewer could count by reading -->
+  <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#rows and values the viewer cannot read do not change the answer -->
+  <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#no viewer, no Read, a masked or hidden field, a secret column: no number under the shipped defaults -->
+  <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#a field a loaded single-table subclass hides gives no number -->
+  <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#a join rule is counted only when every model on its path is readable and unrestricted for the viewer -->
+  <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#with a tenant model, a count needs a scope and a current tenant -->
+- **The rule builder can count the records a rule lets through, when `config.admin_rule_match_count` is set** (off by
+  default: no button, and the count route answers as a missing page). `true` counts among every row of the model; a
+  lambda `(controller, model_class)` returns the relation to count in, or nil to leave a model out; with `tenant_model`
+  set only a lambda turns it on. The count runs when **Count records** is pressed, never while typing, without
+  JavaScript too, and is recorded as the new admin event `admin.rule_match_counted` with the Resource and the outcome,
+  never the rule's value or the numbers ([Admin UI](docs/admin-ui.md#counting-the-records-a-rule-lets-through)).
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#off by default: no control, and the route answers as a missing page -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#a count says N of M records you can read, with the hints for none and for every record -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#works as a page without JavaScript and as a fragment -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the count is recorded as one event without the rule value, and nothing else changes -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#with a tenant model, true is not enough and a request without a tenant gets no count -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the rows of another tenant are never counted -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the lambda's relation is the outer bound; nil from the lambda means no count for that model -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#a lambda that raises fails the request and counts nothing -->
+
 ## [0.16.0] - 2026-12-16
 
 ### Added

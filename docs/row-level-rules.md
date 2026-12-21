@@ -565,6 +565,53 @@ A subclass on the same table (`VipCustomer < Customer`) answers to its own `Reso
 
 Field masking follows the same chain; see [Single-table inheritance in masked-attributes.md](masked-attributes.md#single-table-inheritance). A PostgreSQL RLS policy is compiled per table for the class that includes the concern: rules on a subclass's resource are enforced in the application only (see [Query scoping](query-scoping.md#level-3--database-postgres-row-level-security)).
 
+## Counting the records a rule lets through
+
+`PermissionForge::Services::RuleMatchCount` says how many records a rule lets through, among those a viewer can read:
+"N of M records you can read". M is the rows of `scope:` the viewer's own rules let through; N is those the rule also
+lets through. Both are compiled by the same applier as `find_by` and `permission_scoped`, built by the service itself
+(never through `permission_scoped` or a default scope of the gem), and counted in two statements.
+
+```ruby fragment
+result = PermissionForge::Services::RuleMatchCount.call(rule: rule, viewer: current_user,
+                                                       scope: Customer.where(account_id: Current.account.id))
+result.status    # => :counted, :over_limit, :per_person, :timeout or :unavailable
+result.matching  # => 12
+result.total     # => 340
+result.reason    # => nil, or why there is no number (:unavailable)
+```
+
+`rule` is a `PermissionSetRule`, stored or built in memory with its `resource`. A count is a value oracle (with
+`email equal 'x'`, the answer says whether some row holds that value), so the service is stricter than the read paths,
+whatever `nil_user_strategy` and `no_read_access_strategy` say. It gives no number (`:unavailable`, with the reason)
+when:
+
+- there is no viewer (`no_viewer`), or the Resource names no model with a table (`no_model`) or one without a
+  single-column primary key (`no_key`);
+- tenancy is on (`tenant_model`) and `scope:` is missing or no tenant is current (`tenant_missing`): the gem scopes its
+  own tables by tenant, not your models;
+- the viewer's entries along the model's Resource chain do not grant Read, on the model or on a loaded single-table
+  subclass of it (`not_readable`);
+- the rule uses an operator that is not built in (`custom_operator`), or compares a column that holds a secret
+  (`secret_column`);
+- the compared field is one the gem's own read would not hand the viewer as stored: hidden, masked, or unconfigured
+  under a blocking `unconfigured_field_strategy`, on its model or a loaded single-table subclass (`field_not_readable`);
+- a join rule goes through a model the viewer cannot read, or reads only through rules of their own
+  (`path_not_readable`).
+
+A rule that compares the current user has a number per person: it is counted only for the person passed as `as:`, and
+is `:per_person` without one. A rule that matches nothing (an unknown join type, a value the column cannot hold) counts
+0.
+
+Each count stops at `limit + 1` rows (default 10,000; `:over_limit`, and `result.over_limit?(result.total)` says which
+number stands for "more than"). On PostgreSQL and MySQL each statement also stops at `timeout:` seconds (default 2;
+`:timeout`): PostgreSQL sets `statement_timeout` with `SET LOCAL` in a savepoint that is rolled back, so the previous
+value comes back and an open transaction stays usable; MySQL adds a `MAX_EXECUTION_TIME` hint to the statement. SQLite
+and other databases have the row limit only.
+
+The admin's rule builder offers the count when `config.admin_rule_match_count` is set (off by default): see
+[Admin UI](admin-ui.md#counting-the-records-a-rule-lets-through).
+
 ## Nested attributes
 
 `PermitsAttributes` checks nested records against these rules too. A record in a `<association>_attributes` payload that carries an `id` is kept only when the id names a row the child model's rules let the user reach (the child includes `PermissionScopedFindable` and the id is inside `Child.permission_scoped`); otherwise the whole record is dropped, so it can neither update nor destroy a row the user may not see. A child model without the concern is left to Rails. See [Nested attributes in field-filtering.md](field-filtering.md#nested-attributes).

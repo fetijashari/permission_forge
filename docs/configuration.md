@@ -1425,6 +1425,12 @@ A value the log cannot work with is refused with `PermissionForge::Configuration
 
 **Configuration docs link.** Where the “Configuration docs” links on this page point to.
 
+#### admin_rule_match_count
+
+**Default:** `false`
+
+**Rule match count.** Whether the rule builder can count the records a rule lets through, among those the acting admin can read.
+
 ### Database & system
 
 #### table_name_prefix
