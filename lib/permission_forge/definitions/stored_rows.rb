@@ -1,0 +1,96 @@
+# frozen_string_literal: true
+
+module PermissionForge
+  module Definitions
+    # The stored rows a file is made from, or compared with: every kind of
+    # the format, read through its model — so in the current tenant only,
+    # by the models' tenant scope — one query per kind, whatever the number
+    # of rows. Values are the stored ones, typed by the column (`pluck`: no
+    # record is built, no reader of the model runs). Each row is a Hash of
+    # the format's columns plus `:id` and `:parent_id` (Symbols: never a key
+    # of a file).
+    #
+    # @api private
+    class StoredRows
+      # @return [Array<Symbol>] the kinds whose table is not there (the custom permissions table before its
+      #   migration): read as no rows
+      attr_reader :missing
+
+      # @param sets [:all, Array<String>] every set of the tenant, or the sets with these uuids
+      def initialize(sets: :all)
+        @sets = sets
+        @missing = []
+        @rows = {}
+      end
+
+      # @param kind [Format::Kind]
+      # @return [Array<Hash>] the kind's rows
+      def rows(kind)
+        @rows[kind.name] ||= read(kind)
+      end
+
+      # The uuid of each row of `kind`, by id.
+      #
+      # @param kind [Format::Kind]
+      # @return [Hash{Object => String}]
+      def uuids(kind)
+        (@uuids ||= {})[kind.name] ||= rows(kind).to_h { |row| [row[:id], row['uuid']] }
+      end
+
+      private
+
+      def read(kind)
+        scope = scope_of(kind)
+        return [] unless scope
+
+        parent = parent_column(kind)
+        scope.pluck(*[kind.model.call.primary_key, parent, *kind.column_names].compact).map do |values|
+          id, *rest = values
+          row = { id: id }
+          row[:parent_id] = rest.shift if parent
+          row.merge!(values_of(kind, rest))
+        end
+      end
+
+      # The column a row names its parent by: its set's or Resource's id, a
+      # set's group id; nil for a group.
+      def parent_column(kind) = kind.parent_column || (kind.name == :set ? 'permission_set_group_id' : nil)
+
+      def values_of(kind, values)
+        kind.columns.zip(values).to_h { |column, value| [column.name, Definitions.stored_value(value, column.type)] }
+      end
+
+      # The relation the kind's rows are read from: a subquery of its parent's,
+      # so every kind is one query and nothing is read outside the sets asked
+      # for. nil: the table is not there.
+      def scope_of(kind)
+        case kind.name
+        when :set then set_scope
+        when :group then group_scope
+        when :custom_permission then custom_permission_scope
+        else kind.model.call.where(kind.parent_column => scope_of(Format.parent_of(kind)).select(:id))
+        end
+      end
+
+      def set_scope
+        scope = PermissionSet.all
+        @sets == :all ? scope : scope.where(uuid: @sets)
+      end
+
+      def group_scope
+        return PermissionSetGroup.all if @sets == :all
+
+        PermissionSetGroup.where(id: set_scope.select(:permission_set_group_id))
+      end
+
+      def custom_permission_scope
+        unless PermissionSetCustomPermission.table?
+          @missing << :custom_permission
+          return
+        end
+
+        PermissionSetCustomPermission.where(permission_set_id: set_scope.select(:id))
+      end
+    end
+  end
+end

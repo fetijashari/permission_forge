@@ -6,6 +6,48 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ## [Unreleased]
 
+### Added
+
+- **Definitions files: the access model as one canonical JSON file.** `PermissionForge::Definitions.export` (or
+  `export(sets: [uuid, ...])`) returns a `Definitions::Document` of the groups, Permission Sets, Resources, fields,
+  actions, rules and custom permissions, each matched by uuid. `#to_json` is the file. It has sorted keys, null for
+  an empty value and rows sorted by uuid, so the same definitions give the same bytes. It never holds a database id,
+  the tenant column, authors, timestamps, acknowledgements or assignments. `checksum` is a SHA-256 over the
+  definitions: it proves the file was not changed or cut short, not who wrote it. `format_version` 1 is a contract
+  ([Definitions Files](docs/definitions.md)).
+  <!-- pin: test/permission_forge/definitions/export_test.rb#export, parse, export again gives the same bytes -->
+  <!-- pin: test/permission_forge/definitions/export_test.rb#the bytes do not depend on row order -->
+  <!-- pin: test/permission_forge/definitions/export_test.rb#a file is canonical JSON: sorted keys, null for an empty value, rows by uuid, one line -->
+  <!-- pin: test/permission_forge/definitions/export_test.rb#the checksum is a SHA-256 over the canonical definitions -->
+  <!-- pin: test/permission_forge/definitions/export_test.rb#every column of the seven tables is placed: exported or named as left out -->
+  <!-- pin: test/permission_forge/definitions/export_test.rb#no id, tenant, author, timestamp, acknowledgement, assignment or membership is in a file -->
+  <!-- pin: test/permission_forge/definitions/export_test.rb#an export of chosen sets holds those sets and only their groups -->
+  <!-- pin: test/permission_forge/definitions/table_prefix_test.rb#with a table prefix, export and plan read the prefixed tables -->
+- **`PermissionForge::Definitions.parse` reads a file strictly.** It parses plain JSON: no object is created from
+  it, no Symbol from its keys and no constant is looked up. It refuses a file over 32 MiB before parsing it, and
+  refuses invalid UTF-8, deep nesting, a key written twice, an unknown or missing key, a wrong type, a string longer
+  than its column, a duplicate uuid or name, a set naming a group the file does not hold, and a checksum that does
+  not match. Every refusal raises `Definitions::InvalidDocument` with a `code` and the `path` of the problem.
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a document over the size cap is refused before it is parsed -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#an unknown key is refused, at every level -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a duplicate uuid is refused -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#a checksum that does not match is refused -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#parsed with plain JSON: no object is created from the document and no symbol from its keys -->
+  <!-- pin: test/permission_forge/security/definitions_parse_test.rb#whatever a file holds, parse raises InvalidDocument and nothing else -->
+- **`PermissionForge::Definitions.plan` is the dry run.** It compares a Document with the stored definitions by
+  uuid and returns a `Definitions::Plan` with one entry per record: `:added`, `:changed` (each column as
+  `[stored, in the file]`), `:unchanged`, `:absent`, or `:conflict` for a uuid stored under another parent. It reads
+  one query per kind and writes nothing. With a tenant model, `export` and `plan` see the current tenant only and
+  raise `Definitions::TenantRequired` without one. A uuid of another tenant plans exactly as one that exists
+  nowhere.
+  <!-- pin: test/permission_forge/definitions/plan_test.rb#the dry run lists what is added, what changed in which columns, and what is here but not in the file -->
+  <!-- pin: test/permission_forge/definitions/plan_test.rb#a uuid stored under another parent is a conflict, never a move -->
+  <!-- pin: test/permission_forge/definitions/plan_test.rb#the dry run writes nothing -->
+  <!-- pin: test/permission_forge/definitions/plan_test.rb#the dry run reads one query per kind, whatever the number of rows -->
+  <!-- pin: test/permission_forge/definitions/plan_test.rb#a uuid of another tenant plans exactly as a uuid that exists nowhere -->
+  <!-- pin: test/permission_forge/definitions/export_test.rb#with a tenant model and no current tenant, export and plan are refused -->
+  <!-- pin: test/permission_forge/definitions/export_test.rb#an export holds only the current tenant's rows -->
+
 ## [0.16.0] - 2026-12-16
 
 ### Added

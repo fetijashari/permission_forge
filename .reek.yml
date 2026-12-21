@@ -149,6 +149,13 @@ detectors:
       - PermissionForge::Audit::RuntimeEmission
       - PermissionForge::Audit::Subscribers::LegacyHooks::FieldFiltered
       - PermissionForge::Audit::Subscribers::LegacyHooks::RuleBypass
+      # Definitions files: value equality compares the other document's
+      # checksum and definitions; the parser and planner read the record or
+      # the format entry they are given
+      - PermissionForge::Definitions::Document#==
+      - PermissionForge::Definitions::Parser#check_unique_name
+      - PermissionForge::Definitions::Parser#reference
+      - PermissionForge::Definitions::Planner#listed_absent?
 
   # Tuned: Service objects with private utility methods are fine
   # Helpers are modules included into views — they don't use instance state by design
@@ -238,6 +245,11 @@ detectors:
       - PermissionForge::ConditionsHelper
       # One function per operator shape (SHAPES, dispatched by name): (value, target)
       - PermissionForge::Operators::ValueTyping
+      # Each check of a definitions file takes the format entry and the
+      # path it reports a refusal at: (kind, path), (path, value)
+      - PermissionForge::Definitions::Parser
+      # Each plan entry is built for a kind under a parent: (kind, parent_uuid)
+      - PermissionForge::Definitions::Planner
 
   # Tuned: Operator strategies require (query, col, rule, val) by design
   LongParameterList:
@@ -305,6 +317,18 @@ detectors:
       - PermissionForge::Audit::Runtime
       - PermissionForge::Audit::RuntimeEmission
       - PermissionForge::Audit::Subscribers::LegacyHooks::FieldFiltered
+      # Definitions file checks: what is checked (kind, column, value) plus
+      # the path a refusal names; a plan entry: one parameter per field
+      - PermissionForge::Definitions::Parser#check_unique_name
+      - PermissionForge::Definitions::Parser#string
+      - PermissionForge::Definitions::Parser#value
+      - PermissionForge::Definitions::Planner#build
+
+  # Definitions parser: JSON.parse's object_class must be a Hash; the
+  # subclass only refuses a key it already holds
+  SubclassedFromCoreClass:
+    exclude:
+      - PermissionForge::Definitions::Parser::StrictObject
 
   # Tuned: Nested iterators in collection processing are fine up to 2 levels
   NestedIterators:
