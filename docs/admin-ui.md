@@ -372,18 +372,25 @@ end
 
 `true` counts among every row of the model, its default scopes kept. Use the lambda when your application narrows
 these rows per request in any other way (a scope in your controllers, not a default scope): the gem cannot see that.
-With `tenant_model` set, the lambda is required, and the relation it returns is the outer bound of every count: the gem
-asks for a current tenant but cannot check that the relation holds only that tenant's rows, so return them (as above),
-never `model_class.all`. A relation with a limit, an offset, a group, a having or a distinct gives no number.
+With `tenant_model` set, the lambda is required: the gem asks for a current tenant but cannot check that the relation
+holds only that tenant's rows, so return them (as above), never `model_class.all`. The relation bounds the rows of the
+rule's model only, not the rows a join rule reads on the models along its path, so under a lambda a join rule gives no
+number (`path_outside_scope`); with `true` it is counted. The lambda is asked at most once per count, and only when a
+count follows: never for a count refused without it (no acting admin, no current tenant, no Read on the model, a join
+rule, …). A relation with a limit, an offset, a group, a having, a distinct, a lock, or a FROM or a WITH of its own
+gives no number.
 
 The count runs only when **Count records** is pressed, never while the rule is typed: without JavaScript the form is
 posted and the builder comes back with the count; with it, the count panel is filled in place. It answers "N of M
 records you can read", says when the rule lets none or every one of them through, says "Depends on the person" for a
-rule that compares the current user, and says why when there is no number. Each count is two bounded queries on your
-table and is recorded as `admin.rule_match_counted`, with the Resource and the outcome, never the rule's value or the
-numbers ([Audit log](audit-log.md)). A lambda that raises fails the request; one that returns anything but a relation
+rule that compares the current user, and says why when there is no number. With JavaScript the panel only ever shows
+the number of the rule on screen: it says "Counting…" while a count runs, is emptied when a value of the rule changes,
+and says the count failed when its request does (an error, a redirect such as a locked Resource or an expired session,
+no answer). Each count is two bounded queries on your table and is recorded as `admin.rule_match_counted`, with the
+Resource and the outcome, never the rule's value, the numbers or a reason typed in the builder (the count saves
+nothing) ([Audit log](audit-log.md)). A lambda that raises fails the request; one that returns anything but a relation
 of the model or nil raises `PermissionForge::ConfigurationError`. On a locked Resource the count is refused like the
-builder's other routes (`admin.lock_refused`).
+builder's other routes (`admin.lock_refused`); with the option off the count route is a missing page there too.
 
 ### People in lists and pickers
 

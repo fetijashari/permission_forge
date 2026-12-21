@@ -581,30 +581,43 @@ result.total     # => 340
 result.reason    # => nil, or why there is no number (:unavailable)
 ```
 
-`rule` is a `PermissionSetRule`, stored or built in memory with its `resource`. A count is a value oracle (with
-`email equal 'x'`, the answer says whether some row holds that value), so the service is stricter than the read paths,
-whatever `nil_user_strategy` and `no_read_access_strategy` say. It gives no number (`:unavailable`, with the reason)
-when:
+`rule` is a `PermissionSetRule`, stored or built in memory with its `resource`. `scope:` is a relation of the rule's
+model, or a callable that returns one (or nil: no count, `not_counted_here`); the service calls it once, and only when
+a count follows every check below, so a callable that reads the current tenant is never called without one. A count
+is a value oracle (with `email equal 'x'`, the answer says whether some row holds that value), so the service is
+stricter than the read paths, whatever `nil_user_strategy` and `no_read_access_strategy` say. It gives no number
+(`:unavailable`, with the reason) when:
 
-- there is no viewer (`no_viewer`), or the Resource names no model with a table (`no_model`) or one without a
-  single-column primary key (`no_key`);
+- there is no viewer, or the viewer's `permissions_hash` is no Hash (`no_viewer`), or the Resource names no model with
+  a table (`no_model`) or one without a single-column primary key (`no_key`);
 - tenancy is on (`tenant_model`) and `scope:` is missing or no tenant is current (`tenant_missing`): the gem scopes its
   own tables by tenant, not your models. The service cannot tell whether `scope:` holds only the current tenant's rows:
-  the relation you pass is the outer bound, and yours to get right;
-- `scope:` has a limit, an offset, a group, a having or a distinct (`scope_not_plain`): its rows would not be one set
-  that both numbers are of;
+  the relation you pass bounds the rule's model, and is yours to get right;
+- `scope:`, or the model's default scope, has a limit, an offset, a group, a having, a distinct, a lock, or a FROM or a
+  WITH of its own (`scope_not_plain`): its rows would not be one set that both numbers are of;
 - the viewer's entries along the model's Resource chain do not grant Read, on the model or on a loaded single-table
   subclass of it (`not_readable`);
-- the rule uses an operator that is not built in (`custom_operator`), or compares a column that holds a secret
-  (`secret_column`);
-- the compared field is one the gem's own read would not hand the viewer as stored: hidden, masked, or unconfigured
-  under a blocking `unconfigured_field_strategy`, on its model or a loaded single-table subclass (`field_not_readable`);
+- the rule uses an operator that is not built in, or a built-in one whose strategy your application replaced in
+  `Operators::Registry` (`custom_operator`), or compares a column that holds a secret (`secret_column`);
+- a join rule is counted in a `scope:` (`path_outside_scope`): the scope bounds the rows of the rule's model, not the
+  rows the join reads on the models along its path (another tenant's, for one), and those would tell the numbers
+  apart. A join rule is counted without a `scope:` only, so with tenancy off;
+- the compared field is one the gem's own read would not hand the viewer as stored: hidden, masked, unconfigured under a
+  blocking `unconfigured_field_strategy`, or a column the model ignores (`ignored_columns`: no read hands it over), on
+  its model or a loaded single-table subclass; or its name is qualified with a schema (or a database) its model's table
+  is not named with (`table_name`), since the database compares the name as written (`field_not_readable`);
 - a join rule compares something the viewer cannot read whole (`path_not_readable`): a model on the path, a
   `:through` model included, the viewer cannot read or reads only through rules of their own; a key or type column the
-  join compares, on either side, that the viewer does not read as stored; an association with a scope of its own; a
-  default scope of a joined model that does more than match such columns to values (`where(column: value)` or a list
-  of values; not a join, a condition written in SQL, `or` or `not`); or a link that cannot be judged (a composite or
-  polymorphic key).
+  join compares, on either side, that the viewer does not read as stored (the owner's side is judged on the model the
+  path is followed from, never on the class that declared the association, such as an abstract parent or a parent with
+  a table of its own); an association with a scope of its own, or a `:through` whose source or through association has
+  one (or a `source_type`); a default scope of a joined model that does more than match such columns to values
+  (`where(column: value)` or a list of values; not a join, a condition written in SQL, `or` or `not`), or that raises
+  when it is built; a `has_and_belongs_to_many` path, which Rails joins through a class of its own making
+  (`HABTM_<Association>`), not a model your Permission Sets give access to (a `has_many :through` with a join model of
+  your own can be counted); or a link that cannot be judged (a composite or polymorphic key). A joined single-table
+  subclass is found by its type column, which the join compares too: it is counted when the viewer reads that column as
+  stored, and refused when it is hidden.
 
 What the viewer reads as stored is the attribute guard's own decision (the field passes, or an unconfigured field the
 unconfigured strategy hands back as it is), never the value a mask strategy happens to return.
@@ -615,11 +628,15 @@ column to compare). A rule that matches nothing (an unknown join type, a value t
 
 Each count stops at `limit + 1` counted rows (default 10,000; `:over_limit`, and `result.over_limit?(result.total)`
 says which number stands for "more than"). The limit bounds what is counted, not what the database reads to find it:
-the rule's own condition is checked over the whole table, so an index on the compared column is yours to add. On
-PostgreSQL and MySQL each statement also stops at `timeout:` seconds (default 2; `:timeout`): PostgreSQL sets
-`statement_timeout` with `SET LOCAL` in a savepoint that is rolled back, so the previous value comes back and an open
-transaction stays usable; MySQL adds a `MAX_EXECUTION_TIME` hint to the statement. MariaDB ignores that hint, so it,
-SQLite and other databases have the row limit only.
+the rule's own condition is checked over the whole table, so an index on the compared column is yours to add, and how
+long a count takes (and so `:timeout` rather than a number) can depend on rows outside `scope:` and outside the
+viewer's rules. On PostgreSQL and MySQL each statement also stops at `timeout:` seconds (default 2; `:timeout`), never
+later than a limit the database already holds (PostgreSQL's `statement_timeout`, MySQL's `max_execution_time`):
+PostgreSQL sets `statement_timeout` with `SET LOCAL` in a savepoint that is rolled back, so the previous value comes
+back and an open transaction stays usable; MySQL adds a `MAX_EXECUTION_TIME` hint to the statement. MariaDB ignores
+that hint, so it, SQLite and other databases have the row limit only. `limit:` is an Integer from 1 to 2⁶³ − 2 and
+`timeout:` a number of seconds above 0 and at most 2,147,483, or nil (no timeout of the count's own); another value,
+an `as:` without an `id`, and a `scope:` that is neither a relation of the model nor a callable raise `ArgumentError`.
 
 The admin's rule builder offers the count when `config.admin_rule_match_count` is set (off by default): see
 [Admin UI](admin-ui.md#counting-the-records-a-rule-lets-through).
