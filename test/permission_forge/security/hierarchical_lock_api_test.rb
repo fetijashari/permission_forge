@@ -91,7 +91,9 @@ module PermissionForge
       end
 
       test 'holders can be revoked from a locked set that restricts nothing (revocation narrows access)' do
-        @rule.update!(is_active: false) # an active rule keeps the holders (locked_rule_set_holders_test.rb)
+        # An active rule, or a field row less than a full grant, keeps the holders (locked_rule_set_holders_test.rb).
+        @rule.update!(is_active: false)
+        @field.update!(edit_access: true)
         lock(@set)
         other = create_user
         create_permission_set_user(user: other, permission_set: @set)

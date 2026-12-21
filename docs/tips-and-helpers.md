@@ -102,7 +102,7 @@ end
 
 ### Pattern: Seed Permissions
 
-Create a rake task or seed file for your default permission sets. `is_editable = false` locks the set in the admin and the admin API. Locking freezes what the set gives; changes to who holds it pass only when they narrow access: holders of a granting set can still be removed and their end dates shortened (for a Muting Permission Set it is the other way round: holders can be added and kept longer). A locked granting set with an active record rule keeps its holders both ways, because leaving it would lift the rule for whoever keeps Read through another set: unlock it to change who holds it, or use "Remove all access" to offboard a person. Not gated by the lock: an end date that passes, consent withdrawal and erasure.
+Create a rake task or seed file for your default permission sets. `is_editable = false` locks the set in the admin and the admin API. Locking freezes what the set gives; changes to who holds it pass only when they narrow access: holders of a granting set can still be removed and their end dates shortened (for a Muting Permission Set it is the other way round: holders can be added and kept longer). A locked granting set with an active record rule, or an active field row that hides a field, masks it or makes it read-only, keeps its holders both ways, because leaving it would lift that rule or field row for whoever keeps access through another set: unlock it to change who holds it, or use "Remove all access" to offboard a person. Not gated by the lock: an end date that passes, consent withdrawal and erasure.
 
 ```ruby fragment
 # db/seeds/permissions.rb

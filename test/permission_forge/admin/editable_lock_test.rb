@@ -7,11 +7,12 @@ module PermissionForge
     class EditableLockTest < ActiveSupport::TestCase
       setup do
         @set = create_permission_set
-        @resource = create_resource(permission_set: @set)
-        @field = create_resource_field(resource: @resource, name: 'email')
-        # Inactive: a locked set with an active rule freezes its holders both
-        # ways (see the restricts-its-holders tests below); these tests are
-        # about the direction alone.
+        @resource = create_resource(permission_set: @set, edit_access: true)
+        # A full grant of the field, and an inactive rule: a locked set with an
+        # active rule, or a field row less than a full grant, freezes its
+        # holders both ways (see the restricts-its-holders tests below); these
+        # tests are about the direction alone.
+        @field = create_resource_field(resource: @resource, name: 'email', edit_access: true)
         @rule = create_permission_set_rule(permission_set: @set, resource: @resource, is_active: false)
         @group = create_permission_set_group
       end
@@ -227,6 +228,47 @@ module PermissionForge
         PermissionForge::PermissionSetRule.where(permission_set_id: locked.id).find_each { |rule| rule.update!(is_active: false) }
         assert_equal locked, EditableLock.widening_lock(locked, :revoke), 'the answer is kept for the instance'
         assert_nil EditableLock.widening_lock(locked.reload, :revoke), 'reload forgets it'
+      end
+
+      # A locked granting set with no rule and one field row on its Customer Resource.
+      # `written:` is stored past the validations (as by another application).
+      def set_with_field(resource_active: true, written: {}, **row)
+        set = create_permission_set(name: "Field #{SecureRandom.hex(3)}")
+        resource = create_resource(permission_set: set, read_access: true, edit_access: true)
+        field = create_resource_field(resource: resource, name: 'email', label: 'Email', **row)
+        field.update_columns(written) if written.any?
+        resource.update!(is_active: false) unless resource_active
+        set.update!(is_editable: false)
+        PermissionForge::PermissionSet.find(set.id)
+      end
+
+      test 'restricts_holders? counts a field row less than a plain full grant, in the same one query' do
+        restricting = {
+          'Hidden' => { read_access: false, edit_access: false },
+          'Hidden, with Edit written past the validations' => { read_access: false, written: { edit_access: true } },
+          'read-only' => { read_access: true, edit_access: false },
+          'masked' => { read_access: true, edit_access: true, mask_access: true },
+          'masked, any strategy' => { read_access: true, edit_access: true, mask_access: true, mask_strategy: 'email' }
+        }
+        granting = {
+          'Edit, unmasked' => { read_access: true, edit_access: true, mask_access: false },
+          'Edit, another strategy unused' => { read_access: true, edit_access: true, mask_access: false, mask_strategy: 'email' },
+          'an inactive Hidden row' => { read_access: false, is_active: false },
+          'a Hidden row on an inactive Resource' => { read_access: false, resource_active: false }
+        }
+        { true => restricting, false => granting }.each do |restricts, rows|
+          rows.each do |name, row|
+            set = set_with_field(**row)
+            count = 0
+            counter = ->(*, payload) { count += 1 unless payload[:name] == 'SCHEMA' || payload[:cached] }
+            ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') do
+              assert_equal restricts, EditableLock.restricts_holders?(set), name
+            end
+            assert_equal 1, count, "#{name}: one query"
+            lock = EditableLock.widening_lock(set, :revoke)
+            restricts ? assert_equal(set, lock, name) : assert_nil(lock, name)
+          end
+        end
       end
 
       test 'the kept answer: a copy forgets it, and a Muting Permission Set asked directly restricts nothing' do

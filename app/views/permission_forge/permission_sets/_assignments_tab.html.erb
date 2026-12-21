@@ -1,6 +1,6 @@
 <% back = permission_forge.permission_set_path(set, tab: 'assignments') %>
 <% creations = pf_audit_creations(@assignments) %>
-<%# Removing holders: refused on a locked Muting Permission Set and on a locked set whose record rules restrict its holders (EditableLock.permits?). %>
+<%# Removing holders: refused on a locked Muting Permission Set and on a locked set whose record rules or field rows restrict its holders (EditableLock.permits?). %>
 <% revoking = PermissionForge::Admin::EditableLock.permits?(set, :revoke) %>
 <div class="pf-stack pf-stack--loose" data-pf-bulk>
   <div class="pf-row pf-row--between">

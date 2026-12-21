@@ -227,12 +227,17 @@ module PermissionForge
          "/assignments/new?user_id=#{user.id}&permission_set_id=#{@set.id}", (remove ? "/assignments/#{@assignment.id}/remove" : nil)].compact
       end
 
+      # The lock's question is one EXISTS over the set's Resources, with their
+      # rules and field rows (SELECT 1 AS one ... LIMIT 1).
+      def holder_restriction_query?(sql)
+        tables = [PermissionForge::PermissionSetRule, PermissionForge::ResourceField].map(&:table_name)
+        sql.match?(/SELECT 1 AS one FROM\W+#{Regexp.escape(PermissionForge::Resource.table_name)}\W/i) &&
+          tables.all? { |table| sql.match?(/\W#{Regexp.escape(table)}\W/i) }
+      end
+
       def holder_rule_queries(path)
-        rules = PermissionForge::PermissionSetRule.table_name
         count = 0
-        # The lock's question is an EXISTS over the rules (SELECT 1 AS one ... LIMIT 1).
-        asks = /SELECT 1 AS one FROM\W+#{Regexp.escape(rules)}\W/i
-        counter = ->(*, payload) { count += 1 if payload[:sql].to_s.match?(asks) }
+        counter = ->(*, payload) { count += 1 if holder_restriction_query?(payload[:sql].to_s) }
         ActiveSupport::Notifications.subscribed(counter, 'sql.active_record') { get path }
         assert_response :success
         count
@@ -248,7 +253,10 @@ module PermissionForge
       end
 
       test 'a locked Permission Set offers no change to what it holds, only duplicate, review and narrowing' do
-        @rule.update!(is_active: false) # an active rule freezes the holders both ways (the next fixture)
+        # An active rule, or a field row less than a full grant (the masked
+        # email), freezes the holders both ways (the next fixture).
+        @rule.update!(is_active: false)
+        @email.update!(edit_access: true, mask_access: false)
         @set.update!(is_editable: false)
         @assignment.update!(expires_at: 3.days.from_now.end_of_day)
 
@@ -274,8 +282,8 @@ module PermissionForge
         assert_select "form[action='#{pf("/permission_sets/#{@set.id}/bulk_assignment/revoke")}']", count: 0, message: 'no bulk revoke'
       end
 
-      # The question "does this set restrict its holders" (its rules) is one
-      # query per set, asked only for a locked granting set.
+      # The question "does this set restrict its holders" (its rules and its
+      # field rows) is one query per set, asked only for a locked granting set.
       test 'a set\'s Assignments tab asks about its rules once, however many holders it lists' do
         page = pf("/permission_sets/#{@set.id}?tab=assignments")
         assert_equal 0, holder_rule_queries(page), 'an unlocked set asks nothing'

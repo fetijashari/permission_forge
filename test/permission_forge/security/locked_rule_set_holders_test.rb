@@ -2,6 +2,7 @@
 
 require 'test_helper'
 require_relative 'shipped_api_authorization'
+require_relative '../virtual_field_models'
 
 module PermissionForge
   module Security
@@ -231,6 +232,133 @@ module PermissionForge
         assert_equal [@open.id], rows_for(person)
       ensure
         PermissionForge::PermissionSetUser.send(:remove_method, :destroy!) if PermissionForge::PermissionSetUser.method_defined?(:destroy!, false)
+      end
+
+      # A field row restricts the person as a rule does: the merged answer of
+      # a field is read and edit OR-ed, the mask AND-ed with the first
+      # masking row's strategy, and a row in any set replaces a declared
+      # extra field's implicit grant (ExtraFieldDefaults). A locked granting
+      # set with no rule, Read and Edit on `model` and one field row `field`.
+      def field_set(model, field, resource_active: true, **row)
+        set = create_permission_set(name: "Fields #{model} #{SecureRandom.hex(2)}")
+        resource = create_resource(permission_set: set, name: model, read_access: true, edit_access: true)
+        create_resource_field(resource: resource, name: field, label: field.humanize, **row)
+        resource.update!(is_active: false) unless resource_active
+        set.update!(is_editable: false)
+        set
+      end
+
+      # A person who holds `set`, then `other` (the older set's mask strategy wins).
+      def field_holder_of(set, other)
+        person = create_user(name: 'Pat Person')
+        assignment = create_permission_set_user(user: person, permission_set: set)
+        create_permission_set_user(user: person, permission_set: other)
+        [person, assignment]
+      end
+
+      # A granting set with Read and Edit on `model`, and the given field row if any.
+      def other_set(model, field = nil, **row)
+        set = create_permission_set(name: "Other #{model} #{SecureRandom.hex(2)}")
+        resource = create_resource(permission_set: set, name: model, read_access: true, edit_access: true)
+        create_resource_field(resource: resource, name: field, label: field.humanize, **row) if field
+        set
+      end
+
+      # The person's merged entry for the field, through a fresh instance.
+      def field_entry(person, model, field)
+        User.find(person.id).permissions_hash.dig(:permissions, :resources, model.to_sym, :fields, field.to_sym)
+      end
+
+      def remove_holder(way, assignment, set)
+        if api?(way)
+          delete "#{ROOT}/api/permission_sets/#{set.uuid}/users/#{assignment.uuid}"
+        else
+          delete "#{ROOT}/assignments/#{assignment.id}"
+        end
+      end
+
+      # Removing the holder through the admin and the API is refused, and the
+      # person's field answer is the same after.
+      def assert_field_frozen(model, field, setup)
+        %w[Remove API].each do |way|
+          set, other = setup.call
+          person, assignment = field_holder_of(set, other)
+          before = field_entry(person, model, field)
+          yield before, way
+
+          remove_holder(way, assignment, set)
+
+          assert_refused(way, set)
+          assert PermissionForge::PermissionSetUser.exists?(assignment.id), "#{way}: the assignment stays"
+          assert_equal before, field_entry(person, model, field), "#{way}: the field answer stays"
+        end
+      end
+
+      test 'a locked set that hides a declared extra field keeps its holders, and the field stays hidden' do
+        assert_equal :grant, PermissionForge.configuration.extra_fields_default_access.to_sym
+        setup = lambda do
+          [field_set('PfVirtualAccount', 'full_address', read_access: false, edit_access: false), other_set('PfVirtualAccount')]
+        end
+
+        assert_field_frozen('PfVirtualAccount', 'full_address', setup) do |before, way|
+          assert_equal false, before[:read_access], "#{way}: the locked set hides the field"
+        end
+      end
+
+      test 'a locked set whose masked field decides the mask strategy keeps its holders' do
+        setup = lambda do
+          [field_set('Customer', 'email', read_access: true, edit_access: true, mask_access: true, mask_strategy: 'full'),
+           other_set('Customer', 'email', read_access: true, edit_access: true, mask_access: true, mask_strategy: 'email')]
+        end
+
+        assert_field_frozen('Customer', 'email', setup) do |before, way|
+          assert_equal [true, 'full'], before.values_at(:mask_access, :mask_strategy), "#{way}: the locked set's strategy"
+        end
+      end
+
+      test 'a locked set that makes a declared extra field read-only keeps its holders' do
+        setup = lambda do
+          [field_set('PfVirtualAccount', 'full_address', read_access: true, edit_access: false), other_set('PfVirtualAccount')]
+        end
+
+        assert_field_frozen('PfVirtualAccount', 'full_address', setup) do |before, way|
+          assert_equal [true, false], before.values_at(:read_access, :edit_access), "#{way}: readable, not editable"
+        end
+      end
+
+      test 'a locked set whose field rows only grant, or whose hiding row is inactive or on an inactive Resource, lets its holders go' do
+        cases = {
+          'Edit, unmasked' => -> { field_set('Customer', 'email', read_access: true, edit_access: true, mask_access: false) },
+          'Edit on an extra field' => -> { field_set('PfVirtualAccount', 'full_address', read_access: true, edit_access: true) },
+          'an inactive Hidden row' => -> { field_set('PfVirtualAccount', 'full_address', read_access: false, is_active: false) },
+          'a Hidden row on an inactive Resource' => lambda {
+            field_set('PfVirtualAccount', 'full_address', read_access: false, resource_active: false)
+          }
+        }
+        cases.each do |name, build|
+          %w[Remove API].each do |way|
+            set = build.call
+            _person, assignment = field_holder_of(set, other_set('Customer'))
+
+            remove_holder(way, assignment, set)
+
+            assert_equal 0, lock_refusals(set), "#{name}: #{way}"
+            assert_not PermissionForge::PermissionSetUser.exists?(assignment.id), "#{name}: #{way}: removed"
+          end
+        end
+      end
+
+      test 'Remove all access removes a locked set that hides or masks a field with every other granting set' do
+        hiding = field_set('PfVirtualAccount', 'full_address', read_access: false, edit_access: false)
+        masking = field_set('Customer', 'email', read_access: true, mask_access: true)
+        person, = field_holder_of(hiding, masking)
+        create_permission_set_user(user: person, permission_set: @reader)
+
+        delete "#{ROOT}/people/#{person.id}/remove_all"
+
+        assert_response :redirect
+        assert_equal 0, lock_refusals(hiding) + lock_refusals(masking)
+        assert_not PermissionForge::PermissionSetUser.exists?(user_id: person.id)
       end
 
       test 'the refusal names the frozen holders in en, sq and mk, and the flash shows it' do

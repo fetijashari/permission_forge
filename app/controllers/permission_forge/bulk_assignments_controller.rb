@@ -13,7 +13,8 @@ module PermissionForge
     before_action :set_permission_set
     # A locked set refuses what widens access (EditableLock.widening_lock):
     # new holders of a granting set, removing holders of a Muting one or of
-    # a granting one that restricts its holders with a record rule.
+    # a granting one that restricts its holders with a record rule or a
+    # field row.
     before_action :widening_grant_refused?, only: %i[new preview create]
     before_action :widening_revoke_refused?, only: %i[confirm_revoke revoke]
 

@@ -17,8 +17,8 @@ module PermissionForge
     before_action :set_assignment, only: %i[update destroy confirm_destroy keep]
     before_action :change_refused?, only: CHANGE_ACTIONS.keys # redirects when refused
     # Removing a holder of a locked Muting Permission Set, or of a locked
-    # granting set that restricts its holders with a record rule, gives
-    # access back.
+    # granting set that restricts its holders (a record rule or a field
+    # row), gives access back.
     before_action :removal_refused?, only: %i[confirm_destroy destroy] # redirects when refused
 
     def new
@@ -93,7 +93,7 @@ module PermissionForge
     # Undo for "Assign": removes the assignments just created (narrows
     # access, so also from a granting set locked since; a locked Muting
     # Permission Set, and a locked set that restricts its holders with a
-    # record rule, keep their holders).
+    # record rule or a field row, keep their holders).
     def undo
       assignments = undo_assignments
       return if undo_refused?(assignments)

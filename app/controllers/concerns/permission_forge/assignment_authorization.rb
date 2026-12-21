@@ -65,7 +65,8 @@ module PermissionForge
 
     # The locked set that refuses a change to its holders because the change
     # widens access — adding to a granting set, removing from a Muting one or
-    # from a granting one that restricts its holders with a record rule, an
+    # from a granting one that restricts its holders (a record rule or a
+    # field row), an
     # end date moved the matching way (Admin::EditableLock.widening_lock);
     # nil when the change may go ahead.
     #
