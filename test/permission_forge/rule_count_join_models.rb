@@ -152,9 +152,16 @@ end
 
 class PfCountPage < ApplicationRecord; end
 
+# A link on two columns: Rails 7.2 takes the key lists as foreign_key and
+# primary_key, Rails 7.1 only as query_constraints on both sides.
 class PfCountVersion < ApplicationRecord
-  has_many :pages, class_name: 'PfCountPage', foreign_key: %i[doc_ref version_number], primary_key: %i[pf_count_doc_id number],
-                   inverse_of: false
+  if ActiveRecord.gem_version >= Gem::Version.new('7.2')
+    has_many :pages, class_name: 'PfCountPage', foreign_key: %i[doc_ref version_number], primary_key: %i[pf_count_doc_id number],
+                     inverse_of: false
+  else
+    query_constraints :pf_count_doc_id, :number
+    has_many :pages, class_name: 'PfCountPage', query_constraints: %i[doc_ref version_number], inverse_of: false
+  end
 end
 
 class PfCountDoc < ApplicationRecord
