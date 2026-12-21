@@ -192,5 +192,13 @@ module PermissionForge
       value = pf_rule_valueless?(rule) ? nil : pf_rule_value_text(rule)
       [field, pf_operator_label(rule.operator), value].compact.join(' ')
     end
+
+    # One number of a rule's count (Services::RuleMatchCount::Result): the
+    # number, or "more than <limit>" for one past the limit.
+    def pf_rule_count_number(count, number)
+      return number.to_s unless count.over_limit?(number)
+
+      t('permission_forge.permission_set_rules.builder.count.more_than', limit: count.limit)
+    end
   end
 end

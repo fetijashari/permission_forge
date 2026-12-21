@@ -458,6 +458,33 @@
     on(type, PREVIEW_INPUTS, function (e, el) { previewHandler(el.form); });
   });
 
+  /* --------------------------------------------- rule builder count */
+  // The count of the records the rule lets through is asked only when its
+  // button is pressed, never while typing: the form is posted to the
+  // button's formaction (the count action) and its fragment fills the count
+  // panel. An answer that is no fragment leaves the panel as it is. Without
+  // JS the button submits the form and the builder comes back with the count.
+  let countRequest = null;
+  on('click', 'button[data-pf-rule-count-button]', function (e, btn) {
+    const form = btn.form;
+    const panel = form && $('[data-pf-rule-count]', form);
+    if (!panel) return;
+    e.preventDefault();
+    const data = new FormData(form); data.set(btn.name, btn.value);
+    if (countRequest) countRequest.abort();
+    const request = new AbortController();
+    countRequest = request;
+    fetch(btn.getAttribute('formaction'), { method: 'POST', body: data, headers: { [FRAGMENT_HEADER]: '1' },
+      credentials: 'same-origin', signal: request.signal })
+      .then(function (res) { return res.ok && !res.redirected ? res.text() : Promise.reject(res.status); })
+      .then(function (html) {
+        if (request !== countRequest || /<html[\s>]/i.test(html)) return;
+        setContent(panel, html);
+      })
+      .catch(function () {})
+      .then(function () { if (countRequest === request) countRequest = null; });
+  });
+
   /* ------------------------------------------- typed confirmation */
   on('input', 'input[data-pf-confirm-match]', function (e, input) {
     const btn = input.form && input.form.querySelector('[data-pf-confirm-target]');

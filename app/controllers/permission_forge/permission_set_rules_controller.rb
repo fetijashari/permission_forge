@@ -7,7 +7,7 @@ module PermissionForge
     before_action :set_rule, only: %i[edit update destroy confirm_destroy toggle]
     before_action :reject_locked
     pf_authorize_changes create: :create, update: :update, toggle: :update, destroy: :destroy, confirm_destroy: :destroy
-    helper_method :rule_builder
+    helper_method :rule_builder, :rule_count_offered?
 
     def new
       @form = PermissionForge::Admin::RuleForm.new(resource: @resource)
@@ -45,6 +45,24 @@ module PermissionForge
       @preview = PermissionForge::Admin::RulePreview.new(form: @form, resource: @resource, stored: stored)
     end
 
+    # How many records the rule being built lets through, among those the
+    # acting admin can read (Admin::RuleMatchCountOption,
+    # Services::RuleMatchCount). Only while config.admin_rule_match_count
+    # offers it; else a missing page. The builder's count button posts here:
+    # pf_admin.js fills the count panel with the fragment; without JS the
+    # builder is drawn again with the count. Recorded as
+    # admin.rule_match_counted (Audit::AuditedViews). Changes nothing.
+    def count
+      pf_not_found unless rule_count_offered?
+
+      @rule = @resource.permission_set_rules.find_by(id: params[:rule_id]) if params[:rule_id].present?
+      @form = PermissionForge::Admin::RuleForm.new(resource: @resource, params: rule_params, rule: @rule)
+      @rule_count = count_rule
+      return render(partial: 'count', locals: { count: @rule_count }) if pf_fragment?
+
+      render(@rule ? :edit : :new)
+    end
+
     def toggle
       @rule.update!(is_active: !@rule.is_active)
       key = @rule.is_active ? 'turned_on' : 'turned_off'
@@ -65,6 +83,25 @@ module PermissionForge
     def rule_builder
       @rule_builder ||= PermissionForge::Admin::RuleBuilder.new(form: @form, resource: @resource, model_errors: @model_errors,
                                                                 rule: @rule)
+    end
+
+    # The rule the form holds, as the save would answer it (Admin::RulePreview).
+    def rule_preview
+      PermissionForge::Admin::RulePreview.new(form: @form, resource: @resource, stored: @rule)
+    end
+
+    # Whether the builder shows the count button (config.admin_rule_match_count).
+    def rule_count_offered? = rule_count_option.offered?
+
+    def rule_count_option
+      @rule_count_option ||= PermissionForge::Admin::RuleMatchCountOption.new
+    end
+
+    # The count for the form's rule, kept on the request for the audit event.
+    def count_rule
+      result = rule_count_option.count(controller: self, preview: rule_preview, viewer: pf_current_admin)
+      request.env[PermissionForge::Audit::AuditedViews::Requests::RULE_COUNT] = { resource: @resource, result: result }
+      result
     end
 
     def set_resource

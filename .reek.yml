@@ -149,6 +149,10 @@ detectors:
       - PermissionForge::Audit::RuntimeEmission
       - PermissionForge::Audit::Subscribers::LegacyHooks::FieldFiltered
       - PermissionForge::Audit::Subscribers::LegacyHooks::RuleBypass
+      # Checks what the host's count lambda returned against the model it was asked for
+      - PermissionForge::Admin::RuleMatchCountOption#scope_for
+      # Asks the rule's resolved column for its model and name
+      - PermissionForge::Services::RuleMatchCount#field_clear?
 
   # Tuned: Service objects with private utility methods are fine
   # Helpers are modules included into views — they don't use instance state by design
@@ -214,6 +218,8 @@ detectors:
       - PermissionForge::Services::RlsPolicyGenerator
       # Mirrors the engine's merge one step per method: resources, rules, fields, actions, custom permissions
       - PermissionForge::Admin::EffectiveAccess
+      # One small method per refusal check and per count step
+      - PermissionForge::Services::RuleMatchCount
 
   # Tuned: a clump is reported once more than 4 methods share it (Reek's
   # default is 2). Keep max_copies low: Reek tries every combination of
@@ -242,6 +248,9 @@ detectors:
   # Tuned: Operator strategies require (query, col, rule, val) by design
   LongParameterList:
     exclude:
+      # The public keywords of the rule count: rule, viewer, as:, scope:, limit:, timeout:
+      - PermissionForge::Services::RuleMatchCount#self.call
+      - PermissionForge::Services::RuleMatchCount#initialize
       # Public view-helper signatures called from the views: keyword options
       # (href:, selected:, count:, ...) are the Rails tag-helper idiom
       - PermissionForge::ApplicationHelper#pf_nav_link

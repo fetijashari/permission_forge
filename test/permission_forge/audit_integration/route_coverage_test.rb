@@ -94,6 +94,8 @@ module PermissionForge
                                                          events: %w[resource_action.destroyed] },
         'permission_forge/permission_set_rules#refresh' => { verbs: %w[POST], drive: :rule_refresh,
                                                              none: 're-renders the rule builder, saves nothing' },
+        # A read: the count of the records the rule lets through; no permission row changes.
+        'permission_forge/permission_set_rules#count' => { verbs: %w[POST], drive: :rule_count, events: %w[admin.rule_match_counted] },
         'permission_forge/permission_set_rules#toggle' => { verbs: %w[PATCH], drive: :rule_toggle, events: %w[permission_set_rule.updated] },
         'permission_forge/permission_set_rules#create' => { verbs: %w[POST], drive: :rule_create, events: %w[permission_set_rule.created] },
         'permission_forge/permission_set_rules#update' => { verbs: %w[PATCH PUT], drive: :rule_update,
@@ -541,6 +543,12 @@ module PermissionForge
 
       def drive_rule_refresh
         admin_request(:post, "#{resource_path}/rules/refresh", rule: { name: 'Draft', field_name: 'name', operator: 'equal' })
+        assert_equal 1, @resource.permission_set_rules.count
+      end
+
+      def drive_rule_count
+        PermissionForge.configuration.admin_rule_match_count = ->(_controller, model) { model.all }
+        admin_request(:post, "#{resource_path}/rules/count", rule: { name: 'Draft', field_name: 'name', operator: 'equal', value: 'x' })
         assert_equal 1, @resource.permission_set_rules.count
       end
 
