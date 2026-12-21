@@ -589,25 +589,37 @@ when:
 - there is no viewer (`no_viewer`), or the Resource names no model with a table (`no_model`) or one without a
   single-column primary key (`no_key`);
 - tenancy is on (`tenant_model`) and `scope:` is missing or no tenant is current (`tenant_missing`): the gem scopes its
-  own tables by tenant, not your models;
+  own tables by tenant, not your models. The service cannot tell whether `scope:` holds only the current tenant's rows:
+  the relation you pass is the outer bound, and yours to get right;
+- `scope:` has a limit, an offset, a group, a having or a distinct (`scope_not_plain`): its rows would not be one set
+  that both numbers are of;
 - the viewer's entries along the model's Resource chain do not grant Read, on the model or on a loaded single-table
   subclass of it (`not_readable`);
 - the rule uses an operator that is not built in (`custom_operator`), or compares a column that holds a secret
   (`secret_column`);
 - the compared field is one the gem's own read would not hand the viewer as stored: hidden, masked, or unconfigured
   under a blocking `unconfigured_field_strategy`, on its model or a loaded single-table subclass (`field_not_readable`);
-- a join rule goes through a model the viewer cannot read, or reads only through rules of their own
-  (`path_not_readable`).
+- a join rule compares something the viewer cannot read whole (`path_not_readable`): a model on the path, a
+  `:through` model included, the viewer cannot read or reads only through rules of their own; a key or type column the
+  join compares, on either side, that the viewer does not read as stored; an association with a scope of its own; a
+  default scope of a joined model that does more than match such columns to values (`where(column: value)` or a list
+  of values; not a join, a condition written in SQL, `or` or `not`); or a link that cannot be judged (a composite or
+  polymorphic key).
+
+What the viewer reads as stored is the attribute guard's own decision (the field passes, or an unconfigured field the
+unconfigured strategy hands back as it is), never the value a mask strategy happens to return.
 
 A rule that compares the current user has a number per person: it is counted only for the person passed as `as:`, and
-is `:per_person` without one. A rule that matches nothing (an unknown join type, a value the column cannot hold) counts
-0.
+is `:per_person` without one. A rule whose path cannot be followed gives no number (`field_not_readable`: there is no
+column to compare). A rule that matches nothing (an unknown join type, a value the column cannot hold) counts 0.
 
-Each count stops at `limit + 1` rows (default 10,000; `:over_limit`, and `result.over_limit?(result.total)` says which
-number stands for "more than"). On PostgreSQL and MySQL each statement also stops at `timeout:` seconds (default 2;
-`:timeout`): PostgreSQL sets `statement_timeout` with `SET LOCAL` in a savepoint that is rolled back, so the previous
-value comes back and an open transaction stays usable; MySQL adds a `MAX_EXECUTION_TIME` hint to the statement. SQLite
-and other databases have the row limit only.
+Each count stops at `limit + 1` counted rows (default 10,000; `:over_limit`, and `result.over_limit?(result.total)`
+says which number stands for "more than"). The limit bounds what is counted, not what the database reads to find it:
+the rule's own condition is checked over the whole table, so an index on the compared column is yours to add. On
+PostgreSQL and MySQL each statement also stops at `timeout:` seconds (default 2; `:timeout`): PostgreSQL sets
+`statement_timeout` with `SET LOCAL` in a savepoint that is rolled back, so the previous value comes back and an open
+transaction stays usable; MySQL adds a `MAX_EXECUTION_TIME` hint to the statement. MariaDB ignores that hint, so it,
+SQLite and other databases have the row limit only.
 
 The admin's rule builder offers the count when `config.admin_rule_match_count` is set (off by default): see
 [Admin UI](admin-ui.md#counting-the-records-a-rule-lets-through).

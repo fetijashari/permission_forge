@@ -13,11 +13,15 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   rule also lets through, both compiled by the rule applier. Stricter than the read paths, whatever
   `nil_user_strategy` and `no_read_access_strategy` say: no number (`:unavailable`, with the reason) without a viewer,
   without Read on the model, for a compared field the viewer does not read as stored (hidden, masked, unconfigured and
-  blocked, also on a loaded single-table subclass), a secret column, an operator that is not built in, a join through
-  a model the viewer cannot read whole, or, with `tenant_model` set, without a `scope:` and a current tenant. A rule
-  that compares the current user is counted only for the person passed as `as:` (`:per_person` otherwise). Each count
-  stops at `limit + 1` rows (`:over_limit`) and, on PostgreSQL and MySQL, at a statement timeout (`:timeout`; the
-  previous PostgreSQL `statement_timeout` comes back) ([Row-Level Rules](docs/row-level-rules.md#counting-the-records-a-rule-lets-through)).
+  blocked, also on a loaded single-table subclass: the attribute guard's own decision, whatever a mask strategy
+  returns), a secret column, an operator that is not built in, a join rule whose path the viewer cannot read whole
+  (a model on it, a `:through` model included, a key or type column the join compares, an association scope, a
+  joined model's default scope on other columns), a `scope:` with a limit, an offset, a group, a having or a distinct,
+  or, with `tenant_model` set, without a `scope:` and a current tenant. A rule that compares the current user is
+  counted only for the person passed as `as:` (`:per_person` otherwise). Each count stops at `limit + 1` counted rows
+  (`:over_limit`) and, on PostgreSQL and MySQL (not MariaDB), at a statement timeout (`:timeout`; the previous
+  PostgreSQL `statement_timeout` comes back, and a caller's open transaction stays usable)
+  ([Row-Level Rules](docs/row-level-rules.md#counting-the-records-a-rule-lets-through)).
   <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a rule with matches, with none, with every readable record, and a refused rule -->
   <!-- pin: test/permission_forge/services/rule_match_count_test.rb#the count stops at the limit and says more than -->
   <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a rule that compares the current user is counted only for a named person -->
@@ -29,6 +33,14 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#a field a loaded single-table subclass hides gives no number -->
   <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#a join rule is counted only when every model on its path is readable and unrestricted for the viewer -->
   <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#with a tenant model, a count needs a scope and a current tenant -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a join rule gives no number through a key the viewer cannot read, on either side of the join -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a has_many :through rule gives no number unless the viewer reads the join model whole -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#an association with a scope of its own gives no number -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a joined model's default scope is read like the join: on a column the viewer cannot read, no number -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a mask strategy that hands back its input still gives no number -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#an operator that is not built in gives no number -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a scope with a limit, an offset, a group, a having or a distinct gives no number -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a timeout inside the caller's transaction keeps that transaction, its rows and its own timeout -->
 - **The rule builder can count the records a rule lets through, when `config.admin_rule_match_count` is set** (off by
   default: no button, and the count route answers as a missing page). `true` counts among every row of the model; a
   lambda `(controller, model_class)` returns the relation to count in, or nil to leave a model out; with `tenant_model`
@@ -43,6 +55,7 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the rows of another tenant are never counted -->
   <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the lambda's relation is the outer bound; nil from the lambda means no count for that model -->
   <!-- pin: test/permission_forge/html/rule_match_count_test.rb#a lambda that raises fails the request and counts nothing -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#a join rule through a key the acting admin cannot read gives no number -->
 
 ## [0.16.0] - 2026-12-16
 

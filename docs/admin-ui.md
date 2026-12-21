@@ -370,13 +370,20 @@ PermissionForge.configure do |config|
 end
 ```
 
+`true` counts among every row of the model, its default scopes kept. Use the lambda when your application narrows
+these rows per request in any other way (a scope in your controllers, not a default scope): the gem cannot see that.
+With `tenant_model` set, the lambda is required, and the relation it returns is the outer bound of every count: the gem
+asks for a current tenant but cannot check that the relation holds only that tenant's rows, so return them (as above),
+never `model_class.all`. A relation with a limit, an offset, a group, a having or a distinct gives no number.
+
 The count runs only when **Count records** is pressed, never while the rule is typed: without JavaScript the form is
 posted and the builder comes back with the count; with it, the count panel is filled in place. It answers "N of M
 records you can read", says when the rule lets none or every one of them through, says "Depends on the person" for a
 rule that compares the current user, and says why when there is no number. Each count is two bounded queries on your
 table and is recorded as `admin.rule_match_counted`, with the Resource and the outcome, never the rule's value or the
 numbers ([Audit log](audit-log.md)). A lambda that raises fails the request; one that returns anything but a relation
-of the model or nil raises `PermissionForge::ConfigurationError`.
+of the model or nil raises `PermissionForge::ConfigurationError`. On a locked Resource the count is refused like the
+builder's other routes (`admin.lock_refused`).
 
 ### People in lists and pickers
 
