@@ -455,16 +455,43 @@
   const PREVIEW_INPUTS = '[name="rule[value]"], [name="rule[values_text]"], [name="rule[values][]"], [name="rule[value_from]"], ' +
     '[name="rule[value_to]"], [name="rule[current_user]"], [name="rule[include_nulls]"]';
   ['input', 'change'].forEach(function (type) {
-    on(type, PREVIEW_INPUTS, function (e, el) { previewHandler(el.form); });
+    on(type, PREVIEW_INPUTS, function (e, el) { clearCount(el.form); previewHandler(el.form); });
   });
 
   /* --------------------------------------------- rule builder count */
   // The count of the records the rule lets through is asked only when its
   // button is pressed, never while typing: the form is posted to the
   // button's formaction (the count action) and its fragment fills the count
-  // panel. An answer that is no fragment leaves the panel as it is. Without
-  // JS the button submits the form and the builder comes back with the count.
+  // panel. The panel shows a number only for the rule on screen: a change of
+  // a value empties it (the number was the rule's before), a request in
+  // flight says so, and a request that fails — an error, a redirect (a
+  // locked Resource, a lapsed session), no answer, an answer that is not the
+  // count fragment — says the count could not be made, in the words the
+  // server put on the panel. Each request has a number; only the latest may
+  // fill the panel, and a change of a value makes every request in flight
+  // an old one. Without JS the button submits the form and the builder
+  // comes back with the count.
+  let countSeq = 0;
   let countRequest = null;
+  function countState(panel, state) {
+    const line = document.createElement('p');
+    line.className = 'pf-sentence';
+    line.setAttribute('data-pf-rule-count-state', state);
+    const mark = document.createElement('span');
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = state === 'failed' ? '⊘' : '…';
+    const text = document.createElement('span');
+    text.textContent = panel.getAttribute('data-pf-rule-count-' + state) || '';
+    line.append(mark, ' ', text);
+    panel.replaceChildren(line);
+  }
+  function clearCount(form) {
+    const panel = form && $('[data-pf-rule-count]', form);
+    if (!panel) return;
+    countSeq += 1;
+    if (countRequest) { countRequest.abort(); countRequest = null; }
+    panel.replaceChildren();
+  }
   on('click', 'button[data-pf-rule-count-button]', function (e, btn) {
     const form = btn.form;
     const panel = form && $('[data-pf-rule-count]', form);
@@ -474,14 +501,19 @@
     if (countRequest) countRequest.abort();
     const request = new AbortController();
     countRequest = request;
+    countSeq += 1;
+    const seq = countSeq;
+    countState(panel, 'pending');
     fetch(btn.getAttribute('formaction'), { method: 'POST', body: data, headers: { [FRAGMENT_HEADER]: '1' },
       credentials: 'same-origin', signal: request.signal })
       .then(function (res) { return res.ok && !res.redirected ? res.text() : Promise.reject(res.status); })
       .then(function (html) {
-        if (request !== countRequest || /<html[\s>]/i.test(html)) return;
+        if (seq !== countSeq) return;
+        const fragment = new DOMParser().parseFromString(html, 'text/html');
+        if (/<html[\s>]/i.test(html) || !fragment.querySelector('[data-pf-rule-count-status]')) return Promise.reject('no count');
         setContent(panel, html);
       })
-      .catch(function () {})
+      .catch(function () { if (seq === countSeq) countState(panel, 'failed'); })
       .then(function () { if (countRequest === request) countRequest = null; });
   });
 
