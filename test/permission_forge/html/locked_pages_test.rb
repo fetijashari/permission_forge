@@ -227,8 +227,8 @@ module PermissionForge
          "/assignments/new?user_id=#{user.id}&permission_set_id=#{@set.id}", (remove ? "/assignments/#{@assignment.id}/remove" : nil)].compact
       end
 
-      # The lock's question is one EXISTS over the set's Resources, with their
-      # rules and field rows (SELECT 1 AS one ... LIMIT 1).
+      # The lock's first question is one EXISTS over the set's Resources,
+      # with their rules and field rows (SELECT 1 AS one ... LIMIT 1).
       def holder_restriction_query?(sql)
         tables = [PermissionForge::PermissionSetRule, PermissionForge::ResourceField].map(&:table_name)
         sql.match?(/SELECT 1 AS one FROM\W+#{Regexp.escape(PermissionForge::Resource.table_name)}\W/i) &&
@@ -253,7 +253,7 @@ module PermissionForge
       end
 
       test 'a locked Permission Set offers no change to what it holds, only duplicate, review and narrowing' do
-        # An active rule, or a field row less than a full grant (the masked
+        # An active rule, or a hiding or masking field row (the masked
         # email), freezes the holders both ways (the next fixture).
         @rule.update!(is_active: false)
         @email.update!(edit_access: true, mask_access: false)

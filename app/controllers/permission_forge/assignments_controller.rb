@@ -17,8 +17,8 @@ module PermissionForge
     before_action :set_assignment, only: %i[update destroy confirm_destroy keep]
     before_action :change_refused?, only: CHANGE_ACTIONS.keys # redirects when refused
     # Removing a holder of a locked Muting Permission Set, or of a locked
-    # granting set that restricts its holders (a record rule or a field
-    # row), gives access back.
+    # granting set that restricts its holders (EditableLock.restricts_holders?),
+    # gives access back.
     before_action :removal_refused?, only: %i[confirm_destroy destroy] # redirects when refused
 
     def new
@@ -41,8 +41,8 @@ module PermissionForge
     # Change the end date (presets) or extend by 30 days. On a locked
     # Permission Set only a change that narrows access passes
     # (EditableLock.widening_lock): for a granting set an end date set or
-    # moved earlier (none on a set that restricts its holders with a record
-    # rule), for a Muting Permission Set one cleared or moved later.
+    # moved earlier (none on a set that restricts its holders), for a
+    # Muting Permission Set one cleared or moved later.
     # Nothing chosen (the select's own first entry), or the end date the
     # assignment has, changes nothing and says so (SaveNotice).
     def update
@@ -92,8 +92,8 @@ module PermissionForge
 
     # Undo for "Assign": removes the assignments just created (narrows
     # access, so also from a granting set locked since; a locked Muting
-    # Permission Set, and a locked set that restricts its holders with a
-    # record rule or a field row, keep their holders).
+    # Permission Set, and a locked set that restricts its holders, keep
+    # their holders).
     def undo
       assignments = undo_assignments
       return if undo_refused?(assignments)

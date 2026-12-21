@@ -36,7 +36,7 @@ module PermissionForge
       # The holder must be somebody config.user_list_resolver lists (404
       # otherwise). Revoking narrows access for a granting set, also a locked
       # one; on a locked Muting Permission Set, and on a locked set that
-      # restricts its holders with a record rule or a field row, it widens
+      # restricts its holders (EditableLock.restricts_holders?), it widens
       # and is refused.
       def destroy
         psu = find_record(@permission_set.permission_set_users)

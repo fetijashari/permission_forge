@@ -3,6 +3,7 @@
 require 'test_helper'
 require_relative 'shipped_api_authorization'
 require_relative '../virtual_field_models'
+require_relative '../sti_models'
 
 module PermissionForge
   module Security
@@ -359,6 +360,75 @@ module PermissionForge
         assert_response :redirect
         assert_equal 0, lock_refusals(hiding) + lock_refusals(masking)
         assert_not PermissionForge::PermissionSetUser.exists?(user_id: person.id)
+      end
+
+      # The seed pattern of the docs: every action and a row for every
+      # column, the timestamps read-only. A read-only row on a column takes
+      # nothing from another set (edit is OR-ed, and a column no row
+      # configures is never written), so the set restricts nobody.
+      test 'a locked set made with Resource.grant_full_access! lets its holders go' do
+        set = create_permission_set(name: 'Admin')
+        %w[Customer Supplier].each { |model| PermissionForge::Resource.grant_full_access!(permission_set: set, resource_name: model) }
+        set.update!(is_editable: false)
+        assert(set.resources.flat_map(&:resource_fields).any? { |field| field.read_access && !field.edit_access }, 'read-only timestamps')
+
+        %w[Remove API].each do |way|
+          _person, assignment = holder_of(set, nil)
+
+          remove_holder(way, assignment, set)
+
+          assert_equal 0, lock_refusals(set), way
+          assert_not PermissionForge::PermissionSetUser.exists?(assignment.id), "#{way}: removed"
+        end
+      end
+
+      # A locked set with a row on the subclass PfStiBugTicket (`flags`), and
+      # an unlocked one with every action on its base and Edit on `title`.
+      def ticket_sets(**flags)
+        every = { read_access: true, create_access: true, edit_access: true, delete_access: true }
+        narrow = create_permission_set(name: "Bug tickets #{SecureRandom.hex(2)}")
+        create_resource(permission_set: narrow, name: 'PfStiBugTicket', **every.merge(flags))
+        narrow.update!(is_editable: false)
+        base = create_permission_set(name: "Tickets #{SecureRandom.hex(2)}")
+        tickets = create_resource(permission_set: base, name: 'PfStiTicket', **every)
+        create_resource_field(resource: tickets, name: 'title', label: 'Title', read_access: true, edit_access: true)
+        [narrow, base]
+      end
+
+      # What the person may do with bug tickets and their title, through a fresh instance.
+      def bug_ticket_answer(person)
+        user = User.find(person.id)
+        names = PermissionForge::ResourceChain.names(PfStiBugTicket)
+        { readable: PermissionForge::ResourceChain.readable?(user, names),
+          edit: PermissionForge::ResourceChain.grants?(user, names, :edit_access),
+          delete: PermissionForge::ResourceChain.grants?(user, names, :delete_access),
+          title: PermissionForge::ResourceChain.field_permissions(user, names, :title) }
+      end
+
+      # A subclass answers with its nearest entry's flags, and is read only
+      # when every entry along its chain grants read.
+      test 'a locked set whose row on a single-table subclass grants less than every action keeps its holders, one with every action does not' do
+        { 'Read only' => { create_access: false, edit_access: false, delete_access: false },
+          'Create only' => { read_access: false, edit_access: false, delete_access: false } }.each do |label, flags|
+          %w[Remove API].each do |way|
+            narrow, base = ticket_sets(**flags)
+            person, assignment = field_holder_of(narrow, base)
+            before = bug_ticket_answer(person)
+
+            remove_holder(way, assignment, narrow)
+
+            assert_refused(way, narrow)
+            assert PermissionForge::PermissionSetUser.exists?(assignment.id), "#{label}: #{way}: the assignment stays"
+            assert_equal before, bug_ticket_answer(person), "#{label}: #{way}: the same answer"
+          end
+        end
+        narrow, base = ticket_sets
+        _person, assignment = field_holder_of(narrow, base)
+
+        remove_holder('API', assignment, narrow)
+
+        assert_equal 0, lock_refusals(narrow)
+        assert_not PermissionForge::PermissionSetUser.exists?(assignment.id), 'every action: removed'
       end
 
       # A mask a Muting Permission Set forces is the full mask, so a row

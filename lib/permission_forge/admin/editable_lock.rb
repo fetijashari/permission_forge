@@ -23,14 +23,11 @@ module PermissionForge
     # longer narrows, removing one or ending their assignment sooner widens.
     #
     # Removing a holder of a granting set, or ending their assignment
-    # sooner, narrows only when the set restricts nothing. The record rules
-    # of every granting set a person holds apply together, and a field row
-    # in any of them can leave the field hidden, read-only or masked, so a
-    # set that restricts its holders (.restricts_holders?: on an active
-    # Resource of the set, an active rule, whatever that row's View All,
-    # which a Muting Permission Set can take away, or an active field row
-    # less than a plain full grant) keeps from them what another set would
-    # give once they leave it.
+    # sooner, narrows only when the set restricts nothing. A set that
+    # restricts its holders (.restricts_holders?, Admin::HolderRestriction:
+    # an active rule, a hiding or masking field row, a read-only row on a
+    # field that is no column, or a subclass Resource that grants less than
+    # every action) keeps from them what they would get once they leave it.
     # Holding such a set less widens access: a locked one keeps its holders
     # both ways. The set's own active flag and activation conditions are not
     # read (adding a holder is judged without them too). Not gated, as
@@ -183,8 +180,8 @@ module PermissionForge
       # Whether a change to the holders of `permission_set` gives anybody
       # more access: holding a granting set more, or holding less one that
       # restricts its holders (.restricts_holders?); holding a Muting
-      # Permission Set less. Asks about the set's rules and fields only for a granting
-      # set held less.
+      # Permission Set less. Asks whether the set restricts its holders only
+      # for a granting set held less.
       #
       # @param permission_set [PermissionForge::PermissionSet]
       # @param change [Symbol] :grant, :revoke, or :change_expiry (with from:/to:)
@@ -199,7 +196,7 @@ module PermissionForge
       # `permission_set`: the set itself when the set is locked and the
       # change widens access (.widens_access?); nil when the change may go
       # ahead — a narrowing one always may. An unlocked set is never asked
-      # about its rules or fields.
+      # whether it restricts its holders.
       #
       # @return [PermissionForge::PermissionSet, nil]
       def widening_lock(permission_set, change, **expiry)
@@ -212,62 +209,27 @@ module PermissionForge
         locked
       end
 
-      # Whether holding `permission_set` keeps access from its holders: a
-      # granting set with, on an active Resource of its own, an active record
-      # rule or an active field row less than a plain full grant of its field
-      # (.restricting_resources). Judged on the set, not on any one holder:
-      # what a holder would gain by leaving it depends on their other sets.
-      # The row's View All / Modify All are not read: whether a rule is
-      # skipped is read from the person's merged entry, and a Muting
-      # Permission Set can take View All away, so the rule then applies. The
-      # set's own active flag and conditions are not read either. One query,
-      # kept for the record instance (`reload` and a copy forget it),
-      # so a page that lists many holders of one set asks once; a Muting
-      # Permission Set asks nothing (its rules and fields are never read).
+      # Whether holding `permission_set` keeps something from its holders:
+      # a granting set that Admin::HolderRestriction says so of (judged on
+      # the set, whatever the holder's other sets). Asked once per record
+      # instance (`reload` and a copy forget the answer), so a page that
+      # lists many holders of one set asks once: at most two statements. A
+      # Muting Permission Set asks nothing (its rules, fields and Resources
+      # are never read).
       #
       # @param permission_set [PermissionForge::PermissionSet]
       # @return [Boolean]
       def restricts_holders?(permission_set)
         return false if permission_set.is_muting
 
-        permission_set.pf_holder_restriction { restricting_resources(permission_set).exists? }
-      end
-
-      # The active Resources of `permission_set` that make it restrict its
-      # holders (.restricts_holders?), as one relation (one EXISTS). A
-      # Resource counts when it has an active record rule (the rules of every
-      # granting set apply together), or an active field row that
-      # .restricting_fields counts.
-      #
-      # @return [ActiveRecord::Relation<PermissionForge::Resource>]
-      def restricting_resources(permission_set)
-        resources = permission_set.resources.active
-        rules = PermissionForge::PermissionSetRule.active.select(:resource_id)
-        resources.where(id: rules).or(resources.where(id: restricting_fields.select(:resource_id)))
-      end
-
-      # The active field rows less than a plain full grant of their field
-      # (read, edit, unmasked). The merged answer of a field ORs read and
-      # edit across sets and ANDs the mask, with the first masking row's
-      # strategy; and a row in any set replaces a declared extra field's
-      # implicit grant (ExtraFieldDefaults), as it replaces what
-      # unconfigured_field_strategy gives a column with no row. So each of
-      # these can leave the field stricter while the set is held: read off
-      # (Hidden), edit off (read-only), a mask of any strategy. A column left
-      # unset (nil) counts as off for read and edit; mask_strategy is read
-      # only with mask_access, which decides it.
-      #
-      # @return [ActiveRecord::Relation<PermissionForge::ResourceField>]
-      def restricting_fields
-        rows = PermissionForge::ResourceField.active
-        rows.where(read_access: [false, nil]).or(rows.where(edit_access: [false, nil])).or(rows.where(mask_access: true))
+        permission_set.pf_holder_restriction { HolderRestriction.restricts?(permission_set) }
       end
 
       # Whether "Remove all access" (:revoke_all) keeps `permission_set`'s
       # assignment: only a locked Muting Permission Set's, where removing the
       # person gives access back. Every granting assignment goes, a locked
       # one that restricts its holders included: all of them go together, so
-      # no rule is lifted while a grant stays.
+      # nothing such a set keeps from them is lifted while a grant stays.
       #
       # @param permission_set [PermissionForge::PermissionSet]
       # @return [Boolean]

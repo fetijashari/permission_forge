@@ -30,20 +30,26 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ### Security
 
-- **A locked granting Permission Set that restricts its holders keeps them both ways.** The record rules of every
-  granting set a person holds apply together, and a field row in any of them can keep a field hidden, read-only or
-  masked, so removing a holder from a locked set that has, on an active Resource, an active record rule (whatever
-  that row's View All, which a Muting Permission Set can take away) or an active field row less than a plain full
-  grant (Hidden, read-only, or masked with any strategy), or ending their assignment sooner, gave them what the set
-  kept from them: the rows the rule held back whenever another set gave them Read on the model, or the field
-  another set or a declared extra field's implicit grant left open (or a weaker mask). The lock counted it as
-  narrowing; it now refuses it as widening, in the admin screens (Remove, bulk revoke, Undo of
-  an assign, any end date change: refused with their own message and no longer offered) and the JSON API: on such a
-  set `DELETE …/users/:uuid` and bulk `revoke` now answer 403 where they answered 200, each recorded as
-  `admin.lock_refused`. Neither the admin nor the API can unlock a set (unlocking is `is_editable = true` in code).
-  What still takes a holder out: the admin's "Remove all access", consent withdrawal, erasure,
-  `PermissionSetUser#destroy` in code, and an end date that passes. Locked sets without such a rule or field row,
-  and unlocked sets, behave as before.
+- **A locked granting Permission Set that restricts its holders keeps them both ways.** Removing a holder from a
+  locked granting set, or ending their assignment sooner, counted as narrowing, but it gave them what the set kept
+  from them whenever another set of theirs, a declared extra field's implicit grant or `unconfigured_field_strategy`
+  gave more. A set restricts its holders when an active Resource of it has an active record rule (whatever that
+  row's View All, which a Muting Permission Set can take away: the rules of all a person's granting sets apply
+  together); an active field row that hides its field or masks it, in any strategy; an active read-only field row on
+  a declared extra field, on a name that is not a column of the model, or on a column whose variant is a declared
+  extra field (a row takes the place of the field's implicit read and edit); or, on a single-table-inheritance
+  subclass, flags that grant less than every action (Read, Create, Edit and Delete: a subclass answers with its own
+  Resource's flags, and is readable only when every Resource along its chain grants Read). A Resource whose name is
+  no model counts when it grants less than every action or has a read-only row. A read-only row on a column, such
+  as the timestamps `Resource.grant_full_access!` writes, does not count (edit is granted when any set grants it,
+  and a column no row configures is never written), so the locked sets of the documented seed pattern still let
+  their holders go. On a set that restricts its holders the lock now refuses these changes as widening, in the admin
+  screens (Remove, bulk revoke, Undo of an assign, any end date change: refused with their own message and no
+  longer offered) and the JSON API: `DELETE …/users/:uuid` and bulk `revoke` now answer 403 where they answered
+  200, each recorded as `admin.lock_refused`. Neither the admin nor the API can unlock a set (unlocking is
+  `is_editable = true` in code). What still takes a holder out: the admin's "Remove all access", consent
+  withdrawal, erasure, `PermissionSetUser#destroy` in code, and an end date that passes. Other locked sets, and
+  unlocked sets, behave as before.
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#every way to hold a locked rule set less is refused, and the person reads the same rows after -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#the same changes pass on a locked granting set with no rule, an inactive rule or a rule on an inactive Resource -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked rule in an unlocked set does not freeze the set's holders -->
@@ -56,11 +62,17 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set whose masked field decides the mask strategy keeps its holders -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set that makes a declared extra field read-only keeps its holders -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set whose field rows only grant, or whose hiding row is inactive or on an inactive Resource, lets its holders go -->
-  <!-- pin: test/permission_forge/admin/editable_lock_test.rb#restricts_holders? counts a field row less than a plain full grant, in the same one query -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set whose row on a single-table subclass grants less than every action keeps its holders, one with every action does not -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set made with Resource.grant_full_access! lets its holders go -->
+  <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#a field row restricts its holders when it hides or masks the field, or makes a field the model has no column for read-only -->
+  <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#a Resource row on a single-table subclass restricts its holders when it grants less than every action -->
+  <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#two statements at most: the models are asked only when no rule and no hiding or masking row restricts -->
+  <!-- pin: test/permission_forge/admin/holder_restriction_test.rb#the rules and field rows are read for the set's own Resources only -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#the refusal names the frozen holders in en, sq and mk, and the flash shows it -->
 - **"Remove all access" is all or nothing.** It still removes every granting assignment of the person, a locked set
   that restricts its holders included, and keeps locked Muting Permission Sets, but now in one transaction: a failure
-  half-way removed some sets and left others, which could lift a record rule or a field row while a grant stayed.
+  half-way removed some sets and left others, which could give a person back what such a set kept from them while a
+  grant stayed.
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#Remove all access is all or nothing -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#Remove all access removes the locked rule set with every other granting set and keeps a locked Muting Permission Set -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#Remove all access removes a locked set that hides or masks a field with every other granting set -->

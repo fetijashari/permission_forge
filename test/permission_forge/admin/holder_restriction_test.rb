@@ -1,0 +1,124 @@
+# frozen_string_literal: true
+
+require 'test_helper'
+require_relative '../virtual_field_models'
+require_relative '../field_variant_models'
+require_relative '../sti_models'
+
+module PermissionForge
+  module Admin
+    # Which locked granting sets keep their holders (EditableLock.restricts_holders?,
+    # HolderRestriction): those that leaving can give something, judged on the set.
+    class HolderRestrictionTest < ActiveSupport::TestCase
+      include VirtualFieldTestSupport
+
+      FULL = { read_access: true, edit_access: true, mask_access: false }.freeze
+      READ_ONLY = { read_access: true, edit_access: false, mask_access: false }.freeze
+      HIDDEN = { read_access: false, edit_access: false, mask_access: false }.freeze
+      EVERY_ACTION = { read_access: true, create_access: true, edit_access: true, delete_access: true }.freeze
+
+      # A locked granting set with one Resource row (every action unless
+      # `flags` says otherwise) and its field rows ({name => flags}).
+      def locked_set(resource_name, rows = {}, **flags)
+        set = create_permission_set(name: "#{resource_name} #{SecureRandom.hex(3)}")
+        resource = create_resource(permission_set: set, name: resource_name, **EVERY_ACTION.merge(flags))
+        rows.each { |name, row| create_resource_field(resource: resource, name: name.to_s, label: name.to_s, **row) }
+        set.update!(is_editable: false)
+        PermissionForge::PermissionSet.find(set.id)
+      end
+
+      # The statements the block runs (the schema's own and cached ones aside).
+      def statements(&)
+        count = 0
+        counter = ->(*, payload) { count += 1 unless payload[:name] == 'SCHEMA' || payload[:cached] }
+        ActiveSupport::Notifications.subscribed(counter, 'sql.active_record', &)
+        count
+      end
+
+      # The answer, and the lock it gives a removal.
+      def assert_restricts(expected, set, label)
+        assert_equal expected, EditableLock.restricts_holders?(set), label
+        lock = EditableLock.widening_lock(PermissionForge::PermissionSet.find(set.id), :revoke)
+        expected ? assert_equal(set, lock, label) : assert_nil(lock, label)
+      end
+
+      # Read is OR-ed across the sets and the mask AND-ed, so a Hidden or
+      # masked row can keep a field closed that the rest would open. A
+      # read-only row takes the place of a declared extra field's implicit
+      # read and edit (ExtraFieldDefaults); on a column it takes nothing away
+      # (edit is OR-ed, and a column no row configures is never written).
+      test 'a field row restricts its holders when it hides or masks the field, or makes a field the model has no column for read-only' do
+        {
+          'Hidden, on a column' => ['Customer', { email: HIDDEN }, true],
+          'masked, in any style' => ['Customer', { email: FULL.merge(mask_access: true, mask_strategy: 'last4') }, true],
+          'a full grant, whatever its stored style' => ['Customer', { email: FULL.merge(mask_strategy: 'email') }, false],
+          'read-only on a column' => ['Customer', { email: READ_ONLY }, false],
+          'read-only on the timestamps the generator writes' => ['Customer', { created_at: READ_ONLY, updated_at: READ_ONLY }, false],
+          'read-only on a column whose variant is a column' => ['PfVariantOrder', { owner_id: READ_ONLY }, false],
+          'read-only on a column whose variant is a reader, not a declared field' => ['PfVariantOrder', { price_cents: READ_ONLY }, false],
+          'read-only on a declared extra field' => ['PfVirtualAccount', { full_address: READ_ONLY }, true],
+          'read-only on a column whose variant is a declared extra field' => ['PfVariantOrder', { region_id: READ_ONLY }, true],
+          'read-only on a name the model has no column for' => ['Customer', { no_such_field: READ_ONLY }, true],
+          'read-only on a Resource whose name is no model' => ['PfNoSuchModel', { email: READ_ONLY }, true]
+        }.each do |label, (resource_name, rows, restricts)|
+          assert_restricts restricts, locked_set(resource_name, rows), label
+        end
+        with_extra_fields(PfVariantOrder, -> { raise ArgumentError, 'extra fields are broken' }) do
+          assert_restricts true, locked_set('PfVariantOrder', { owner_id: READ_ONLY }), 'a model whose extra fields cannot be read'
+        end
+      end
+
+      # ResourceChain reads a subclass's flags from its nearest entry, and
+      # reads the subclass only when every entry along its chain grants read.
+      test 'a Resource row on a single-table subclass restricts its holders when it grants less than every action' do
+        {
+          'a subclass, Read only' => ['PfStiBugTicket', { create_access: false, edit_access: false, delete_access: false }, true],
+          'a subclass, Create only' => ['PfStiBugTicket', { read_access: false, edit_access: false, delete_access: false }, true],
+          'a grandchild without Delete' => ['PfStiUrgentBugTicket', { delete_access: false }, true],
+          'a subclass that grants every action' => ['PfStiBugTicket', {}, false],
+          'a subclass with a table of its own' => ['PfStiArchivedTicket', { edit_access: false, delete_access: false }, false],
+          'a plain model, Read only' => ['Customer', { create_access: false, edit_access: false, delete_access: false }, false],
+          'a name that is no model, without Edit' => ['PfNoSuchModel', { edit_access: false }, true],
+          'a name that is no model, every action' => ['PfNoSuchModel', {}, false]
+        }.each do |label, (resource_name, flags, restricts)|
+          assert_restricts restricts, locked_set(resource_name, **flags), label
+        end
+      end
+
+      test 'two statements at most: the models are asked only when no rule and no hiding or masking row restricts' do
+        rule_set = locked_set('Customer')
+        create_permission_set_rule(permission_set: rule_set, resource: rule_set.resources.first)
+        {
+          'an active rule' => [PermissionForge::PermissionSet.find(rule_set.id), 1],
+          'a Hidden row' => [locked_set('Customer', { email: HIDDEN }), 1],
+          'a read-only row on a column' => [locked_set('Customer', { email: READ_ONLY }), 2],
+          'a read-only declared extra field' => [locked_set('PfVirtualAccount', { full_address: READ_ONLY }), 2],
+          'a subclass, without Edit' => [locked_set('PfStiBugTicket', edit_access: false), 2],
+          'full grants only' => [locked_set('Customer', { email: FULL }), 2]
+        }.each do |label, (set, expected)|
+          assert_equal expected, statements { EditableLock.restricts_holders?(set) }, label
+          assert_equal 0, statements { EditableLock.restricts_holders?(set) }, "#{label}: kept for the instance"
+        end
+      end
+
+      # Each subselect is tied to the Resource it asks about, so the question
+      # reads the set's own rows, not every rule and field row there is.
+      test 'the rules and field rows are read for the set\'s own Resources only' do
+        other = locked_set('Customer', { email: HIDDEN })
+        create_permission_set_rule(permission_set: other, resource: other.resources.first)
+        set = locked_set('Customer', { email: FULL })
+        sql = []
+        recorder = ->(*, payload) { sql << payload[:sql] unless payload[:name] == 'SCHEMA' }
+        ActiveSupport::Notifications.subscribed(recorder, 'sql.active_record') { assert_not EditableLock.restricts_holders?(set) }
+
+        statement = sql.find { |text| text.include?(PermissionForge::PermissionSetRule.table_name) }
+        assert statement, sql.inspect
+        resources = Regexp.escape(PermissionForge::Resource.table_name)
+        [PermissionForge::PermissionSetRule, PermissionForge::ResourceField].each do |model|
+          tied = /#{Regexp.escape(model.table_name)}\W+resource_id\W+=\W+#{resources}\W+id\b/i
+          assert_match tied, statement, "#{model.table_name} is tied to the Resource"
+        end
+      end
+    end
+  end
+end
