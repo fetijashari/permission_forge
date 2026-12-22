@@ -137,7 +137,7 @@ module PermissionForge
       action, record = pf_change_refusal(pf_change_requests(pf_change_actions.fetch(action_name)))
       return unless action
 
-      pf_audit_refused('admin.auth_failed', **PermissionForge::Audit::Refusals.change(record, action: action))
+      pf_audit_refused('admin.auth_failed', **pf_change_refused_reference(record, action))
       redirect_to pf_change_refused_path, alert: t('permission_forge.flash.change_not_authorized')
       nil
     end
@@ -154,9 +154,16 @@ module PermissionForge
       action, record = pf_change_refusal(requests)
       return false unless action
 
-      pf_audit_refused('api.auth_failed', **PermissionForge::Audit::Refusals.change(record, action: action))
+      pf_audit_refused('api.auth_failed', **pf_change_refused_reference(record, action))
       render_not_authorized(I18n.t('permission_forge.api.errors.change_not_authorized'))
       true
+    end
+
+    # The refusal event of `record`: a stored record as the hook was shown
+    # it (#pf_change_view), so a save asked under its lock, whose record
+    # already holds the request's values, is recorded under what is stored.
+    def pf_change_refused_reference(record, action)
+      PermissionForge::Audit::Refusals.change(pf_change_view(record), action: action)
     end
 
     # --- what a request asks ------------------------------------------------

@@ -187,6 +187,48 @@ module PermissionForge
         assert_nil(assert_no_queries_in { controller.send(:pf_change_ask!, @set) })
       end
 
+      {
+        'a group' => [-> { "/groups/#{@group.id}" }, -> { { group: { name: 'Never stored' } } }, -> { @group }],
+        'a rule' => [-> { "#{instance_exec(&RES)}/rules/#{@rule.id}" },
+                     -> { { rule: { name: 'Never stored', field_name: 'name', operator: 'equal', value: 'y' } } }, -> { @rule }]
+      }.each do |what, (path, params, record)|
+        test "a refused rename of #{what} is recorded under its stored name, with three parameters and with four" do
+          stored = instance_exec(&record).name
+          labels = [->(_c, action, _r) { action != :update }, ->(_c, action, _r, _change) { action != :update }].map do |hook|
+            PermissionForge.configuration.admin_change_authorization = hook
+            patch pf(instance_exec(&path)), params: instance_exec(&params)
+
+            assert_equal stored, instance_exec(&record).reload.name
+            PermissionForge::AuditEvent.unscoped.where(event: 'admin.auth_failed').order(:id).last.record_label
+          end
+
+          assert_equal [stored, stored], labels
+        end
+      end
+
+      # Review and save, and the field drawer's saves, build their change set
+      # inside ChangeSet#apply!, after it locked the set's row: a save beside
+      # it then builds on what the other stored. With no hook, and with a
+      # three-parameter hook where it asks nothing of the change set, that
+      # stays so.
+      {
+        nil => %w[permission_sets#apply resources#apply resource_fields#update resource_fields#apply_recommendation],
+        three: %w[resource_fields#update resource_fields#apply_recommendation]
+      }.each do |kind, sites|
+        sites.each do |site|
+          test "#{site}, #{kind ? 'a three-parameter hook' : 'no hook'}: the change set is built inside its save, after the lock" do
+            verb, path, params, = CASES.fetch(site)
+            hook = ->(_controller, _action, _record) { true } if kind
+            PermissionForge.configuration.admin_change_authorization = hook
+
+            built = built_in_apply { public_send(verb, pf(instance_exec(&path)), params: instance_exec(&params)) }
+
+            assert_response :redirect
+            assert_equal [true], built, 'the change set’s rows were read before its save took the lock'
+          end
+        end
+      end
+
       test 'a value that is not a group id is refused with 422, and a hook with four parameters is not asked' do
         asked = ask_pending
 
@@ -327,6 +369,30 @@ module PermissionForge
         changes.select { |entry| entry.record.new_record? }.group_by(&:record).map do |record, entries|
           [record.class.name.demodulize, entries.to_h { |entry| [entry.attribute, entry.to] }]
         end
+      end
+
+      # For each change set the block builds: whether ChangeSet#apply! was
+      # running when it read its rows.
+      def built_in_apply
+        built = []
+        model = PermissionForge::Admin::ChangeSet
+        apply = model.instance_method(:apply!)
+        changes = model.instance_method(:changes)
+        replace_method(model, :apply!) do
+          @built_in_apply = true
+          apply.bind_call(self)
+        ensure
+          @built_in_apply = false
+        end
+        replace_method(model, :changes) do
+          built << (@built_in_apply == true) unless @changes
+          changes.bind_call(self)
+        end
+        yield
+        built
+      ensure
+        replace_method(model, :apply!, apply)
+        replace_method(model, :changes, changes)
       end
 
       def apply_switching_off(size, hook)

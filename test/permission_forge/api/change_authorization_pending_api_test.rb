@@ -60,6 +60,26 @@ module PermissionForge
         assert_equal [%w[name Ops Renamed]], said(api).first.last
       end
 
+      {
+        'a group' => [-> { "/permission_set_groups/#{id_of(@group)}" }, -> { { permission_set_group: { name: 'Never stored' } } },
+                      -> { @group }],
+        'a set' => [SET, -> { { permission_set: { name: 'Never stored' } } }, -> { @set }]
+      }.each do |what, (path, params, record)|
+        test "a refused rename of #{what} is recorded under its stored name, with three parameters and with four" do
+          stored = instance_exec(&record).name
+          labels = [->(_c, action, _r) { action != :update }, ->(_c, action, _r, _change) { action != :update }].map do |hook|
+            PermissionForge.configuration.admin_change_authorization = hook
+            patch "#{ROOT}#{instance_exec(&path)}", params: instance_exec(&params), as: :json
+
+            assert_response :forbidden
+            assert_equal stored, instance_exec(&record).reload.name
+            PermissionForge::AuditEvent.unscoped.where(event: 'api.auth_failed').order(:id).last.record_label
+          end
+
+          assert_equal [stored, stored], labels
+        end
+      end
+
       test 'a lock refuses before a hook with four parameters is asked' do
         asked = ask_pending
         @set.update!(is_editable: false)

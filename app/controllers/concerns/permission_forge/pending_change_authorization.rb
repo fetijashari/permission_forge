@@ -161,13 +161,14 @@ module PermissionForge
     # #pf_change_save of an admin change set (Review and save): the hook is
     # asked about the rows it writes, then it is applied. The block answers
     # the change set; under a save's lock it is built again from what the
-    # save reads there.
+    # save reads there. When nothing is asked the change set reads its rows
+    # in ChangeSet#apply!, after that locks the set's row.
     #
     # @return [PermissionForge::Admin::ChangeSet, nil] applied; nil after a refusal
     def pf_apply_change_set
       pf_change_save do
         change_set = yield
-        pf_change_ask!(*change_set.pending_records)
+        pf_change_ask!(*change_set.pending_records) if @pf_change_save&.ask?
         change_set.tap(&:apply!)
       end
     end

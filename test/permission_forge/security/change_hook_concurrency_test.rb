@@ -85,6 +85,19 @@ module PermissionForge
         end
       end
 
+      test 'with no hook, two Resource page saves at once: the second builds on what the first stored' do
+        PermissionForge.configuration.admin_change_authorization = nil
+        @resource.update_columns(delete_access: false)
+        path = "#{ROOT}/permission_sets/#{@set.id}/resources/#{@resource.name}/apply"
+        apply = ->(flags) { ->(session) { session.patch path, params: { pf: { resources: { @resource.id => flags } } } } }
+
+        statuses = race_after_set_lock(apply.call(read_access: '0'), apply.call(delete_access: '1'))
+
+        assert_equal [302, 302], statuses
+        assert_equal [false, false], @resource.reload.values_at(:read_access, :delete_access),
+                     'Delete was stored without Read: the second save read its rows before the first was stored'
+      end
+
       test 'while such a hook is asked, another connection cannot take the set’s row' do
         taken = []
         PermissionForge.configuration.admin_change_authorization = lambda { |_controller, _action, _record, _change|
@@ -158,6 +171,27 @@ module PermissionForge
         second.join(HOLD)
         @hold << :go
         [first.value, second.value]
+      end
+
+      # The first request is held right after its first FOR UPDATE on the
+      # set's row has answered (its transaction holds the lock); the second
+      # then runs for HOLD at most; then the first goes on.
+      def race_after_set_lock(first_request, second_request)
+        hold = Queue.new
+        held = Concurrent::AtomicBoolean.new(false)
+        watch = lambda do |*, payload|
+          next unless Thread.current[:pf_first_request] && payload[:sql].match?(/permission_sets.*FOR UPDATE/m)
+
+          hold.pop if held.make_true
+        end
+        ActiveSupport::Notifications.subscribed(watch, 'sql.active_record') do
+          first = in_thread { |session| (Thread.current[:pf_first_request] = true) && first_request.call(session) }
+          wait_until_asked(hold)
+          second = in_thread { |session| second_request.call(session) }
+          second.join(HOLD)
+          hold << :go
+          [first.value, second.value]
+        end
       end
 
       # The request runs in its own session, on its own thread and
