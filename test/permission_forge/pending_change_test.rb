@@ -69,6 +69,18 @@ module PermissionForge
       end
     end
 
+    test 'a save asks its hook once' do
+      save = PermissionForge::Admin::ChangeSave.new
+      asked = 0
+
+      assert save.ask?
+      save.ask([@field]) { asked += 1 }
+
+      assert_not save.ask?, 'a second question of the same save asks nothing'
+      assert_equal 1, asked
+      assert_equal [@field], save.records
+    end
+
     test 'a pending change is frozen; its copy is read-only and frozen' do
       @field.name = 'phone'
       change = pending_for(:update, @field)

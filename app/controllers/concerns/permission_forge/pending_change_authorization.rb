@@ -203,7 +203,8 @@ module PermissionForge
 
     # Under the lock: the controller's stored records read again in place
     # (whatever holds them sees the new read), its memos and the hook's
-    # views forgotten.
+    # views forgotten. No save builds a view before its lock today, so the
+    # views are forgotten as a second safeguard.
     def pf_change_reread!
       @pf_change_views = @pf_pending_changes = @pf_change_originals = nil
       pf_change_memos.each { |name| remove_instance_variable(name) if instance_variable_defined?(name) }

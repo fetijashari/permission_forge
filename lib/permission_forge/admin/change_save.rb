@@ -12,7 +12,9 @@ module PermissionForge
     # Permission Sets, then their Resources, then the rows themselves — each
     # class by ascending id, every record with what it belongs to
     # (EditableLock.chain). A row is locked once per save; one first named
-    # when the hook is asked (read again under the lock) is locked then.
+    # when the hook is asked (read again under the lock) is locked then, a
+    # second safeguard beside the save's first lock, which names the rows
+    # the request reads before it.
     # SQLite takes no row lock: the statement runs, and the database ignores
     # FOR UPDATE.
     #

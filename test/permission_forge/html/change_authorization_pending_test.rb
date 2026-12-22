@@ -206,6 +206,94 @@ module PermissionForge
         end
       end
 
+      # --- what another request stored between the first read and the lock
+
+      test 'a set locked between the first read and the lock is refused under the lock, and the hook is not asked' do
+        asked = ask_pending
+        set_id = @set.id
+        between(-> { PermissionForge::PermissionSet.where(id: set_id).update_all(is_editable: false) }) do
+          patch pf("#{instance_exec(&SET)}/switch_mode")
+        end
+
+        assert_response :redirect
+        assert_empty asked
+        assert_not @set.reload.is_muting
+      end
+
+      test 'a Resource locked between the first read and the lock refuses a rule toggle, and the hook is not asked' do
+        asked = ask_pending
+        resource_id = @resource.id
+        between(-> { PermissionForge::Resource.where(id: resource_id).update_all(is_editable: false) }) do
+          patch pf("#{instance_exec(&RES)}/rules/#{@rule.id}/toggle")
+        end
+
+        assert_empty asked
+        assert @rule.reload.is_active
+      end
+
+      test 'a rule switched off meanwhile: the hook is shown, and the save stores, the switch of the stored value' do
+        asked = ask_pending
+        rule_id = @rule.id
+        between(-> { PermissionForge::PermissionSetRule.where(id: rule_id).update_all(is_active: false) }) do
+          patch pf("#{instance_exec(&RES)}/rules/#{@rule.id}/toggle")
+        end
+
+        toggle = asked.find { |question| question.action == :toggle }
+        assert_equal [['is_active', false, true]], listed(toggle.change)
+        assert_not toggle.record.is_active, 'the record as read under the lock'
+        assert @rule.reload.is_active
+      end
+
+      test 'Read switched off meanwhile: a Resource page save keeps Delete off, and the hook is not shown it on' do
+        asked = ask_pending
+        resource_id = @resource.id
+        between(-> { PermissionForge::Resource.where(id: resource_id).update_all(read_access: false) }) do
+          patch pf("#{instance_exec(&RES)}/apply"), params: { pf: { resources: { @resource.id => { delete_access: '1' } } } }
+        end
+
+        assert_not @resource.reload.delete_access, 'Delete stored without Read'
+        assert_not(asked.first.change.changes.any? { |entry| entry.attribute == 'delete_access' && entry.to })
+      end
+
+      test 'a group renamed meanwhile: the group page lists the change from the stored name' do
+        asked = ask_pending
+        group_id = @group.id
+        between(-> { PermissionForge::PermissionSetGroup.where(id: group_id).update_all(name: 'Meanwhile') }) do
+          patch pf("/groups/#{@group.id}"), params: { group: { name: 'Mine' } }
+        end
+
+        assert_equal [%w[name Meanwhile Mine]], listed(asked.first.change)
+        assert_equal 'Mine', @group.reload.name
+      end
+
+      test 'a set moved to another group meanwhile: adding it asks :remove_set of the group it is in under the lock' do
+        asked = ask_pending
+        other = create_permission_set_group(name: 'Sales')
+        set_id = @set.id
+        between(-> { PermissionForge::PermissionSet.where(id: set_id).update_all(permission_set_group_id: other.id) }) do
+          post pf("/groups/#{@group.id}/add_set"), params: { permission_set_id: @set.id }
+        end
+
+        assert_equal %i[update add_set remove_set], asked.map(&:action)
+        assert_equal other.id, asked.last.record.id
+        assert_equal [['permission_set_group_id', other.id, @group.id]], listed(asked.first.change)
+        assert_equal @group.id, @set.reload.permission_set_group_id
+      end
+
+      test 'a new set started from one whose stored IP list was never normalized: pending is what is stored' do
+        source = create_permission_set(name: 'Old source')
+        source.update_columns(allowed_ips: ' 10.0.0.1 ,  10.0.0.2 ')
+        asked = ask_pending
+
+        post pf('/permission_sets'), params: { name: 'From old', type: 'granting', start_from_granting: source.id }
+
+        created = PermissionForge::PermissionSet.find_by!(name: 'From old')
+        create = asked.find { |question| question.action == :create }
+        assert_equal created.allowed_ips.inspect, create.change.pending.allowed_ips.inspect
+        assert_equal created.allowed_ips.inspect, create.change.changes.find { |entry| entry.attribute == 'allowed_ips' }&.to.inspect
+        assert(create.change.changes.all? { |entry| entry.record.equal?(create.change.pending) })
+      end
+
       # Review and save, and the field drawer's saves, build their change set
       # inside ChangeSet#apply!, after it locked the set's row: a save beside
       # it then builds on what the other stored. With no hook, and with a
@@ -370,6 +458,23 @@ module PermissionForge
           [record.class.name.demodulize, entries.to_h { |entry| [entry.attribute, entry.to] }]
         end
       end
+
+      # Runs `change` once, just before the save takes its first lock: what
+      # another request stored between this request's first read and its lock.
+      def between(change)
+        original = PermissionForge::Admin::ChangeSave.instance_method(:lock)
+        done = false
+        replace_method(PermissionForge::Admin::ChangeSave, :lock) do |requests|
+          change.call unless done
+          done = true
+          original.bind_call(self, requests)
+        end
+        yield
+      ensure
+        replace_method(PermissionForge::Admin::ChangeSave, :lock, original) if original
+      end
+
+      def listed(change) = change.changes.map { |entry| [entry.attribute, entry.from, entry.to] }
 
       # For each change set the block builds: whether ChangeSet#apply! was
       # running when it read its rows.
