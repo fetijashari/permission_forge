@@ -178,19 +178,24 @@ module PermissionForge
       # then runs for HOLD at most; then the first goes on.
       def race_after_set_lock(first_request, second_request)
         hold = Queue.new
-        held = Concurrent::AtomicBoolean.new(false)
-        watch = lambda do |*, payload|
-          next unless Thread.current[:pf_first_request] && payload[:sql].match?(/permission_sets.*FOR UPDATE/m)
-
-          hold.pop if held.make_true
-        end
-        ActiveSupport::Notifications.subscribed(watch, 'sql.active_record') do
+        ActiveSupport::Notifications.subscribed(hold_after_set_lock(hold), 'sql.active_record') do
           first = in_thread { |session| (Thread.current[:pf_first_request] = true) && first_request.call(session) }
           wait_until_asked(hold)
           second = in_thread { |session| second_request.call(session) }
           second.join(HOLD)
           hold << :go
           [first.value, second.value]
+        end
+      end
+
+      # Waits on `hold` once, in the first request's thread, after its
+      # first FOR UPDATE on a set's row.
+      def hold_after_set_lock(hold)
+        held = Concurrent::AtomicBoolean.new(false)
+        lambda do |*, payload|
+          next unless Thread.current[:pf_first_request] && payload[:sql].match?(/permission_sets.*FOR UPDATE/m)
+
+          hold.pop if held.make_true
         end
       end
 
