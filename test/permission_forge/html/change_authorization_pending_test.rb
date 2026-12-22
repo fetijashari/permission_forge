@@ -27,6 +27,9 @@ module PermissionForge
       GENERATED = %w[permission_sets#duplicate permission_set_groups#duplicate resources#create resources#sync].freeze
       # Creates that touch no stored row: there is nothing to lock.
       NOTHING_STORED = %w[permission_sets#create permission_set_groups#create].freeze
+      # The routes that ask about a stored rule.
+      STORED_RULE_SITES = %w[permission_set_rules#update permission_set_rules#toggle permission_set_rules#destroy
+                             permission_set_rules#confirm_destroy].freeze
 
       # One question the hook was asked: the PendingChange, whether a
       # transaction was open and how many lock statements had run by then.
@@ -77,6 +80,13 @@ module PermissionForge
           assert_equal instance_exec(&requests).map(&:first), seen.map(&:first)
           assert_equal [false], seen.map(&:last).uniq
           assert_empty @locks
+        end
+
+        test "#{site}: a three-parameter hook's refusal is recorded from the request's records, as before" do
+          reads = reads_after_refusal { public_send(verb, pf(instance_exec(&path)), params: instance_exec(&params)) }
+
+          assert_equal 1, PermissionForge::AuditEvent.unscoped.where(event: 'admin.auth_failed').count
+          assert_equal refusal_reads(site), reads
         end
       end
 
@@ -135,6 +145,21 @@ module PermissionForge
         assert_equal 1, refusals.count
         assert_equal %w[change_not_authorized switch_mode], refusals.first.data.values_at('reason', 'action')
         assert_equal [true], events, 'one event, written once the save’s transaction had ended'
+      end
+
+      test 'a row the hook wrote goes when Review and save then fails validation' do
+        create_permission_set(name: 'Taken')
+        written = []
+        PermissionForge.configuration.admin_change_authorization = lambda { |_controller, _action, _record, _change|
+          written << Supplier.create!(name: 'Written by the hook')
+          true
+        }
+
+        patch pf("#{instance_exec(&SET)}/apply"), params: { pf: { set: { name: 'Taken' } } }
+
+        assert_equal 'Sales rep', @set.reload.name
+        assert_equal 1, written.size, 'the hook was asked'
+        assert_not Supplier.exists?(written.first.id)
       end
 
       test 'a raising hook rolls back what it wrote and raises' do
@@ -204,6 +229,20 @@ module PermissionForge
 
           assert_equal [stored, stored], labels
         end
+      end
+
+      test 'a refused rename of a set is recorded as asked before the save, and as stored when asked in it' do
+        hooks = { three: ->(_c, action, _r) { action != :update }, four: ->(_c, action, _r, _change) { action != :update } }
+        labels = hooks.to_h do |arity, hook|
+          PermissionForge.configuration.admin_change_authorization = hook
+          patch pf("#{instance_exec(&SET)}/apply"), params: { pf: { set: { name: 'Wider' } } }
+          post pf("#{instance_exec(&SET)}/review"), params: { pf: { set: { name: 'Wider' } } }
+
+          assert_equal 'Sales rep', @set.reload.name
+          [arity, PermissionForge::AuditEvent.unscoped.where(event: 'admin.auth_failed').order(:id).last(2).map(&:record_label)]
+        end
+
+        assert_equal({ three: %w[Wider Wider], four: ['Sales rep', 'Wider'] }, labels)
       end
 
       test 'the documented one-active-rule hook refuses a second active rule, created or switched on' do
@@ -562,6 +601,37 @@ module PermissionForge
 
         assert_empty queries
         result
+      end
+
+      # The tables a refused request reads after a three-parameter hook that
+      # refuses every action answered and before the refusal event is
+      # written.
+      def reads_after_refusal(&)
+        sql = []
+        answered = nil
+        PermissionForge.configuration.admin_change_authorization = lambda { |_controller, _action, _record|
+          answered = sql.size
+          false
+        }
+        watch = ->(*, payload) { sql << payload[:sql] unless payload[:name] == 'SCHEMA' || payload[:cached] }
+        ActiveSupport::Notifications.subscribed(watch, 'sql.active_record', &)
+
+        assert answered, 'the hook was asked'
+        tables_read(sql[answered...refusal_written_at(sql)])
+      end
+
+      def refusal_written_at(sql)
+        sql.index { |statement| statement.match?(/\AINSERT INTO "?#{PermissionForge::AuditEvent.table_name}/) }.tap do |at|
+          assert at, 'the refusal was recorded'
+        end
+      end
+
+      def tables_read(sql) = sql.grep(/\ASELECT/i).map { |statement| statement[/\ASELECT .*? FROM "?(\w+)/, 1] }
+
+      # What a refusal event reads that the request has not loaded: the event
+      # of a stored rule names its set.
+      def refusal_reads(site)
+        STORED_RULE_SITES.include?(site) ? [PermissionForge::PermissionSet.table_name] : []
       end
 
       def rows

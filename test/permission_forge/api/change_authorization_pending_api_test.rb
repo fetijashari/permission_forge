@@ -45,6 +45,28 @@ module PermissionForge
           assert_equal %i[api_action_authorization admin_change_authorization], @order.uniq
           assert(asked.all? { |(_, change, in_transaction)| change.locked? && in_transaction })
         end
+
+        test "#{site}: a three-parameter hook's refusal is recorded from the request's records, as before" do
+          sql = []
+          answered = nil
+          PermissionForge.configuration.admin_change_authorization = lambda { |_controller, _action, _record|
+            answered = sql.size
+            false
+          }
+          watch = ->(*, payload) { sql << payload[:sql] unless payload[:name] == 'SCHEMA' || payload[:cached] }
+          ActiveSupport::Notifications.subscribed(watch, 'sql.active_record') do
+            public_send(verb, "#{ROOT}#{instance_exec(&path)}", params: instance_exec(&params), as: :json)
+          end
+          written = sql.index { |statement| statement.match?(/\AINSERT INTO "?#{PermissionForge::AuditEvent.table_name}/) }
+
+          assert_response :forbidden
+          assert answered, 'the hook was asked'
+          assert written, 'the refusal was recorded'
+          reads = sql[answered...written].grep(/\ASELECT/i).map { |statement| statement[/\ASELECT .*? FROM "?(\w+)/, 1] }
+          # The event of a stored rule names its set, which the request has not loaded.
+          stored_rule = %w[permission_set_rules#update permission_set_rules#destroy].include?(site)
+          assert_equal stored_rule ? [PermissionForge::PermissionSet.table_name] : [], reads
+        end
       end
 
       test 'one operation shows the hook the same pending change in the screens and in the API' do
@@ -78,6 +100,22 @@ module PermissionForge
 
           assert_equal [stored, stored], labels
         end
+      end
+
+      test 'a row the hook wrote stays when the save answers 422' do
+        create_permission_set(name: 'Taken')
+        written = []
+        PermissionForge.configuration.admin_change_authorization = lambda { |_controller, _action, _record, _change|
+          written << Supplier.create!(name: 'Written by the hook')
+          true
+        }
+
+        patch "#{ROOT}#{instance_exec(&SET)}", params: { permission_set: { name: 'Taken' } }, as: :json
+
+        assert_response :unprocessable_entity
+        assert_equal 'Sales rep', @set.reload.name
+        assert_equal 1, written.size, 'the hook was asked'
+        assert Supplier.exists?(written.first.id)
       end
 
       test 'a lock refuses before a hook with four parameters is asked' do

@@ -159,11 +159,13 @@ module PermissionForge
       true
     end
 
-    # The refusal event of `record`: a stored record as the hook was shown
-    # it (#pf_change_view), so a save asked under its lock, whose record
-    # already holds the request's values, is recorded under what is stored.
+    # The refusal event of `record`. A save asked under its lock, whose
+    # record already holds the request's values, is recorded under what is
+    # stored (#pf_change_view, as the hook was shown it); a refusal asked
+    # before the action is recorded under the request's record.
     def pf_change_refused_reference(record, action)
-      PermissionForge::Audit::Refusals.change(pf_change_view(record), action: action)
+      record = pf_change_view(record) if @pf_change_save
+      PermissionForge::Audit::Refusals.change(record, action: action)
     end
 
     # --- what a request asks ------------------------------------------------

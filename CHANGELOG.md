@@ -26,6 +26,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#a confirmation page and the review step ask without a lock, and the change says so -->
   <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#a refusal inside the transaction writes nothing, keeps a row the hook wrote and records one refusal event -->
   <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#~a three-parameter hook is asked as before -->
+  <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#~a three-parameter hook's refusal is recorded from the request's records, as before -->
+  <!-- pin: test/permission_forge/api/change_authorization_pending_api_test.rb#~a three-parameter hook's refusal is recorded from the request's records, as before -->
   <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#with no hook, a save opens no transaction and runs no query it did not run before -->
   <!-- pin: test/permission_forge/api/change_authorization_pending_api_test.rb#one operation shows the hook the same pending change in the screens and in the API -->
   <!-- pin: test/permission_forge/pending_change_test.rb#a callable opts in by a fourth positional parameter -->
