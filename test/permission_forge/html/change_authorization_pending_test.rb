@@ -206,6 +206,27 @@ module PermissionForge
         end
       end
 
+      test 'the documented one-active-rule hook refuses a second active rule, created or switched on' do
+        PermissionForge.configuration.admin_change_authorization = lambda { |_controller, action, record, change|
+          next true unless %i[create toggle].include?(action) && record.is_a?(PermissionForge::PermissionSetRule)
+          next true unless change.pending.is_active
+
+          PermissionForge::PermissionSetRule.where(permission_set_id: change.pending.permission_set_id, is_active: true).none?
+        }
+        off = create_permission_set_rule(permission_set: @set, resource: @resource, field_name: 'name', operator: 'equal',
+                                         field_value: 'b', is_active: false)
+
+        post pf("#{instance_exec(&RES)}/rules"), params: { rule: { name: 'Second', field_name: 'name', operator: 'equal', value: 'x' } }
+        patch pf("#{instance_exec(&RES)}/rules/#{off.id}/toggle")
+
+        assert_not PermissionForge::PermissionSetRule.exists?(name: 'Second')
+        assert_not off.reload.is_active
+        assert_equal 2, PermissionForge::AuditEvent.unscoped.where(event: 'admin.auth_failed').count
+        @rule.update!(is_active: false)
+        patch pf("#{instance_exec(&RES)}/rules/#{off.id}/toggle")
+        assert off.reload.is_active, 'allowed once no other rule is active'
+      end
+
       # --- what another request stored between the first read and the lock
 
       test 'a set locked between the first read and the lock is refused under the lock, and the hook is not asked' do

@@ -5,9 +5,10 @@ module PermissionForge
   # hook declares a fourth positional parameter (required or optional):
   #
   #   config.admin_change_authorization = lambda { |controller, action, record, change|
-  #     next true unless action == :toggle && change.pending.is_active
+  #     next true unless %i[create toggle].include?(action) && record.is_a?(PermissionForge::PermissionSetRule)
+  #     next true unless change.pending.is_active
   #
-  #     PermissionForge::PermissionSetRule.where(permission_set_id: record.permission_set_id, is_active: true).none?
+  #     PermissionForge::PermissionSetRule.where(permission_set_id: change.pending.permission_set_id, is_active: true).none?
   #   }
   #
   # For a request that saves, such a hook is asked inside the save's own

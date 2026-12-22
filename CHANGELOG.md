@@ -19,7 +19,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   same rows are then judged one after the other, so a rule such as "at most one active record rule per set" holds
   under concurrent requests. A refusal writes nothing, and its event is written once the transaction has ended. The
   confirmation pages and the review step ask it with nothing locked. A lambda with three parameters is asked as
-  before, and with no hook set nothing extra runs ([configuration](docs/configuration.md#admin_change_authorization)).
+  before, and with no hook set nothing extra runs. A callable that already declares an optional fourth parameter is
+  asked this way from this release on ([configuration](docs/configuration.md#admin_change_authorization)).
   <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#a hook with four parameters is asked once per save, inside the save’s transaction, after the lock -->
   <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#permission_sets#apply: what the hook was shown is what was stored -->
   <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#a confirmation page and the review step ask without a lock, and the change says so -->
@@ -30,6 +31,12 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/pending_change_test.rb#a callable opts in by a fourth positional parameter -->
   <!-- pin: test/permission_forge/pending_change_test.rb#a pending change is frozen; its copy is read-only and frozen -->
   <!-- pin: test/permission_forge/security/change_hook_concurrency_test.rb#two saves of one set at once are judged one after the other -->
+  <!-- pin: test/permission_forge/security/change_hook_concurrency_test.rb#a group deletion beside a set move ends without a deadlock error -->
+  <!-- pin: test/permission_forge/security/change_hook_concurrency_test.rb#with no hook, two Resource page saves at once: the second builds on what the first stored -->
+  <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#~the change set is built inside its save, after the lock -->
+  <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#a rule switched off meanwhile: the hook is shown, and the save stores, the switch of the stored value -->
+  <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#the documented one-active-rule hook refuses a second active rule, created or switched on -->
+  <!-- pin: test/permission_forge/api/change_authorization_pending_api_test.rb#~a hook with four parameters is asked inside the save, after the API's own checks -->
 
 ## [0.16.0] - 2026-12-16
 
