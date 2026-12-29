@@ -61,6 +61,20 @@ module PermissionForge
         @pf_copy_notes = pf_copied_from(original)
       end
 
+      # A dup that stays marked as this row is: the pending copy a change
+      # hook reads (Admin::PendingChanges), normalized as this row's save
+      # will be. It is made read-only and frozen there, never saved.
+      #
+      # @return [ActiveRecord::Base]
+      def pf_pending_dup
+        copied = @pf_copied
+        notes = @pf_copy_notes
+        dup.tap do |copy|
+          copy.instance_variable_set(:@pf_copied, copied)
+          copy.instance_variable_set(:@pf_copy_notes, notes)
+        end
+      end
+
       # A model's own record of what it copied (a hook, after #pf_copy_of):
       # what it returns is kept in @pf_copy_notes, which a dup forgets with
       # the marker.

@@ -5,8 +5,9 @@ module PermissionForge
   class PermissionSetRulesController < ApplicationController
     before_action :set_resource
     before_action :set_rule, only: %i[edit update destroy confirm_destroy toggle]
-    before_action :reject_locked
+    pf_lock_check :reject_locked
     pf_authorize_changes create: :create, update: :update, toggle: :update, destroy: :destroy, confirm_destroy: :destroy
+    pf_change_rereads :rule_form, :new_rule
     helper_method :rule_builder
 
     def new
@@ -14,8 +15,6 @@ module PermissionForge
     end
 
     def create
-      @form = rule_form
-      @rule = new_rule
       save_rule(:new, 'created')
     end
 
@@ -24,7 +23,6 @@ module PermissionForge
     end
 
     def update
-      @form = rule_form
       save_rule(:edit, 'updated')
     end
 
@@ -49,7 +47,13 @@ module PermissionForge
     end
 
     def toggle
-      @rule.update!(is_active: !@rule.is_active)
+      pf_change_save do
+        @rule.is_active = !@rule.is_active
+        pf_change_ask!(@rule)
+        @rule.save!
+      end
+      return if performed?
+
       key = @rule.is_active ? 'turned_on' : 'turned_off'
       redirect_to rules_path, notice: t("permission_forge.flash.rules.#{key}", rule: pf_record_name(@rule))
     end
@@ -57,8 +61,11 @@ module PermissionForge
     def confirm_destroy; end
 
     def destroy
-      name = pf_record_name(@rule)
-      @rule.destroy!
+      name = pf_change_save(ask_first: true) do
+        pf_record_name(@rule).tap { @rule.destroy! }
+      end
+      return if performed?
+
       redirect_to rules_path, notice: t('permission_forge.flash.rules.deleted', rule: name)
     end
 
@@ -147,17 +154,30 @@ module PermissionForge
     end
 
     def save_rule(template, flash_key)
-      unless @form.valid?
+      saved = pf_change_save { save_rule_form(template) }
+      return if performed?
+
+      if saved == :invalid
         @people_count = pf_people_count(@permission_set)
         return render(template, status: :unprocessable_entity)
       end
 
-      if pf_save_changed(@rule, @form.attributes, &:save) # an unchanged rule is not saved (SaveNotice)
+      if saved # an unchanged rule is not saved (SaveNotice)
         redirect_to rules_path, **pf_save_flash(@rule) { t("permission_forge.flash.rules.#{flash_key}", rule: pf_record_name(@rule)) }
       else
         @model_errors = @rule.errors
         render template, status: :unprocessable_entity
       end
+    end
+
+    # The form and the rule (read again under a save's lock, ChangeAuthorization),
+    # then the save: :invalid when the form refuses the values.
+    def save_rule_form(template)
+      @form = rule_form
+      @rule = new_rule if template == :new
+      return :invalid unless @form.valid?
+
+      pf_save_asked(@rule, @form.attributes, &:save)
     end
   end
 end

@@ -10,6 +10,7 @@ module PermissionForge
       include PermissionForge::Api::Pagination
       include PermissionForge::Api::SerializerResolver
       include PermissionForge::ChangeAuthorization
+      include PermissionForge::Api::PendingChangeGuard
 
       # API-safe CSRF posture. A mutating request without a valid CSRF token
       # gets an empty session and an empty cookie jar (`:null_session`), so a
@@ -297,16 +298,19 @@ module PermissionForge
       # Then config.admin_change_authorization (ChangeAuthorization): the
       # base action (a create hands over a read-only copy of the record),
       # then the specific actions the block returns — evaluated only when
-      # the hook is set, after the lock.
-      def guard_mutation!(action, record)
+      # the hook is set, after the lock. A hook taking a PendingChange is
+      # asked by the save instead (#pf_change_save, #pf_change_ask!), after
+      # the same checks and, under the save's lock, the editable lock again.
+      def guard_mutation!(action, record, &requests)
         authorize_action!(action, record)
         return if performed?
 
-        enforce_editable!(record, (PermissionForge::Admin::EditableLock.container_of(record) if action == :destroy))
+        enforce_editable_for!(action, record)
         return if performed? || !pf_change_hook
 
-        subject = record.new_record? ? pf_change_copy(record) : record
-        pf_change_refused_api?([[action, subject], *(block_given? ? yield : [])])
+        pf_api_change_refused?(relock: [action, record]) do
+          [[action, record.new_record? ? pf_change_copy(record) : record], *(requests ? requests.call : [])]
+        end
       end
 
       # Blocks a change when a record, or what it belongs to (its Resource,
