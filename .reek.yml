@@ -149,6 +149,14 @@ detectors:
       - PermissionForge::Audit::RuntimeEmission
       - PermissionForge::Audit::Subscribers::LegacyHooks::FieldFiltered
       - PermissionForge::Audit::Subscribers::LegacyHooks::RuleBypass
+      # Definitions files: value equality compares the other document's
+      # checksum and definitions; the parser and planner read the record, the
+      # value or the format entry they are given
+      - PermissionForge::Definitions::Document#==
+      - PermissionForge::Definitions::Parser#check_unique_name
+      - PermissionForge::Definitions::Parser#reference
+      - PermissionForge::Definitions::Parser#string
+      - PermissionForge::Definitions::Planner#listed_absent?
 
   # Tuned: Service objects with private utility methods are fine
   # Helpers are modules included into views — they don't use instance state by design
@@ -214,6 +222,8 @@ detectors:
       - PermissionForge::Services::RlsPolicyGenerator
       # Mirrors the engine's merge one step per method: resources, rules, fields, actions, custom permissions
       - PermissionForge::Admin::EffectiveAccess
+      # The rule builder's form: one small reader per builder input and choice (path, field, operator, value shape)
+      - PermissionForge::Admin::RuleForm
 
   # Tuned: a clump is reported once more than 4 methods share it (Reek's
   # default is 2). Keep max_copies low: Reek tries every combination of
@@ -238,6 +248,11 @@ detectors:
       - PermissionForge::ConditionsHelper
       # One function per operator shape (SHAPES, dispatched by name): (value, target)
       - PermissionForge::Operators::ValueTyping
+      # Each check of a definitions file takes the format entry and the
+      # path it reports a refusal at: (kind, path), (path, value)
+      - PermissionForge::Definitions::Parser
+      # Each plan entry is built for a kind under a parent: (kind, parent_uuid)
+      - PermissionForge::Definitions::Planner
 
   # Tuned: Operator strategies require (query, col, rule, val) by design
   LongParameterList:
@@ -305,6 +320,12 @@ detectors:
       - PermissionForge::Audit::Runtime
       - PermissionForge::Audit::RuntimeEmission
       - PermissionForge::Audit::Subscribers::LegacyHooks::FieldFiltered
+      # Definitions file checks: what is checked (kind, column, value) plus
+      # the path a refusal names; a plan entry: one parameter per field
+      - PermissionForge::Definitions::Parser#check_unique_name
+      - PermissionForge::Definitions::Parser#string
+      - PermissionForge::Definitions::Parser#value
+      - PermissionForge::Definitions::Planner#build
 
   # Tuned: Nested iterators in collection processing are fine up to 2 levels
   NestedIterators:

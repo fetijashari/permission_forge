@@ -63,13 +63,22 @@ class PfRuleRecord < ApplicationRecord
   # Its column holds ciphertext: a rule can only ask whether it is empty.
   encrypts :sealed
 
+  # Answers the stubbed enum mappings while stub_enums runs. Rails 8.2 builds
+  # defined_enums on each call and has no writer for it; before, it is a
+  # class attribute.
+  module EnumStub
+    def defined_enums
+      @pf_stubbed_enums || super
+    end
+  end
+  singleton_class.prepend(EnumStub)
+
   # Runs the block with other enum mappings, as after a model change.
   def self.stub_enums(mappings)
-    original = defined_enums
-    self.defined_enums = mappings
+    @pf_stubbed_enums = mappings
     yield
   ensure
-    self.defined_enums = original
+    @pf_stubbed_enums = nil
   end
 end
 

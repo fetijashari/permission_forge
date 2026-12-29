@@ -194,6 +194,10 @@ PermissionForge::PermissionSetRule.create!(
 
 > **Note:** `is_null` and `is_not_null` take no `field_value`. Leave it out (it is stored as an empty string); a rule that has a value with one of these operators is refused when it is saved.
 
+### Operators the admin's rule builder offers
+
+The rule builder offers every operator above for a column; for a column that refers to the user model, the six that compare a person (`equal`, `not_equal`, `in`, `not_in`, `is_null`, `is_not_null`). `config.admin_rule_operators` keeps it to a list, or to a callable's answer for each request: the builder then offers the listed operators the field takes, refuses another one on save and in the preview, and keeps a stored rule's own operator while it is unchanged. The list binds the builder only. The JSON API, a rule's on/off switch and `create!` / `update!` take any operator above; to refuse one, refuse it in `admin_change_authorization` ([configuration.md](configuration.md#admin_rule_operators)).
+
 ## The `include_nulls` Flag
 
 `include_nulls` is **off unless asked for** — in code, through the JSON API and in the admin's rule builder alike (the model's default since 0.15; before, a rule created in code or through the API let the NULL rows through by the column default while the admin's builder started unchecked). Rows already stored keep their value.
@@ -613,7 +617,7 @@ Rules are cached in each user's permission hash. Saving a rule through ActiveRec
 - **Still left to the database:** a rule under a custom operator naming a missing column (its strategy decides what the name means), and a table along the path that does not exist.
 - **An operator or join type this version does not know matches nothing.** A rule row with an operator such as `regex` or a join type such as `inner` — written by a newer version of PermissionForge during a rolling deploy, by another application on the shared tables, or past the model — denies every record to its holders (it used to raise `ArgumentError` / `ConfigurationError` from `permission_scoped`, `find_by` and, under `auto_query_scoping`, from every query). `rake permission_forge:audit` lists them as `unknown_rule_operators` (High while people hold the set); Home lists them under "Rules that match nothing"; the rule's edit page says so and keeps the stored condition. **Rolling deploys:** old processes deny through such a rule until they restart — finish the deploy, or save the rule after it. The rule can still be switched off or renamed: what a rule names is checked only when it changes.
 
-The admin's rule builder offers every column of the table along the relationship path — `id` included, flagged "no field row (ignored_fields)": a column `config.ignored_fields` leaves out of the field rows can still be compared by a rule — and never a virtual field. The list it offers is exactly the list the validation accepts (`Operators::RuleColumn.names_for`), less the columns that hold a secret (below).
+The admin's rule builder offers every column of the table along the relationship path — `id` included, flagged "no field row (ignored_fields)": a column `config.ignored_fields` leaves out of the field rows can still be compared by a rule — and never a virtual field. The list it offers is exactly the list the validation accepts (`Operators::RuleColumn.names_for`), less the columns that hold a secret (below). Its operators are the ones the column takes, kept to `config.admin_rule_operators` when that is set ([Operators the admin's rule builder offers](#operators-the-admins-rule-builder-offers)).
 
 **Encrypted attributes.** A rule on an attribute declared with `encrypts` can only ask whether it is empty (`is_null`, `is_not_null`): its column holds ciphertext. See [How Values Are Compared](#how-values-are-compared).
 

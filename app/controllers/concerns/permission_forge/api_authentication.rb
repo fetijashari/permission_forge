@@ -22,7 +22,8 @@ module PermissionForge
     # audit actor resolver, the signed-in user), else unknown.
     #
     # api_auth answers whether the caller is authenticated: a falsy answer
-    # is a 401, so a client that refreshes its credentials on 401 does so.
+    # (or a PermissionForge.refusal, HookAnswer) is a 401, so a client that
+    # refreshes its credentials on 401 does so.
     # What an authenticated caller may change is the authorization lambdas'
     # decision (403). The gem cannot know the host's scheme, so it sends no
     # WWW-Authenticate of its own: one the lambda set on
@@ -33,7 +34,7 @@ module PermissionForge
         audit_api_auth_failure('api_auth_not_configured', 401)
         return head(:unauthorized)
       end
-      return if auth_check.call(self)
+      return if PermissionForge::HookAnswer.yes?(auth_check.call(self))
 
       audit_api_auth_failure('api_auth_denied', 401)
       # Runs before the request's locale is assigned (set_api_locale is a
