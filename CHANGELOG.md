@@ -6,6 +6,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-29
+
 ### Added
 
 - **`PermissionForge::Services::RuleMatchCount` counts the records a rule lets through, under the viewer's own
