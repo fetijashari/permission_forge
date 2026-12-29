@@ -265,6 +265,8 @@ sq:
           auth_failed: Një kërkesë e %{actor} në ekranet e administrimit u refuzua.
           effective_access_viewed: "%{actor} pa qasjen efektive të %{person}."
           lock_refused: "%{actor} provoi të ndryshojë regjistrimin e kyçur %{record}."
+          rule_match_counted: "%{actor} numëroi regjistrat që lë të kalojnë një rregull
+            te %{record}."
         api:
           auth_failed: Një kërkesë API e %{actor} u refuzua.
         assignment:
@@ -1058,6 +1060,45 @@ sq:
         advanced: Të avancuara
         advanced_hint: Lloji i bashkimit, aktiv
         condition: Kushti
+        count:
+          button: Numëro regjistrat
+          counted:
+            one: "%{matching} nga %{total} regjistër që mund të lexosh"
+            other: "%{matching} nga %{total} regjistra që mund të lexosh"
+          failed: 'Nuk u numërua: kërkesa e numërimit dështoi. Shtyp Numëro regjistrat
+            për ta provuar sërish.'
+          hint: Numëron një herë, kur e shtyp, ndër regjistrat që mund të lexosh.
+          hints:
+            all: Rregulli lë të kalojnë të gjithë regjistrat që mund të lexosh.
+            none: Rregulli nuk lë të kalojë asnjë nga regjistrat që mund të lexosh.
+          more_than: më shumë se %{limit}
+          pending: Po numërohet…
+          per_person: 'Varet nga personi: rregulli krahason përdoruesin aktual.'
+          reasons:
+            custom_operator: rregulli përdor një operator të këtij aplikacioni, që
+              numërimi nuk mund ta gjykojë.
+            field_not_readable: fushën që krahasohet nuk e lexon ashtu siç është ruajtur,
+              ndaj një numërim do t'i dallonte vlerat e saj.
+            incomplete: rregulli nuk është ende i plotë. Rregullo fillimisht atë që
+              thotë pamja paraprake.
+            no_key: modeli nuk ka një çelës primar me një kolonë.
+            no_model: Resource nuk emërton asnjë model me tabelë.
+            no_viewer: askush nuk është i identifikuar, ndaj nuk ka regjistra që mund
+              të lexosh.
+            not_counted_here: ky aplikacion nuk i numëron regjistrat e këtij modeli.
+            not_readable: nuk mund t'i lexosh regjistrat e këtij modeli.
+            path_not_readable: 'rregulli ndjek një lidhje që nuk e lexon plotësisht:
+              një model në të, një kolonë që e lidh, ose një kusht të vetin.'
+            path_outside_scope: rregulli ndjek një lidhje, dhe ky numërim nuk mund
+              të kufizohet te regjistrat me të cilët lidhet.
+            scope_not_plain: regjistrat ku numërohet janë të kufizuar ose të ndryshuar
+              (një kufi, një zhvendosje, një grupim, një dallim, një kyçje ose një
+              burim i vetin), ndaj dy numrat nuk do të ishin të të njëjtëve regjistra.
+            secret_column: rregulli krahason një kolonë që mban një sekret.
+            tenant_missing: kjo kërkesë nuk ka qiramarrës.
+          timeout: 'Nuk u numërua: numërimi zgjati më shumë se sa lejohet.'
+          title: Regjistrat që lë të kalojnë
+          unavailable: 'Nuk u numërua: %{reason}'
         errors:
           field: Zgjidh fushën për t'u kontrolluar.
           list: Shto të paktën një vlerë në listë.
@@ -1815,6 +1856,10 @@ sq:
         admin_model_resolver:
           desc: Cilat modele ofrohen kur shton një burim.
           name: Modelet që ofrohen në admin
+        admin_rule_match_count:
+          desc: Nëse ndërtuesi i rregullave mund të numërojë regjistrat që lë të kalojë
+            një rregull, ndër ata që administratori mund të lexojë.
+          name: Numërimi i rregullit
         admin_rule_operators:
           desc: 'Cilat kushte ofrojnë dhe pranojnë ekranet që shtojnë dhe ndryshojnë
             rregullat e regjistrimeve. E pavendosur do të thotë të gjitha. Një rregull

@@ -87,6 +87,7 @@ PermissionForge::Engine.routes.draw do
         collection do
           post :refresh
           get :preview
+          post :count
         end
         member do
           patch :toggle

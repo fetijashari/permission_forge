@@ -8,8 +8,9 @@ module PermissionForge
   class ResourceActionsController < ApplicationController
     before_action :set_resource
     before_action :set_action, only: %i[show update destroy confirm_destroy]
-    before_action :reject_locked, only: %i[new create update destroy confirm_destroy]
+    pf_lock_check :reject_locked, only: %i[new create update destroy confirm_destroy]
     pf_authorize_changes create: :create, update: :update, destroy: :destroy, confirm_destroy: :destroy
+    pf_change_rereads :new_action_record
 
     # `?key=export` opens the form for a discovered controller action.
     def new
@@ -19,11 +20,17 @@ module PermissionForge
     end
 
     def create
-      @action_record = new_action_record
-      @errors = validate(@action_record)
+      pf_change_save do
+        @action_record = new_action_record
+        @errors = validate(@action_record)
+        next if @errors.any?
+
+        pf_change_ask!(@action_record)
+        @action_record.save!
+      end
+      return if performed?
       return render_invalid if @errors.any?
 
-      @action_record.save!
       redirect_to resource_path, notice: t('permission_forge.flash.actions.created', action: @action_record.display_name)
     end
 
@@ -37,8 +44,12 @@ module PermissionForge
     # change (Admin::Prefill.posted); an unchanged action is not saved, and
     # says so (SaveNotice).
     def update
-      attrs = PermissionForge::Admin::Prefill.posted_attributes(@action_record, action_params.except(:name), :label, :description)
-      pf_save_changed(@action_record, attrs, &:save!)
+      pf_change_save do
+        attrs = PermissionForge::Admin::Prefill.posted_attributes(@action_record, action_params.except(:name), :label, :description)
+        pf_save_asked(@action_record, attrs, &:save!)
+      end
+      return if performed?
+
       redirect_to pf_back_or(resource_path),
                   **pf_save_flash(@action_record) { t('permission_forge.flash.actions.updated', action: @action_record.display_name) }
     end
@@ -46,8 +57,11 @@ module PermissionForge
     def confirm_destroy; end
 
     def destroy
-      name = @action_record.display_name
-      @action_record.destroy!
+      name = pf_change_save(ask_first: true) do
+        @action_record.display_name.tap { @action_record.destroy! }
+      end
+      return if performed?
+
       redirect_to resource_path, notice: t('permission_forge.flash.actions.deleted', action: name)
     end
 

@@ -62,6 +62,18 @@ module PermissionForge
       end
       private_class_method :sorted
 
+      # A rule row as the permission hash holds it (`permission_set_rules`),
+      # the one shape PermissionRuleApplier compiles: the builder and
+      # Services::RuleMatchCount call it.
+      #
+      # @param rule [PermissionSetRule]
+      # @return [Hash{Symbol => Object}]
+      def self.rule_entry(rule)
+        { name: rule.name, failure_message: rule.failure_message, join_type: rule.join_type, field_name: rule.field_name,
+          field_value: rule.field_value, field_accessor_path: rule.field_accessor_path, operator: rule.operator,
+          include_nulls: rule.include_nulls }
+      end
+
       # The flags a granting Resource row grants, each only with the
       # permission it depends on (ValidatesDependency: edit and delete need
       # read, Modify All needs View All) — a row written past the validation
@@ -241,16 +253,7 @@ module PermissionForge
 
       def merge_permission_set_rules(permission_set_rules, resource)
         resource.permission_set_rules.select(&:is_active).each do |rule|
-          permission_set_rules << {
-            name: rule.name,
-            failure_message: rule.failure_message,
-            join_type: rule.join_type,
-            field_name: rule.field_name,
-            field_value: rule.field_value,
-            field_accessor_path: rule.field_accessor_path,
-            operator: rule.operator,
-            include_nulls: rule.include_nulls
-          }
+          permission_set_rules << self.class.rule_entry(rule)
         end
       end
 

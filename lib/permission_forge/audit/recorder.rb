@@ -16,7 +16,8 @@ module PermissionForge
     #                       masked host model guards, and never a label
     #   record_label:       the label of a host record, if any
     #   data:               event-specific Hash, stored as JSON with string keys
-    #   reason:             free text or ticket reference
+    #   reason:             free text or ticket reference; false for none, not
+    #                       even the context's (a request that saves nothing)
     #   actor:              an Actor, a user or a Hash — overrides Actor.current
     #   source:             overrides Source.current
     #   subject_user_id:    the person whose access is affected
@@ -100,6 +101,8 @@ module PermissionForge
       end
 
       def reason
+        return if @payload[:reason] == false
+
         (@payload[:reason] || Context[:reason])&.to_s
       end
 

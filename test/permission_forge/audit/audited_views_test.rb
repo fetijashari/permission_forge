@@ -115,7 +115,7 @@ module PermissionForge
       end
 
       test 'the default registry names the effective access views, audit tabs and exports' do
-        assert_equal %w[admin.effective_access_viewed audit.exported audit.viewed],
+        assert_equal %w[admin.effective_access_viewed admin.rule_match_counted audit.exported audit.viewed],
                      AuditedViews.entries.values.flatten.map(&:event).uniq.sort
       end
 

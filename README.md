@@ -342,7 +342,7 @@ retention. See [Audit Log](https://github.com/fetijashari/permission_forge/blob/
 | [Usage](https://github.com/fetijashari/permission_forge/blob/main/docs/usage.md) | Checking access, custom actions, fields, masking, rules, filtering |
 | [Masked Attributes](https://github.com/fetijashari/permission_forge/blob/main/docs/masked-attributes.md) | Model-level field enforcement and what it does not cover |
 | [Field Filtering](https://github.com/fetijashari/permission_forge/blob/main/docs/field-filtering.md) | Read-path and write-path filtering, nested attributes, virtual fields |
-| [Row-Level Rules](https://github.com/fetijashari/permission_forge/blob/main/docs/row-level-rules.md) | Operators, join types, association paths, STI |
+| [Row-Level Rules](https://github.com/fetijashari/permission_forge/blob/main/docs/row-level-rules.md) | Operators, join types, association paths, STI, [counting the records a rule lets through](https://github.com/fetijashari/permission_forge/blob/main/docs/row-level-rules.md#counting-the-records-a-rule-lets-through) |
 | [Query Scoping](https://github.com/fetijashari/permission_forge/blob/main/docs/query-scoping.md) | Auto-scoping, unscoped-query detection, PostgreSQL RLS |
 | [Muting Permission Sets](https://github.com/fetijashari/permission_forge/blob/main/docs/muting-permission-sets.md) | Subtracting access |
 | [Activation Conditions](https://github.com/fetijashari/permission_forge/blob/main/docs/activation-conditions.md) | Session flags, IP allowlists, login hours |

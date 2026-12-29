@@ -114,6 +114,7 @@ PermissionForge.configure do |config|
   # config.admin_assignment_authorization = ->(controller, target, user_ids, action) {
   #   (admin = PermissionForge.current_user)&.admin? && !user_ids.include?(admin.id) }
   # config.admin_change_authorization = ->(controller, action, record) { PermissionForge.current_user&.admin? }
+  # A fourth parameter takes the PermissionForge::PendingChange, and a save then asks it under its row lock.
   # Who may read the audit log pages, exports and API (nil: anyone with admin access).
   # config.audit_log_authorization = ->(controller) { PermissionForge.current_user&.auditor? }
   # config.admin_rule_operators = %w[equal not_equal in not_in]  # what the rule builder offers (nil: all); not an access check
