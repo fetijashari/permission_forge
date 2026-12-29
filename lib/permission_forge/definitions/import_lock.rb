@@ -59,7 +59,10 @@ module PermissionForge
         taken = connection.select_value("SELECT GET_LOCK(#{quoted}, @@innodb_lock_wait_timeout)")
         raise ImportRefused.concurrent unless taken.to_i == 1
 
-        OpenTransaction.current&.after_end { connection.select_value("SELECT RELEASE_LOCK(#{quoted})") }
+        # Released when the outermost transaction ends, maybe outside the
+        # import's uncached block: a release answered from the query cache
+        # would leave the session holding the lock.
+        OpenTransaction.current&.after_end { PermissionSet.uncached { connection.select_value("SELECT RELEASE_LOCK(#{quoted})") } }
       end
     end
   end

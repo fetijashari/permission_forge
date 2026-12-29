@@ -388,6 +388,40 @@ module PermissionForge
         assert_equal %i[sent sent], seen
       end
 
+      # A connection that sends the named-lock statements as a comment of
+      # SELECT 1: what the query cache does with them, without MySQL.
+      class NamedLockStandIn < SimpleDelegator
+        def select_value(sql, *rest)
+          __getobj__.select_value("SELECT 1 /* #{sql.delete('*/')} */", *rest)
+        end
+      end
+
+      test 'the named lock of two imports inside one host transaction with the query cache on is released as often as taken' do
+        seen = Hash.new { |hash, key| hash[key] = [] }
+        subscriber = lambda do |*, payload|
+          statement = payload[:sql][/GET_LOCK|RELEASE_LOCK/]
+          seen[statement] << (payload[:cached] ? :from_the_cache : :sent) if statement
+        end
+        name = ImportLock.name_for(DEFAULT_TEST_ACCOUNT.id)
+
+        ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') do
+          PermissionSet.cache do
+            PermissionSet.transaction do # the host's
+              2.times do # as Importer#call takes it: uncached, in a transaction of its own
+                PermissionSet.uncached do
+                  PermissionSet.transaction(requires_new: true) do
+                    PermissionSet.connection_pool.with_connection { |connection| ImportLock.take_named(NamedLockStandIn.new(connection), name) }
+                  end
+                end
+              end
+            end
+          end
+        end
+
+        assert_equal %i[sent sent], seen['GET_LOCK']
+        assert_equal %i[sent sent], seen['RELEASE_LOCK']
+      end
+
       test 'an error raised after the commit is not answered as nothing written' do
         document = changed_document(@document) { |definitions| set_in(definitions, UUIDS[:sales])['description'] = 'Changed' }
         PermissionSet.define_method(:raise_after_commit) { raise ActiveRecord::Deadlocked, 'from a callback after the commit' }

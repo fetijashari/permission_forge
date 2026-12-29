@@ -172,7 +172,7 @@ same time. The dry run judges neither the locks nor the models' validations, and
 nothing, but to compare a changed record it runs that model's validation callbacks, before and after, on a copy in
 memory, so a callback your application added to a permission model runs during a plan or a dry run too.
 
-A uuid is unique across the whole database, not per tenant. An import refuses a uuid that a record of any tenant
+A uuid is unique across the whole database, not per tenant. An import refuses a uuid that a record of another tenant
 already has, so the refusal shows that such a record exists somewhere, though nothing of it is read or named.
 
 ### What an import changes
