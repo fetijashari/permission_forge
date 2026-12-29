@@ -110,7 +110,7 @@ module PermissionForge
 
     def deactivated?
       active_check = PermissionForge.configuration.user_active_check
-      !active_check.call(user)
+      !PermissionForge::HookAnswer.yes?(active_check.call(user))
     end
 
     def expired?

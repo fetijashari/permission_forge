@@ -30,7 +30,7 @@ module PermissionForge
         return unless configuration.api_stats_require_admin
 
         authorizer = configuration.api_stats_authorization
-        return if authorizer&.call(self)
+        return if authorizer && PermissionForge::HookAnswer.yes?(authorizer.call(self))
 
         pf_audit_refused('api.auth_failed', data: { 'reason' => 'stats_not_authorized',
                                                     'hook' => authorizer ? 'api_stats_authorization' : 'api_stats_require_admin' })
