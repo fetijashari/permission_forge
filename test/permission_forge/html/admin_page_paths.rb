@@ -11,7 +11,7 @@ module PermissionForge
     # Included by the tests that check every screen (rendering, CSP,
     # accessibility, layout) and every error state; #extra_screens adds the
     # POSTs answered with a page and the screens a setting changes (the audit
-    # log off, the audit log refused).
+    # log off, the audit log refused, the rule builder's operators).
     module AdminPagePaths
       extend ActiveSupport::Concern
       include HiddenAuditTable
@@ -27,7 +27,10 @@ module PermissionForge
         %w[audit_trail get /permission_sets/:set?tab=audit 200], %w[audit_trail get /people/:ana?tab=audit 200],
         # The audit table missing (an unrun upgrade migration): the log's notice page and a tab's notice.
         %w[no_audit_table get /audit 200], %w[no_audit_table get /people/:ana?tab=audit 200],
-        %w[no_audit_table get /permission_sets/:set?tab=audit 200]
+        %w[no_audit_table get /permission_sets/:set?tab=audit 200],
+        # The rule builder under admin_rule_operators: a list it offers, and nothing offered (the hint).
+        %w[rule_operators get /permission_sets/:set/resources/Customer/rules/new 200],
+        %w[no_rule_operators get /permission_sets/:set/resources/Customer/rules/new 200]
       ].map { |setting, verb, path, status| [setting.to_sym, verb.to_sym, path, status.to_i] }.freeze
 
       included do
@@ -93,20 +96,22 @@ module PermissionForge
       def state_screen(setting, verb, path, status, params) # rubocop:disable Metrics/AbcSize -- set, request, restore
         path = path.sub(':ana', @ana.id.to_s).sub(':set', @set.id.to_s)
         config = PermissionForge.configuration
-        previous = [config.audit_events, config.audit_log_authorization, config.audit_trail_enabled]
+        previous = [config.audit_events, config.audit_log_authorization, config.audit_trail_enabled, config.admin_rule_operators]
         send(:"configure_#{setting}")
         send(verb, pf(path), params: params)
         assert_response status, "#{setting} #{verb.upcase} #{path}"
         ["#{setting} #{verb.upcase} #{path}", response.body]
       ensure
         restore_audit_table!
-        config.audit_events, config.audit_log_authorization, config.audit_trail_enabled = previous
+        config.audit_events, config.audit_log_authorization, config.audit_trail_enabled, config.admin_rule_operators = previous
       end
 
       def configure_audit_off = PermissionForge.configuration.audit_events = false
       def configure_audit_refused = PermissionForge.configuration.audit_log_authorization = ->(_controller) { false }
       def configure_audit_trail = PermissionForge.configuration.audit_trail_enabled = true
       def configure_no_audit_table = hide_audit_table!
+      def configure_rule_operators = PermissionForge.configuration.admin_rule_operators = %w[equal in]
+      def configure_no_rule_operators = PermissionForge.configuration.admin_rule_operators = []
 
       # A record for every Home card (Admin::AttentionItems::CARDS) but the
       # audit log's, which a setting raises (STATE_SCREENS): an assignment

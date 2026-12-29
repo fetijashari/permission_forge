@@ -71,6 +71,7 @@ module PermissionForge
         'api_pagination_handler' => 'a page of records',
         'admin_model_resolver' => 'the models the admin offers',
         'admin_back_url' => 'a URL',
+        'admin_rule_operators' => 'the operators the rule builder offers (an Array or nil; anything else raises)',
         'uuid_generator' => 'a UUID'
       }.freeze
 
