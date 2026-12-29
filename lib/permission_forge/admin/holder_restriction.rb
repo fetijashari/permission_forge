@@ -159,18 +159,6 @@ module PermissionForge
         rows.where(read_access: false).or(rows.where(mask_access: true))
       end
 
-      # Whether a Resource of the set restricts its holders through what its
-      # model is (the cases of the module comment on read-only rows and
-      # single-table inheritance).
-      #
-      # @param permission_set [PermissionForge::PermissionSet]
-      # @return [Boolean]
-      def restricted_by_models?(permission_set)
-        resources_with_read_only_rows(permission_set).any? do |name, (flags, read_only)|
-          restricted_by_model?(name, flags, read_only)
-        end
-      end
-
       # The rows of `relation` (a table with a resource_id) that belong to
       # the Resource of the query it is a subselect of.
       def of_the_resource(relation)

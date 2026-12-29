@@ -180,7 +180,7 @@ module PermissionForge
       # end date has passed: it applies nothing).
       HOLDING = {
         grant: ->(**) { 1 },
-        revoke: ->(ended: false) { ended ? 0 : -1 },
+        revoke: ->(ended: false, **) { ended ? 0 : -1 },
         change_expiry: ->(from:, to:) { expiry_direction(from: from, to: to) }
       }.freeze
 

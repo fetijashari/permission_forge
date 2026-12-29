@@ -213,6 +213,17 @@ module PermissionForge
         end
       end
 
+      # A caller may pass the end dates with any change: :revoke takes them
+      # and reads only whether the assignment has ended.
+      test 'a removal is judged by whether the assignment has ended, whatever end dates come with it' do
+        set = set_in(:active, muting: false, locked: true)
+        soon = 3.days.from_now.end_of_day
+
+        assert_equal set, EditableLock.widening_lock(set, :revoke, from: soon, to: nil)
+        assert EditableLock.widens_access?(set, :revoke, from: nil, to: soon)
+        assert_nil EditableLock.widening_lock(set, :revoke, ended: true, from: 2.days.ago, to: nil)
+      end
+
       test 'widening_lock asks about rules only for a locked granting set held less' do
         PermissionForge.configuration.unconfigured_field_strategy = :block # the Muting set below names Customer
         queries = lambda do |set, change, **expiry|

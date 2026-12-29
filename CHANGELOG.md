@@ -59,16 +59,21 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   changes as widening, in the admin screens (Remove, bulk revoke, Undo of an assign, any end date change: refused
   with their own message and no longer offered) and the JSON API: `DELETE …/users/:uuid` and bulk `revoke` now
   answer 403 where they answered 200, with the admin's sentence for the refusal, each recorded as
-  `admin.lock_refused`. Removing an assignment whose end date has passed is no change (it applies nothing) and
-  passes everywhere. Neither the admin nor the API can unlock a set (unlocking is `is_editable = true` in code). What
-  still takes a holder out: the admin's "Remove all access", consent withdrawal, erasure, `PermissionSetUser#destroy`
-  in code, and an end date that passes. Other locked sets, and unlocked sets, behave as before.
+  `admin.lock_refused`. The API's other refusals of a holder change on a locked set carry the admin's sentences too
+  (assigning to a locked granting set, removing from a locked Muting Permission Set), where they answered "This
+  record is not editable". Removing an assignment whose end date has passed is no change (it applies nothing): the
+  admin's single Remove and the API's `DELETE …/users/:uuid` let it go, while bulk revoke (admin and API) and Undo
+  of an assign still refuse it on such a set. Neither the admin nor the API can unlock a set (unlocking is
+  `is_editable = true` in code). What still takes a holder out: the admin's "Remove all access", consent withdrawal,
+  erasure, `PermissionSetUser#destroy` in code, and an end date that passes. Other locked sets, and unlocked sets,
+  behave as before.
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#every way to hold a locked rule set less is refused, and the person reads the same rows after -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#the same changes pass on a locked granting set with no rule, an inactive rule or a rule on an inactive Resource -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked rule in an unlocked set does not freeze the set's holders -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set whose row has View All still keeps its holders when a Muting set takes View All away -->
   <!-- pin: test/permission_forge/admin/editable_lock_test.rb#widens_access? counts holding a granting set less as widening only when the set restricts its holders -->
   <!-- pin: test/permission_forge/admin/editable_lock_test.rb#widening_lock asks about rules only for a locked granting set held less -->
+  <!-- pin: test/permission_forge/admin/editable_lock_test.rb#a removal is judged by whether the assignment has ended, whatever end dates come with it -->
   <!-- pin: test/permission_forge/html/locked_pages_test.rb#a locked granting set with an active record rule: its holders are frozen both ways -->
   <!-- pin: test/permission_forge/html/locked_pages_test.rb#a set's Assignments tab asks about its rules once, however many holders it lists -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#a locked set that hides a declared extra field keeps its holders, and the field stays hidden -->
