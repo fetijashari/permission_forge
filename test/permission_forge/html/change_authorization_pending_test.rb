@@ -638,13 +638,15 @@ module PermissionForge
         tables_read(sql[answered...refusal_written_at(sql)])
       end
 
+      # MySQL quotes table names with backticks, PostgreSQL and SQLite with
+      # double quotes.
       def refusal_written_at(sql)
-        sql.index { |statement| statement.match?(/\AINSERT INTO "?#{PermissionForge::AuditEvent.table_name}/) }.tap do |at|
+        sql.index { |statement| statement.match?(/\AINSERT INTO [`"]?#{PermissionForge::AuditEvent.table_name}\b/) }.tap do |at|
           assert at, 'the refusal was recorded'
         end
       end
 
-      def tables_read(sql) = sql.grep(/\ASELECT/i).map { |statement| statement[/\ASELECT .*? FROM "?(\w+)/, 1] }
+      def tables_read(sql) = sql.grep(/\ASELECT/i).map { |statement| statement[/\ASELECT .*? FROM [`"]?(\w+)/, 1] }
 
       # What a refusal event reads that the request has not loaded: the event
       # of a stored rule names its set.

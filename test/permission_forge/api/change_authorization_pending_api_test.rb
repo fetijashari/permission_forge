@@ -57,12 +57,13 @@ module PermissionForge
           ActiveSupport::Notifications.subscribed(watch, 'sql.active_record') do
             public_send(verb, "#{ROOT}#{instance_exec(&path)}", params: instance_exec(&params), as: :json)
           end
-          written = sql.index { |statement| statement.match?(/\AINSERT INTO "?#{PermissionForge::AuditEvent.table_name}/) }
+          # MySQL quotes table names with backticks, PostgreSQL and SQLite with double quotes.
+          written = sql.index { |statement| statement.match?(/\AINSERT INTO [`"]?#{PermissionForge::AuditEvent.table_name}\b/) }
 
           assert_response :forbidden
           assert answered, 'the hook was asked'
           assert written, 'the refusal was recorded'
-          reads = sql[answered...written].grep(/\ASELECT/i).map { |statement| statement[/\ASELECT .*? FROM "?(\w+)/, 1] }
+          reads = sql[answered...written].grep(/\ASELECT/i).map { |statement| statement[/\ASELECT .*? FROM [`"]?(\w+)/, 1] }
           # The event of a stored rule names its set, which the request has not loaded.
           stored_rule = %w[permission_set_rules#update permission_set_rules#destroy].include?(site)
           assert_equal stored_rule ? [PermissionForge::PermissionSet.table_name] : [], reads
