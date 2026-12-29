@@ -13,6 +13,7 @@
       <%= t('.body_nothing', name: first) %>
     <% end %>
   </p>
+  <%= render 'permission_forge/shared/lifted_rules', rules: @lifted_rules, lead: t('.lifted_lead', name: first), effect: t('.lifted_effect', name: first) %>
   <%= form_with url: permission_forge.assignment_path(@assignment), method: :delete, class: 'pf-confirm-form' do %>
     <%= render 'permission_forge/shared/reason_field' %>
     <div class="pf-actions pf-row--right">

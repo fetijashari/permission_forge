@@ -54,8 +54,13 @@ module PermissionForge
       redirect_to return_path, **pf_save_flash(@assignment) { cache_flash_text(outcome, end_changed_notice(expires_at)) }
     end
 
+    # What the person stops seeing, and the record rules the removal lifts
+    # (Admin::LiftedRules: the rules the lock reads, judged on the set). An
+    # ended assignment applies nothing, so its removal lifts no rule (the
+    # lock reads it as no change too).
     def confirm_destroy
       @lost = lost_labels
+      @lifted_rules = @assignment.expired? ? [] : PermissionForge::Admin::LiftedRules.for(@assignment.permission_set)
     end
 
     # Removing a holder of a granting set narrows access, also on a locked

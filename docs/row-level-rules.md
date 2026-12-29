@@ -556,6 +556,8 @@ Two things to keep in mind:
 - `view_all` or `modify_all` from any granting set bypasses every rule on that resource (a muting set can take the flag away again).
 - A set with no rules for the model adds no restriction. A user whose sets have no rules for it sees every row.
 
+Removing a set that has rules therefore lifts them for the user: the admin's Remove and bulk revoke confirmations name the rules a removal lifts ([Admin UI](admin-ui.md#changes-apply-immediately)).
+
 Muting sets never add rules.
 
 ## Single-table inheritance

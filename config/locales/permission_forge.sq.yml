@@ -67,6 +67,10 @@ sq:
         body_nothing: Ky grup nuk i jep %{name} asnjë burim, kështu që asgjë nuk ndryshon
           në atë që sheh.
         crumb: Hiq qasjen
+        lifted_effect: Nëse një Grup lejesh tjetër i lejon ende %{name} të lexojë
+          ato regjistrime, do të shohë regjistrimet që këto rregulla ia fshihnin.
+        lifted_lead: 'Këto rregulla të regjistrimeve të këtij grupi nuk vlejnë më
+          për %{name}:'
         title: Të hiqet “%{set}” nga %{name}?
       new:
         already: E ka tashmë
@@ -372,6 +376,10 @@ sq:
           one: Hiq nga %{count} person
           other: Hiq nga %{count} persona
         crumb: Hiq
+        lifted_effect: Kushdo që një Grup lejesh tjetër e lejon ende të lexojë ato
+          regjistrime do të shohë regjistrimet që këto rregulla ia fshihnin.
+        lifted_lead: 'Këto rregulla të regjistrimeve të këtij grupi nuk vlejnë më
+          për ta:'
         none: Zgjidh së pari të paktën një person.
         title:
           one: Të hiqet “%{set}” nga %{count} person?
@@ -2370,6 +2378,8 @@ sq:
       inactive: Joaktiv
       level_control:
         needs_edit: Aktivizo së pari Ndrysho për %{resource}
+      lifted_rules:
+        rule: "“%{rule}” te %{resource}"
       mode_banners:
         duplicate_to_edit: Dublikoje për ta ndryshuar
         locked_body_html: Ky regjistrim ka %{flag}, prandaj këtu është vetëm për lexim.
