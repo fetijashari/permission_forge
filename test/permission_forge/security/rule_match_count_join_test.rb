@@ -82,7 +82,7 @@ module PermissionForge
       test 'a has_many :through rule gives no number unless the viewer reads the join model whole' do
         doc = grant('PfCountDoc', clear: %w[id title])
         grant('PfCountTag', clear: %w[id label])
-        docs = Array.new(3) { |index| PfCountDoc.create!(title: "D#{index}") }
+        docs = Array.new(3) { |index| PfCountDoc.create!(title: "Doc #{index}") }
         tag = PfCountTag.create!(label: 'vip')
         PfCountLink.create!(pf_count_doc_id: docs[0].id, pf_count_tag_id: tag.id)
         tagged = rule(doc, join_type: 'joins', field_accessor_path: 'pf_count_tags', field_name: 'label', field_value: 'vip')
@@ -101,7 +101,7 @@ module PermissionForge
       test 'an association with a scope of its own gives no number' do
         doc = grant('PfCountDoc', clear: %w[id title])
         grant('PfCountLink', clear: %w[id pf_count_doc_id pf_count_tag_id pinned])
-        docs = Array.new(3) { |index| PfCountDoc.create!(title: "D#{index}") }
+        docs = Array.new(3) { |index| PfCountDoc.create!(title: "Doc #{index}") }
         links = docs.map { |each_doc| PfCountLink.create!(pf_count_doc_id: each_doc.id) }
         pinned = joined(doc, 'pinned_links')
 
@@ -114,7 +114,7 @@ module PermissionForge
       test "a joined model's default scope is read like the join: on a column the viewer cannot read, no number" do
         doc = grant('PfCountDoc', clear: %w[id title])
         note = grant('PfCountOpenNote', clear: %w[id pf_count_doc_id], hidden: %w[status])
-        docs = Array.new(2) { |index| PfCountDoc.create!(title: "D#{index}") }
+        docs = Array.new(2) { |index| PfCountDoc.create!(title: "Doc #{index}") }
         PfCountOpenNote.create!(pf_count_doc_id: docs[0].id, status: 'open')
         PfCountOpenNote.create!(pf_count_doc_id: docs[1].id, status: 'closed')
         noted = joined(doc, 'open_notes')
@@ -136,7 +136,7 @@ module PermissionForge
         grant('PfCountTag', clear: %w[id label featured])
         %w[PfCountJoinedLink].each { |name| grant(name, clear: %w[id pf_count_doc_id pf_count_tag_id pinned]) }
         %w[PfCountOrNote PfCountNotNote PfCountListNote].each { |name| grant(name, clear: %w[id pf_count_doc_id status]) }
-        docs = Array.new(3) { |index| PfCountDoc.create!(title: "D#{index}") }
+        docs = Array.new(3) { |index| PfCountDoc.create!(title: "Doc #{index}") }
         PfCountLink.create!(pf_count_doc_id: docs[0].id, pf_count_tag_id: PfCountTag.create!(label: 'vip').id)
         PfCountLink.create!(pf_count_doc_id: docs[1].id)
         PfCountListNote.unscoped.create!(pf_count_doc_id: docs[0].id, status: 'open')
@@ -154,7 +154,7 @@ module PermissionForge
       test "a joined model's default scope with a limit, an offset, a group, a having or a FROM gives no number" do
         doc = grant('PfCountDoc', clear: %w[id title])
         PF_COUNT_SHAPED_NOTES.each_key { |shape| grant("PfCount#{shape.camelize}Note", clear: %w[id pf_count_doc_id status]) }
-        docs = Array.new(3) { |index| PfCountDoc.create!(title: "D#{index}") }
+        docs = Array.new(3) { |index| PfCountDoc.create!(title: "Doc #{index}") }
         PfCountListNote.unscoped.create!(pf_count_doc_id: docs[0].id, status: 'open')
         PfCountListNote.unscoped.create!(pf_count_doc_id: docs[1].id, status: 'closed')
         PfCountListNote.unscoped.create!(pf_count_doc_id: docs[1].id, status: 'open')
@@ -304,7 +304,7 @@ module PermissionForge
       test 'a join to a single-table subclass is counted when its type column is read as stored, and refused when it is hidden' do
         doc = grant('PfCountDoc', clear: %w[id title])
         ticket = grant('PfStiTicket', clear: %w[id title status owner_id type])
-        docs = Array.new(2) { |index| PfCountDoc.create!(title: "D#{index}") }
+        docs = Array.new(2) { |index| PfCountDoc.create!(title: "Doc #{index}") }
         PfStiBugTicket.create!(title: 'bug', status: 'open', owner_id: docs[0].id)
         plain = PfStiTicket.create!(title: 'plain', status: 'open', owner_id: docs[1].id)
         bugs = joined(doc, 'bug_tickets')
@@ -339,7 +339,7 @@ module PermissionForge
         doc = grant('PfCountDoc', clear: %w[id title])
         grant('PfStiTicket', clear: %w[id title status owner_id type])
         bug = grant('PfStiBugTicket', clear: %w[id title status owner_id type])
-        docs = Array.new(2) { |index| PfCountDoc.create!(title: "D#{index}") }
+        docs = Array.new(2) { |index| PfCountDoc.create!(title: "Doc #{index}") }
         PfStiBugTicket.create!(title: 'bug', status: 'closed', owner_id: docs[0].id)
         tickets = joined(doc, 'tickets')
         assert_equal [:counted, 1, 2, nil], numbers(count(tickets))
@@ -369,7 +369,7 @@ module PermissionForge
         doc = grant('PfCountDoc', clear: %w[id title])
         grant('PfCountLink', clear: %w[id pf_count_doc_id pf_count_tag_id pinned])
         grant('PfCountTag', clear: %w[id label], hidden: %w[featured])
-        docs = Array.new(2) { |index| PfCountDoc.create!(title: "D#{index}") }
+        docs = Array.new(2) { |index| PfCountDoc.create!(title: "Doc #{index}") }
         tags = Array.new(2) { |index| PfCountTag.create!(label: "T#{index}", featured: index.zero?) }
         docs.zip(tags).each { |each_doc, tag| PfCountLink.create!(pf_count_doc_id: each_doc.id, pf_count_tag_id: tag.id) }
         featured = joined(doc, 'featured_tags')

@@ -25,8 +25,8 @@ module PermissionForge
     # decision is reported under the first name, the record's own.
     #
     # `quiet: true` is a decision no read follows (Services::RuleMatchCount
-    # asks what a read would hand over): an unconfigured field is decided by
-    # the unconfigured strategy without the log line of :warn.
+    # asks what a read would hand over): the unconfigured strategy answers
+    # for an unconfigured field without the log line of :warn.
     #
     # @api private
     class AttributeAccessGuard

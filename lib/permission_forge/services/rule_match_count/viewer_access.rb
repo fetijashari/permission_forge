@@ -75,10 +75,10 @@ module PermissionForge
         end
 
         # Each link of the chain joins its model to the next one's, and the
-        # last to the owner: the model the segment is followed from, as
-        # ActiveRecord builds the join (never the class that declared the
-        # association, an abstract parent or a parent with a table of its
-        # own, whose entries are not the owner's). A chain that cannot be
+        # last to the model the segment is followed from, as ActiveRecord
+        # builds the join (never the class that declared the association, an
+        # abstract parent or a parent with a table of its own, whose entries
+        # are not that model's). A chain that cannot be
         # walked (a through or source that cannot be found, a default scope
         # that raises when it is built) is refused.
         def reflection_open?(reflection, owner)

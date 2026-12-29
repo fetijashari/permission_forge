@@ -609,7 +609,7 @@ stricter than the read paths, whatever `nil_user_strategy` and `no_read_access_s
   compares the name as written (`field_not_readable`);
 - a join rule compares something the viewer cannot read whole (`path_not_readable`): a model on the path, a `:through`
   model included, the viewer cannot read or reads only through rules of their own; a key or type column the join
-  compares, on either side, that the viewer does not read as stored (the owner's side is judged on the model the
+  compares, on either side, that the viewer does not read as stored (the near side of a link is judged on the model the
   path is followed from, never on the class that declared the association, such as an abstract parent or a parent with a
   table of its own); an association with a scope of its own, or a `:through` whose source or through association has one
   (or a `source_type`); a default scope of a joined model that does more than match such columns to values

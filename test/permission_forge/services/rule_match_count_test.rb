@@ -256,11 +256,11 @@ module PermissionForge
       # not one set of the model's rows; never an error.
       test 'a scope of any other shape is counted as the rows it holds, or gives no number' do
         doc = grant('PfCountDoc', 'id', 'title')
-        docs = %w[D0 D0 D1].map { |title| PfCountDoc.create!(title: title) }
+        docs = ['Doc 0', 'Doc 0', 'Doc 1'].map { |title| PfCountDoc.create!(title: title) }
         [docs[0], docs[0], docs[2]].each_with_index { |owner, index| PfCountLink.create!(pf_count_doc_id: owner.id, pinned: index.zero?) }
         counted = {
-          'all' => PfCountDoc.all, 'unscoped' => PfCountDoc.unscoped, 'none' => PfCountDoc.none, 'where' => PfCountDoc.where(title: 'D0'),
-          'or' => PfCountDoc.where(title: 'D1').or(PfCountDoc.where(id: docs[0].id)), 'order' => PfCountDoc.order(:title),
+          'all' => PfCountDoc.all, 'unscoped' => PfCountDoc.unscoped, 'none' => PfCountDoc.none, 'where' => PfCountDoc.where(title: 'Doc 0'),
+          'or' => PfCountDoc.where(title: 'Doc 1').or(PfCountDoc.where(id: docs[0].id)), 'order' => PfCountDoc.order(:title),
           'order in SQL' => PfCountDoc.order(Arel.sql('title DESC')), 'select' => PfCountDoc.select(:title),
           'select in SQL' => PfCountDoc.select('title AS id'), 'a join that multiplies rows' => PfCountDoc.joins(:pf_count_links),
           'left_joins' => PfCountDoc.left_joins(:pf_count_links), 'includes' => PfCountDoc.includes(:pf_count_links),
@@ -268,26 +268,26 @@ module PermissionForge
           'includes with a condition on the other table' => PfCountDoc.includes(:pf_count_links).where(pf_count_links: { pinned: false }),
           'readonly' => PfCountDoc.readonly, 'annotate' => PfCountDoc.annotate('a count'), 'strict_loading' => PfCountDoc.strict_loading,
           'extending' => PfCountDoc.extending(Module.new), 'create_with' => PfCountDoc.create_with(title: 'x'),
-          'unscope where' => PfCountDoc.where(title: 'D1').unscope(:where), 'limit nil' => PfCountDoc.limit(nil)
+          'unscope where' => PfCountDoc.where(title: 'Doc 1').unscope(:where), 'limit nil' => PfCountDoc.limit(nil)
         }
         shaped = { 'limit' => PfCountDoc.limit(5), 'offset' => PfCountDoc.offset(1), 'group' => PfCountDoc.group(:id),
                    'distinct' => PfCountDoc.distinct, 'lock' => PfCountDoc.lock, 'from' => PfCountDoc.from('pf_count_docs') }
-        probe = rule_on(doc, field_name: 'title', field_value: 'D0')
+        probe = rule_on(doc, field_name: 'title', field_value: 'Doc 0')
         answers = counted.merge(shaped).transform_values { |scope| answer(RuleMatchCount.call(rule: probe, viewer: @viewer, scope: scope)) }
 
         expected = counted.transform_values do |scope|
           ids = scope.unscope(:select).to_a.map(&:id).uniq
-          [:counted, PfCountDoc.where(id: ids, title: 'D0').count, ids.size, nil]
+          [:counted, PfCountDoc.where(id: ids, title: 'Doc 0').count, ids.size, nil]
         end
         assert_equal expected.merge(shaped.transform_values { [:unavailable, nil, nil, :scope_not_plain] }), answers
       end
 
       test 'a scope whose join multiplies rows counts each record once' do
         doc = grant('PfCountDoc', 'id', 'title')
-        docs = Array.new(2) { |index| PfCountDoc.create!(title: "D#{index}") }
+        docs = Array.new(2) { |index| PfCountDoc.create!(title: "Doc #{index}") }
         3.times { PfCountLink.create!(pf_count_doc_id: docs[0].id) }
 
-        result = RuleMatchCount.call(rule: rule_on(doc, field_name: 'title', field_value: 'D0'), viewer: @viewer,
+        result = RuleMatchCount.call(rule: rule_on(doc, field_name: 'title', field_value: 'Doc 0'), viewer: @viewer,
                                      scope: PfCountDoc.joins(:pf_count_links))
         assert_equal [:counted, 1, 1, nil], answer(result)
       end
