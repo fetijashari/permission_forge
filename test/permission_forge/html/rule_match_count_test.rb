@@ -172,6 +172,21 @@ module PermissionForge
         assert_no_match(/a reason for a save/, counted_events.map { |event| event.attributes.to_json }.join)
       end
 
+      test 'a count asks no change hook, with three parameters or four: it saves nothing' do
+        PermissionForge.configuration.admin_rule_match_count = tenant_rows
+        asked = []
+        hooks = [->(_controller, action, _record) { (asked << action) && false },
+                 ->(_controller, action, _record, change) { (asked << [action, change.locked?]) && false }]
+
+        statuses = hooks.flat_map do |hook|
+          PermissionForge.configuration.admin_change_authorization = hook
+          [status_of(count), status_of(count(fragment: false))]
+        end
+
+        assert_equal %w[counted] * 4, statuses
+        assert_empty asked
+      end
+
       test 'with a tenant model, true is not enough and a request without a tenant gets no count' do
         PermissionForge.configuration.admin_rule_match_count = true
         get rules_path('/new')
