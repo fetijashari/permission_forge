@@ -63,6 +63,9 @@ en:
         body_nothing: This set doesn't give %{name} any resources, so nothing they
           can see changes.
         crumb: Remove access
+        lifted_effect: If another Permission Set still lets %{name} read those records,
+          they will see the records these rules kept from them.
+        lifted_lead: 'These record rules of this set no longer apply to %{name}:'
         title: Remove “%{set}” from %{name}?
       new:
         already: Already has it
@@ -360,6 +363,9 @@ en:
           one: Revoke from %{count} person
           other: Revoke from %{count} people
         crumb: Revoke
+        lifted_effect: Anyone another Permission Set still lets read those records
+          will see the records these rules kept from them.
+        lifted_lead: 'These record rules of this set no longer apply to them:'
         none: Select at least one person first.
         title:
           one: Revoke “%{set}” from %{count} person?
@@ -2307,6 +2313,8 @@ en:
       inactive: Inactive
       level_control:
         needs_edit: Turn on Edit for %{resource} first
+      lifted_rules:
+        rule: "“%{rule}” on %{resource}"
       mode_banners:
         duplicate_to_edit: Duplicate to edit
         locked_body_html: This record has %{flag}, so it's read-only here. Duplicate
