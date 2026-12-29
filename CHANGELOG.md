@@ -11,13 +11,12 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 - **`admin_change_authorization` and `admin_assignment_authorization` can say why they refuse.** In place of `false`
   a hook returns `PermissionForge.refusal(code, message: "…")`: the screens show the message as their alert and the
   API returns it as the 403's `messages`, in place of the generic sentence, and the refusal's event
-  (`admin.auth_failed` / `api.auth_failed`) records the code as `refusal_code`; the message is never stored. The value
-  is a frozen `PermissionForge::AuthorizationRefusal`: its code is a lower-case identifier of at most 64 characters,
-  else nil; its message is one line of plain text of at most 300 characters, or nil when it is no String or has
-  nothing to read (markup, an `html_safe` String too, is printed as text; line breaks, control characters and
-  bidirectional formatting characters become spaces; a longer message is cut and ends in "…"). Building one never
-  raises. A refusal with no usable message shows the
-  generic sentence; one of several sets refused shows the first set's reason. Plain `false` and `nil` keep the
+  (`admin.auth_failed` / `api.auth_failed`) records the code as `refusal_code`; the message is never written to the
+  audit log. The value is a frozen `PermissionForge::AuthorizationRefusal`: its code is a lower-case identifier of at
+  most 64 characters, else nil; its message is one line of plain text of at most 300 characters, or nil when it is no
+  String or has nothing to read (markup, an `html_safe` String too, is printed as text; line breaks, control characters
+  and bidirectional formatting characters become spaces; a longer message is cut and ends in "…"). Building one never
+  raises. A refusal with no usable message shows the generic sentence; one of several sets refused shows the first set's reason. Plain `false` and `nil` keep the
   generic sentence, the same 403 body and the same event data
   ([Configuration](docs/configuration.md#option-values-and-hooks)).
   <!-- pin: test/permission_forge/security/authorization_refusal_reason_test.rb#a refusal with a message: the screen shows it, nothing changes, one refusal event holds the code and not the message (the set editor's save) -->

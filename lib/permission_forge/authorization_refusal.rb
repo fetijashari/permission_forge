@@ -15,8 +15,8 @@ module PermissionForge
   #
   # `admin_change_authorization` and `admin_assignment_authorization` show the
   # message (the screen's alert, the API's 403) and record the code in the
-  # refusal's audit event; the message is never stored. Every other option
-  # that answers yes or no reads a refusal as no and refuses with its own
+  # refusal's audit event; the message is never written to the audit log.
+  # Every other option that answers yes or no reads a refusal as no and refuses with its own
   # text. A refusal is truthy in Ruby, yet no option reads it as yes; any
   # other truthy value still allows, so return the refusal, never a bare
   # Symbol or String.

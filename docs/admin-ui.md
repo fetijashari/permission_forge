@@ -184,8 +184,8 @@ hook is set, `bin/rails permission_forge:audit` reports `set_changes_unrestricte
 
 Either hook may say why it refuses: it returns `PermissionForge.refusal(code, message: "…")` in place of `false`.
 The alert then shows the message, as plain text on one line, in place of the generic sentence, and the event records
-the code as `refusal_code`; the message is not stored. A refusal of several sets at once shows the reason of the
-first set refused. What a code and a message may hold: [configuration.md](configuration.md#option-values-and-hooks).
+the code as `refusal_code`; the message is not written to the audit log.
+A refusal of several sets at once shows the reason of the first set refused. What a code and a message may hold: [configuration.md](configuration.md#option-values-and-hooks).
 
 ```ruby fragment
 config.admin_change_authorization = lambda { |_controller, action, _record|
