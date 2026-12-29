@@ -1,0 +1,24 @@
+<%# How many records the rule lets through, among those the acting admin can read
+    (Admin::RuleMatchCountOption, Services::RuleMatchCount): the builder's count panel after the count
+    button is pressed, and the fragment pf_admin.js fetches from the count action. %>
+<% if count.counted? %>
+  <p class="pf-sentence" data-pf-rule-count-status="<%= count.status %>">
+    <span aria-hidden="true">#</span>
+    <span><%= t('permission_forge.permission_set_rules.builder.count.counted', count: count.over_limit?(count.total) ? count.limit + 1 : count.total,
+                                    matching: pf_rule_count_number(count, count.matching),
+                                    total: pf_rule_count_number(count, count.total)) %></span>
+  </p>
+  <% if count.none? %>
+    <p class="pf-fs-13 pf-text-2" data-pf-rule-count-hint="none">⊘ <%= t('permission_forge.permission_set_rules.builder.count.hints.none') %></p>
+  <% elsif count.all? %>
+    <p class="pf-fs-13 pf-text-2" data-pf-rule-count-hint="all">⚠ <%= t('permission_forge.permission_set_rules.builder.count.hints.all') %></p>
+  <% end %>
+<% elsif count.status == :unavailable %>
+  <p class="pf-sentence" data-pf-rule-count-status="unavailable" data-pf-rule-count-reason="<%= count.reason %>">
+    <span aria-hidden="true">⊘</span> <span><%= t('permission_forge.permission_set_rules.builder.count.unavailable', reason: t("permission_forge.permission_set_rules.builder.count.reasons.#{count.reason}")) %></span>
+  </p>
+<% else %>
+  <p class="pf-sentence" data-pf-rule-count-status="<%= count.status %>">
+    <span aria-hidden="true">⊘</span> <span><%= count.status == :timeout ? t('permission_forge.permission_set_rules.builder.count.timeout') : t('permission_forge.permission_set_rules.builder.count.per_person') %></span>
+  </p>
+<% end %>

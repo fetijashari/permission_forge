@@ -64,12 +64,17 @@ module PermissionForge
       # What happens to a field no set configures: the strategy
       # config.unconfigured_field_strategy names, or :block (fail closed) for
       # a key the registry does not have. The one lookup — this filter and
-      # AttributeAccessGuard both call it.
+      # AttributeAccessGuard both call it. `quiet:` is for a decision no
+      # read follows (a probe of what a read would hand over): :warn then
+      # decides as :pass_through, without its log line.
       #
       # @param configuration [Configuration]
+      # @param quiet [Boolean]
       # @return [#call] (resource_name, key, value) -> [include?, value]
-      def self.unconfigured_strategy(configuration = PermissionForge.configuration)
-        UNCONFIGURED_FIELD_STRATEGIES.fetch(configuration.unconfigured_field_strategy, UNCONFIGURED_FIELD_STRATEGIES[:block])
+      def self.unconfigured_strategy(configuration = PermissionForge.configuration, quiet: false)
+        name = configuration.unconfigured_field_strategy
+        name = :pass_through if quiet && name == :warn
+        UNCONFIGURED_FIELD_STRATEGIES.fetch(name, UNCONFIGURED_FIELD_STRATEGIES[:block])
       end
 
       private

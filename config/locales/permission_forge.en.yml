@@ -257,6 +257,8 @@ en:
           auth_failed: A request by %{actor} to the admin screens was refused.
           effective_access_viewed: "%{actor} looked at the effective access of %{person}."
           lock_refused: "%{actor} tried to change the locked record %{record}."
+          rule_match_counted: "%{actor} counted the records a rule on %{record} lets
+            through."
         api:
           auth_failed: An API request by %{actor} was refused.
         assignment:
@@ -1041,6 +1043,44 @@ en:
         advanced: Advanced
         advanced_hint: Join type, active
         condition: Condition
+        count:
+          button: Count records
+          counted:
+            one: "%{matching} of %{total} record you can read"
+            other: "%{matching} of %{total} records you can read"
+          failed: 'Not counted: the count request failed. Press Count records to try
+            again.'
+          hint: Counts once, when pressed, among the records you can read.
+          hints:
+            all: The rule lets through every record you can read.
+            none: The rule lets through none of the records you can read.
+          more_than: more than %{limit}
+          pending: Counting…
+          per_person: 'Depends on the person: the rule compares the current user.'
+          reasons:
+            custom_operator: the rule uses an operator of this application, which
+              the count cannot judge.
+            field_not_readable: you do not read the compared field as stored, so a
+              count would tell its values apart.
+            incomplete: the rule is not complete yet. Fix what the preview says first.
+            no_key: the model has no single-column primary key.
+            no_model: the Resource names no model with a table.
+            no_viewer: nobody is signed in, so there are no records you can read.
+            not_counted_here: this application does not count the records of this
+              model.
+            not_readable: you cannot read the records of this model.
+            path_not_readable: 'the rule follows a relationship you cannot read in
+              full: a model on it, a column that joins it, or a condition of its own.'
+            path_outside_scope: the rule follows a relationship, and this count cannot
+              be limited on the records it links to.
+            scope_not_plain: the records to count in are cut down or reshaped (a limit,
+              an offset, a group, a distinct, a lock or a source of their own), so
+              the two numbers would not be of the same records.
+            secret_column: the rule compares a column that holds a secret.
+            tenant_missing: no tenant is set for this request.
+          timeout: 'Not counted: the count took longer than allowed.'
+          title: Records it lets through
+          unavailable: 'Not counted: %{reason}'
         errors:
           field: Pick the field to check.
           list: Add at least one value to the list.
@@ -1775,6 +1815,10 @@ en:
         admin_model_resolver:
           desc: Which models are offered when you add a resource.
           name: Models offered in the admin
+        admin_rule_match_count:
+          desc: Whether the rule builder can count the records a rule lets through,
+            among those the acting admin can read.
+          name: Rule match count
         admin_rule_operators:
           desc: 'Which conditions the screens that add and edit a record rule offer
             and accept. Not set means all of them. A saved rule keeps its own condition

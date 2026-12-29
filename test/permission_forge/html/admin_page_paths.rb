@@ -28,6 +28,10 @@ module PermissionForge
         # The audit table missing (an unrun upgrade migration): the log's notice page and a tab's notice.
         %w[no_audit_table get /audit 200], %w[no_audit_table get /people/:ana?tab=audit 200],
         %w[no_audit_table get /permission_sets/:set?tab=audit 200],
+        # The rule builder's count (config.admin_rule_match_count): drawn with a number, and for a rule that compares
+        # the current user ("depends on the person").
+        %w[rule_count post /permission_sets/:set/resources/Customer/rules/count?rule%5Bfield_name%5D=email&rule%5Bvalue%5D=ana%40example.com 200],
+        %w[rule_count post /permission_sets/:set/resources/Customer/rules/count?rule%5Bfield_name%5D=supplier_id&rule%5Bcurrent_user%5D=1 200],
         # The rule builder under admin_rule_operators: a list it offers, and nothing offered (the hint).
         %w[rule_operators get /permission_sets/:set/resources/Customer/rules/new 200],
         %w[no_rule_operators get /permission_sets/:set/resources/Customer/rules/new 200]
@@ -96,14 +100,16 @@ module PermissionForge
       def state_screen(setting, verb, path, status, params) # rubocop:disable Metrics/AbcSize -- set, request, restore
         path = path.sub(':ana', @ana.id.to_s).sub(':set', @set.id.to_s)
         config = PermissionForge.configuration
-        previous = [config.audit_events, config.audit_log_authorization, config.audit_trail_enabled, config.admin_rule_operators]
+        previous = [config.audit_events, config.audit_log_authorization, config.audit_trail_enabled, config.admin_rule_match_count,
+                    config.current_user_resolver, config.admin_rule_operators]
         send(:"configure_#{setting}")
         send(verb, pf(path), params: params)
         assert_response status, "#{setting} #{verb.upcase} #{path}"
         ["#{setting} #{verb.upcase} #{path}", response.body]
       ensure
         restore_audit_table!
-        config.audit_events, config.audit_log_authorization, config.audit_trail_enabled, config.admin_rule_operators = previous
+        config.audit_events, config.audit_log_authorization, config.audit_trail_enabled, config.admin_rule_match_count,
+          config.current_user_resolver, config.admin_rule_operators = previous
       end
 
       def configure_audit_off = PermissionForge.configuration.audit_events = false
@@ -112,6 +118,13 @@ module PermissionForge
       def configure_no_audit_table = hide_audit_table!
       def configure_rule_operators = PermissionForge.configuration.admin_rule_operators = %w[equal in]
       def configure_no_rule_operators = PermissionForge.configuration.admin_rule_operators = []
+
+      # Counted in every row of the model (tenancy is on in the suite: only a lambda turns the count on), as Ana.
+      def configure_rule_count
+        ana = @ana
+        PermissionForge.configuration.admin_rule_match_count = ->(_controller, model) { model.all }
+        PermissionForge.configuration.current_user_resolver = -> { ana }
+      end
 
       # A record for every Home card (Admin::AttentionItems::CARDS) but the
       # audit log's, which a setting raises (STATE_SCREENS): an assignment

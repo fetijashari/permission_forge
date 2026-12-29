@@ -24,6 +24,10 @@ module PermissionForge
     # ancestors', nearest first). The field is looked up along the chain; the
     # decision is reported under the first name, the record's own.
     #
+    # `quiet: true` is a decision no read follows (Services::RuleMatchCount
+    # asks what a read would hand over): the unconfigured strategy answers
+    # for an unconfigured field without the log line of :warn.
+    #
     # @api private
     class AttributeAccessGuard
       ACTIONS = %i[hidden masked passed bypassed unconfigured].freeze
@@ -34,23 +38,26 @@ module PermissionForge
       # Called on every guarded read: the instance is set up without passing
       # the keywords on a second time (half the cost of `new(...).call`).
       # rubocop:disable Metrics/ParameterLists -- model: the record's class, so a read with no user looks up no constant
-      def self.call(resource_name:, attribute:, raw_value:, user: nil, observer: STANDALONE, model: nil)
-        allocate.decide(resource_name, attribute, raw_value, user, observer, model)
+      def self.call(resource_name:, attribute:, raw_value:, user: nil, observer: STANDALONE, model: nil, quiet: false)
+        allocate.decide(resource_name, attribute, raw_value, user, observer, model, quiet)
       end
 
       # @param resource_name [Symbol, String, Array<Symbol>] a name, or the chain
       # @param observer [Audit::FieldAccess::Frame, nil] where decisions go
       # @param model [Class, nil] the record's class (default: the class the
       #   first name names)
-      def initialize(resource_name:, attribute:, raw_value:, user: nil, observer: STANDALONE, model: nil)
+      # @param quiet [Boolean] a decision no read follows
+      def initialize(resource_name:, attribute:, raw_value:, user: nil, observer: STANDALONE, model: nil, quiet: false)
         assign(resource_name, attribute, raw_value, user, observer)
         @model = model
+        @quiet = quiet
       end
 
       # .call on an allocated instance. @api private
-      def decide(resource_name, attribute, raw_value, user, observer, model = nil)
+      def decide(resource_name, attribute, raw_value, user, observer, model = nil, quiet = false) # rubocop:disable Style/OptionalBooleanParameter -- positional, as .call hands them over
         assign(resource_name, attribute, raw_value, user, observer)
         @model = model
+        @quiet = quiet
         call
       end
       # rubocop:enable Metrics/ParameterLists
@@ -130,7 +137,7 @@ module PermissionForge
 
       def unconfigured
         # FiltersResponseAttributes.unconfigured_strategy: the one lookup (an unknown key blocks).
-        include_field, value = FiltersResponseAttributes.unconfigured_strategy.call(@resource_name.to_s, @attribute, @raw_value)
+        include_field, value = FiltersResponseAttributes.unconfigured_strategy(quiet: @quiet).call(@resource_name.to_s, @attribute, @raw_value)
         notify(:unconfigured)
         [include_field, value]
       end

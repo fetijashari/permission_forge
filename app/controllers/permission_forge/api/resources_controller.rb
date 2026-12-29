@@ -23,16 +23,15 @@ module PermissionForge
       def generate_fields
         guard_mutation!(:generate_fields, @resource)
         refuse_no_model unless performed?
-        generate_rows unless performed?
+        pf_change_save(ask_first: true) { generate_rows } unless performed?
       end
 
       private
 
       def generate_rows
-        fields = PermissionForge::Services::ResourceFieldGenerator.call(
-          resource: @resource,
-          grant_all: pf_boolean_param(:grant_all)
-        )
+        fields = pf_change_savepoint do
+          PermissionForge::Services::ResourceFieldGenerator.call(resource: @resource, grant_all: pf_boolean_param(:grant_all))
+        end
         data = PermissionForge::Api::Serializers::ResourceFieldSerializer.collection(fields)
         render json: { data: data }, status: :created
       rescue ParamShapes::InvalidParam

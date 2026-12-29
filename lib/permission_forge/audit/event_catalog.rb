@@ -107,7 +107,8 @@ module PermissionForge
       %w[audit.purged audit.settings_observed report.generated cleanup.orphan_custom_permissions]
         .each { |name| register(name, category: 'system') }
 
-      %w[admin.effective_access_viewed audit.viewed audit.exported admin.auth_failed api.auth_failed admin.lock_refused]
+      %w[admin.effective_access_viewed audit.viewed audit.exported admin.auth_failed api.auth_failed admin.lock_refused
+         admin.rule_match_counted]
         .each { |name| register(name, category: 'admin') }
 
       {

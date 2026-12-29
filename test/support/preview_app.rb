@@ -12,13 +12,23 @@
 # test/browser/layout_probe.js reads that line (the `browser` CI job); a
 # person can open the base URL as well. Forgery protection stays on: the
 # probe posts with the page's CSRF token, as the browser would.
+#
+# --rule-count also turns the rule builder's count on (admin_rule_match_count
+# = true), with Cora as the acting admin: she reads every Customer and its
+# name, and three customers are there (Acme, Acme, Globex). The line then has
+# rule_count.edit, the edit form of an inactive rule `name equal 'Acme'`, for
+# test/browser/rule_count_panel.spec.js.
 require 'json'
 require 'fileutils'
 require 'optparse'
 require 'securerandom'
 
 port = 4017
-OptionParser.new { |opts| opts.on('--port PORT', Integer, 'TCP port (default 4017)') { |value| port = value } }.parse!(ARGV)
+rule_count = false
+OptionParser.new do |opts|
+  opts.on('--port PORT', Integer, 'TCP port (default 4017)') { |value| port = value }
+  opts.on('--rule-count', 'turn the rule builder count on, with its sample data') { rule_count = true }
+end.parse!(ARGV)
 
 root = File.expand_path('../..', __dir__)
 db = File.join(root, 'tmp', "pf-preview-#{port}.sqlite3")
@@ -120,13 +130,29 @@ destroyed = PermissionForge::AuditEvent.where(event: 'permission_set_rule.destro
 long = Seeds.user('Aleksandra-Katarina Mitrevska-Dimitrievska', 'aleksandra.katarina.mitrevska@very-long-company-domain.example')
 Seeds.assignment(long, set)
 
+# --rule-count: the count, under a person who reads Customer whole.
+if rule_count
+  cora = Seeds.user('Cora Counter', 'cora@example.com')
+  counting = Seeds.permission_set('Counting')
+  Seeds.field(Seeds.resource(counting), name: 'name', label: 'Name', read_access: true)
+  Seeds.assignment(cora, counting)
+  %w[Acme Acme Globex].each { |name| Customer.create!(name: name) }
+  probe = Seeds.rule(set, resource, name: 'Count probe', field_name: 'name', field_value: 'Acme', include_nulls: false, is_active: false)
+  PermissionForge.configure do |config|
+    config.admin_rule_match_count = true
+    config.current_user_resolver = -> { User.find(cora.id) }
+  end
+  cora.regenerate_permissions
+  counted = { edit: "/permission_sets/#{set.id}/resources/Customer/rules/#{probe.id}/edit" }
+end
+
 screens = PermissionForge::Html::AdminPaths.new(ana: ana.id, assignment: assignment.id, set: set.id, resource: resource.id,
                                                 email: email.id, muting: muting.id,
                                                 locked: locked.id, group: group.id, action: action.id, rule: rule.id,
                                                 broken: broken.id, updated_event: updated&.uuid, destroyed_event: destroyed&.uuid)
 puts "PREVIEW:#{{ base: "http://127.0.0.1:#{port}/permission_forge", paths: screens.paths,
                   error_states: screens.error_states.map(&:to_h), flows: screens.flows.map(&:to_h),
-                  posted_pages: screens.posted_pages.map(&:to_h) }.to_json}"
+                  posted_pages: screens.posted_pages.map(&:to_h), rule_count: counted }.compact.to_json}"
 $stdout.flush
 
 require 'rackup'

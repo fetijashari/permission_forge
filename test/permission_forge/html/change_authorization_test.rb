@@ -113,7 +113,8 @@ module PermissionForge
         'bulk_assignments#create' => :assignment, 'bulk_assignments#revoke' => :assignment,
         'bulk_assignments#preview' => :no_write,
         'permission_set_group_users#create' => :assignment, 'permission_set_group_users#destroy' => :assignment,
-        'permission_set_rules#refresh' => :no_write
+        'permission_set_rules#refresh' => :no_write,
+        'permission_set_rules#count' => :no_write
       }.freeze
 
       setup do

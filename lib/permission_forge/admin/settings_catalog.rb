@@ -162,6 +162,7 @@ module PermissionForge
         d(:admin_app_name, 'admin_ui', :str, nil_label: :default),
         d(:admin_back_url, 'admin_ui', :hook, nil_label: :default, example: "'/dashboard'"),
         d(:admin_docs_url, 'admin_ui', :str),
+        d(:admin_rule_match_count, 'admin_ui', :enum, options: %i[off on lambda]),
         d(:admin_tenantless_access, 'multi_tenancy', :enum, options: %i[deny allow]),
 
         d(:table_name_prefix, 'database', :str),

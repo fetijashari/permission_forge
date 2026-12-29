@@ -94,7 +94,7 @@ Housekeeping and the log's own upkeep. Written by `Audit.record`.
 | `audit.settings_observed` | `data.settings`: the ten audit options as they stood at boot (a lambda reads `set` or `unset`, never its code). Its actor is `system` with the label `boot` (a code: the admin names it in the page's language) |
 | `report.generated` | `data.task` and `data.counts` of a read-only rake task (`audit`, `audit_masks`, `stale_assignments`, `expired_assignments`) |
 
-### Admin events (6)
+### Admin events (7)
 
 Viewing, exporting and refused requests. Written by `Audit.record`.
 
@@ -105,7 +105,8 @@ Viewing, exporting and refused requests. Written by `Audit.record`.
 | `audit.exported` | `data.scope` (`log`, `holdings`, `person`, `permission_set`), `data.format`, the filters |
 | `admin.auth_failed` | `data.reason` (`invalid_credentials`, `basic_auth_not_configured`, `assignment_not_authorized`, `change_not_authorized`, `audit_log_not_authorized`, `tenant_missing`), `method`, `path`, `endpoint`; for a Basic sign-in the typed username as actor label, never the password. An assignment refusal adds `hook`, `action`, `user_ids` (at most 100) and `user_count`. A change refusal (`admin_change_authorization`) adds `hook` and `action`; the record is the one changed, or for a create its class (`record_type`). When either hook refused with a `PermissionForge.refusal` that has a code, `refusal_code` holds it (never the refusal's message). `tenant_missing`: tenancy is on, the request has no current tenant and `admin_tenantless_access` is not `:allow` |
 | `api.auth_failed` | `data.reason` (`api_auth_not_configured`, `api_auth_denied`, `action_not_authorized`, `assignment_not_authorized`, `change_not_authorized`, `audit_log_not_authorized`, `stats_not_authorized`, `tenant_missing`), `hook` (the option that refused), `method`, `path`, `endpoint`; `status` for the two `api_auth` reasons; `action` for an action or change refusal; `user_ids` (at most 100) and `user_count` for an assignment refusal; `refusal_code` when `admin_change_authorization` or `admin_assignment_authorization` refused with a `PermissionForge.refusal` that has a code (never its message) |
-| `admin.lock_refused` | a change refused because a record is locked (`is_editable: false`), from the admin screens or the API: `method`, `path`, `endpoint`; the event's record is the locked one, which may be the changed record itself or what holds it (its Resource, its Permission Set, or a membership's Permission Set Group). A change to a locked set's holders is refused only when it widens access: adding holders or extending/clearing end dates on a granting set, removing holders or ending them sooner on a Muting Permission Set, and any change to the holders, also removing them or changing their end dates, of a granting set that restricts them (an active record rule, a field row that hides or masks, a read-only row on a declared extra field or a name that is not a column, or a subclass Resource that grants less than every action) |
+| `admin.lock_refused` | a change refused because a record is locked (`is_editable: false`), from the admin screens or the API: `method`, `path`, `endpoint`; the event's record is the locked one, which may be the changed record itself or what holds it (its Resource, its Permission Set, or a membership's Permission Set Group). A change to a locked set's holders is refused only when it widens access: adding holders or extending/clearing end dates on a granting set, removing holders or ending them sooner on a Muting Permission Set, and any change to the holders, also removing them or changing their end dates, of a granting set that restricts them (the cases are listed under locked records in [admin-ui.md](admin-ui.md)); removing an assignment whose end date has passed is no change |
+| `admin.rule_match_counted` | the rule builder counted the records a rule lets through (`config.admin_rule_match_count`): the Resource as the record and its Permission Set, `data.model`, `data.status` and, for no number, `data.reason` (one of `Services::RuleMatchCount::REASONS`, or `incomplete` from the admin); never the rule's value, the numbers or a reason |
 
 ### Runtime (access) events (10)
 
@@ -275,7 +276,7 @@ All eleven options live in `PermissionForge::Configuration::AuditSettings`; the 
 | `audit_retention_period` | `nil` | `nil` keeps events forever; a Duration (`2.years`) or a number of seconds; zero, negative or anything else raises `ConfigurationError`. |
 | `audit_log_authorization` | `nil` | `lambda(controller)`; the audit pages, exports and API endpoint are shown only when it returns exactly `true`. `nil`: anyone who can reach the admin. |
 | `admin_assignment_authorization` | `nil` | `lambda(controller, target, user_ids, action)`; see [configuration.md](configuration.md#admin_assignment_authorization). |
-| `admin_change_authorization` | `nil` | `lambda(controller, action, record)`; see [configuration.md](configuration.md#admin_change_authorization). |
+| `admin_change_authorization` | `nil` | `lambda(controller, action, record)`, or with a fourth parameter that takes the pending change (`PermissionForge::PendingChange`); see [configuration.md](configuration.md#admin_change_authorization). |
 
 ```ruby fragment
 PermissionForge.configure do |config|
