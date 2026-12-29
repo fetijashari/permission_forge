@@ -1,0 +1,124 @@
+# frozen_string_literal: true
+
+require 'test_helper'
+require_relative 'definitions_fixture'
+
+module PermissionForge
+  module Definitions
+    # Two imports, or an import and another write, at the same time on two
+    # connections. PostgreSQL and MySQL only: SQLite runs one write
+    # transaction at a time and takes no row lock.
+    class ImportRaceTest < ActiveSupport::TestCase
+      include DefinitionsFixture
+
+      self.use_transactional_tests = false
+
+      TABLES = [AuditEvent, PermissionSetRule, ResourceField, ResourceAction, PermissionSetCustomPermission, PermissionSetUser,
+                PermissionSetGroupUser, Resource, PermissionSet, PermissionSetGroup].freeze
+      GROUP = 'a4000000-0000-4000-8000-000000000001'
+      SET = 'b4000000-0000-4000-8000-000000000001'
+      RESOURCE = 'c4000000-0000-4000-8000-000000000001'
+      FIELD = 'd4000000-0000-4000-8000-000000000001'
+
+      setup do
+        skip 'SQLite runs one write transaction at a time' unless %w[PostgreSQL Mysql2 Trilogy].include?(ActiveRecord::Base.connection.adapter_name)
+        @baseline = TABLES.to_h { |model| [model, model.unscoped.maximum(:id) || 0] }
+        @accounts = Account.unscoped.maximum(:id) || 0
+        @tenant = Account.create!(name: "Race #{SecureRandom.hex(4)}")
+        @previous = ActsAsTenant.test_tenant
+        ActsAsTenant.test_tenant = @tenant
+        @document = document_with(label: 'Name')
+      end
+
+      teardown do
+        next unless @baseline
+
+        ActsAsTenant.test_tenant = @previous
+        TABLES.each { |model| model.unscoped.where(model.arel_table[:id].gt(@baseline.fetch(model))).delete_all }
+        Account.unscoped.where(Account.arel_table[:id].gt(@accounts)).delete_all
+      end
+
+      test 'two imports of one file into a tenant with no group or set store every record once' do
+        outcomes = two_imports_at_once
+
+        assert_equal %i[applied nothing], outcomes.sort, outcomes.inspect
+        assert_equal({ group: 1, set: 1, resource: 1, field: 1 }, stored_counts)
+        assert Definitions.parse(Definitions.export.to_json)
+      end
+
+      test "while an import writes, every set and group of the tenant is locked, and no other tenant's" do
+        here = create_permission_set(name: 'Not in the file')
+        group = create_permission_set_group(name: 'Not in the file')
+        ActsAsTenant.test_tenant = Account.create!(name: "Elsewhere #{SecureRandom.hex(4)}")
+        elsewhere = create_permission_set(name: 'Other tenant')
+        ActsAsTenant.test_tenant = @tenant
+        free = nil
+        seen = Concurrent::AtomicBoolean.new(false)
+        subscriber = lambda do |*, payload|
+          next unless payload[:sql].match?(/\A\s*INSERT/i) && seen.make_true
+
+          free = [here, group, elsewhere].map { |record| Thread.new { free_to_lock?(record) }.value }
+        end
+
+        ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') { Definitions.import(@document) }
+
+        assert_equal [false, false, true], free
+      end
+
+      private
+
+      def document_with(label:)
+        resource = file_resource(RESOURCE, 'Supplier', fields: [file_field(FIELD, 'name').merge('label' => label)])
+        Document.new('groups' => [file_group(GROUP, 'Imported group')],
+                     'sets' => [file_set(SET, 'Imported set', group_uuid: GROUP, resources: [resource])])
+      end
+
+      def stored_counts
+        { group: PermissionSetGroup, set: PermissionSet, resource: Resource, field: ResourceField }
+          .transform_values { |model| model.unscoped.where(uuid: [GROUP, SET, RESOURCE, FIELD]).count }
+      end
+
+      # Both imports run at once; each stops at its first audit event until
+      # the other has come as far, or 1.5 s have passed.
+      def two_imports_at_once
+        arrived = Concurrent::CountDownLatch.new(2)
+        Array.new(2) { Thread.new { import_meeting(arrived) } }.map(&:value)
+      end
+
+      def import_meeting(arrived)
+        ActsAsTenant.test_tenant = @tenant
+        Thread.current[:importer] = true
+        ActiveSupport::Notifications.subscribed(meeting(arrived), 'sql.active_record') do
+          Definitions.import(@document).applied? ? :applied : :nothing
+        end
+      rescue StandardError => e
+        "#{e.class.name}: #{e.message}"
+      ensure
+        ActiveRecord::Base.connection_handler.clear_active_connections!
+      end
+
+      # Holds this thread's first audit event INSERT until the other thread
+      # reaches its own.
+      def meeting(arrived)
+        first = Concurrent::AtomicBoolean.new(true)
+        lambda do |*, payload|
+          next unless Thread.current[:importer] && payload[:sql].match?(/\A\s*INSERT\b.*audit_events/im) && first.make_false
+
+          arrived.count_down
+          arrived.wait(1.5)
+        end
+      end
+
+      def free_to_lock?(record)
+        record.class.connection_pool.with_connection do |connection|
+          connection.transaction do
+            connection.select_value("SELECT id FROM #{record.class.quoted_table_name} WHERE id = #{Integer(record.id)} FOR UPDATE NOWAIT")
+          end
+        end
+        true
+      rescue ActiveRecord::StatementInvalid
+        false
+      end
+    end
+  end
+end

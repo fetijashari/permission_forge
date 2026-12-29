@@ -533,6 +533,7 @@ require_relative 'permission_forge/definitions/parser'
 require_relative 'permission_forge/definitions/plan'
 require_relative 'permission_forge/definitions/planner'
 require_relative 'permission_forge/definitions/import_result'
+require_relative 'permission_forge/definitions/import_lock'
 require_relative 'permission_forge/definitions/import_writer'
 require_relative 'permission_forge/definitions/importer'
 

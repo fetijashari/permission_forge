@@ -69,14 +69,16 @@ module PermissionForge
         column ? { column => @tenant_id } : {}
       end
 
-      # Locks every group and every set of the tenant, by ascending id (a
-      # row lock until the transaction ends; SQLite takes none), before any
-      # row is read: an admin save under one of the sets waits for the
-      # import, and the import's plan is read from rows nobody changes
-      # meanwhile.
+      # Locks the tenant for an import (ImportLock), then every group and
+      # every set of the tenant, by ascending id (a row lock until the
+      # transaction ends; SQLite takes none), before any row is read: a
+      # second import waits, so does a write that locks one of those rows
+      # (the set editor's batched save), and the import's plan is read from
+      # rows those writes do not change meanwhile.
       #
       # @return [void]
       def lock_parents!
+        ImportLock.take(@tenant_id)
         [PermissionSetGroup, PermissionSet].each { |model| tenant_rows(model).order(:id).lock.ids }
       end
 

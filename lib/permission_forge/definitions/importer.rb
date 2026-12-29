@@ -3,10 +3,10 @@
 module PermissionForge
   module Definitions
     # Writes a Document (`Definitions.import`): the plan of the document,
-    # read in one transaction under a lock on every group and set of the
-    # tenant, then written through the models (ImportWriter). Every read,
-    # the lock walk's included, and the summary event name the tenant read
-    # when the call began (StoredRows).
+    # read in one transaction under a lock on the tenant (ImportLock) and on
+    # every group and set of the tenant, then written through the models
+    # (ImportWriter). Every read, the lock walk's included, and the summary
+    # event name the tenant read when the call began (StoredRows).
     #
     # - A conflict (a uuid stored under another parent) refuses the import.
     # - A change to, under, or removing a record the is_editable lock
