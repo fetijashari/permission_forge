@@ -1,5 +1,62 @@
 # Migration Guide
 
+## Upgrading to 0.17
+
+0.17 adds no table and no column, so from 0.16 there is no generator or migration to run. Most of what is new is off
+until you turn it on. The changes below apply without you doing anything; the full list is the `[0.17.0]` section of
+the [CHANGELOG](../CHANGELOG.md).
+
+### A locked set that restricts its holders keeps them
+
+A locked granting Permission Set that restricts its holders (an active record rule, a hidden or masked field, and the
+other cases listed in [Non-Editable Records](admin-api.md#non-editable-records)) now refuses what takes a holder out of it or ends their assignment
+sooner:
+
+- In the JSON API, `DELETE …/users/:uuid` and bulk `revoke` on such a set answer 403 where they answered 200. A client
+  that removes holders this way has to handle the refusal.
+- In the admin screens, Remove, bulk revoke, Undo of an assign and any end date change are refused.
+- An assignment whose end date has passed can still be removed with Remove or `DELETE …/users/:uuid`; bulk revoke and
+  Undo still refuse it.
+- The API's other refusals of a holder change on a locked set now carry the admin's sentences instead of "This record
+  is not editable". A client that matches on that text needs the new one.
+
+Neither the admin nor the API can unlock a set (unlocking is `is_editable = true` in code). Other locked sets, and
+unlocked sets, behave as before.
+
+### A forced mask is the full mask
+
+A mask that a Muting Permission Set forces is now `full` (`********`), whatever strategy the masking rows chose, a
+custom one included. The strategy of a masked field comes from the first row that masks, and an unmasked entry carries
+`mask_strategy: 'full'` in the permission hash, so `mask_strategy_for` answers `'full'` for an unmasked field. There
+is no opt-out. Entries cached before the upgrade keep the earlier strategy until they are built again:
+`bin/rails permission_forge:cache:clear` applies the change at once.
+
+### If your change hook takes a fourth parameter
+
+An `admin_change_authorization` callable with three parameters is asked as before. One that declares a fourth
+positional parameter, **an optional one included**, is now handed a `PermissionForge::PendingChange` and, for a
+request that saves, is asked inside the save's transaction, after the rows the request touches are locked. What it
+writes is then part of that transaction. If yours already declares an optional fourth parameter for something else,
+give it three ([admin_change_authorization](configuration.md#admin_change_authorization)).
+
+### Also changed
+
+- "Remove all access" removes the person's sets in one transaction: all or nothing.
+- The Remove and bulk revoke confirmations list the record rules a removal lifts.
+- 0.17 deprecates nothing. `PermissionForge.deprecator` now names 0.18 as the version that removes what is deprecated.
+
+### New, and off until you use it
+
+- **A reason for a refusal.** The authorization hooks may return `PermissionForge.refusal(code, message: "…")`; `false`
+  and `nil` refuse as before ([Option values and hooks](configuration.md#option-values-and-hooks)).
+- **Counting what a record rule lets through:** `config.admin_rule_match_count`
+  ([Admin UI](admin-ui.md#counting-the-records-a-rule-lets-through)).
+- **Choosing the rule builder's operators:** `config.admin_rule_operators`. It shapes the builder only and is not an
+  access check ([Admin options](admin-ui.md#admin-options)).
+- **Definitions files:** export, dry run and import from Ruby ([Definitions Files](definitions.md)). A uuid is unique
+  across the whole database, not per tenant: an import refuses a uuid another tenant's record holds, so the refusal
+  shows that such a record exists ([Importing a file](definitions.md#importing-a-file)).
+
 ## Upgrading to 0.16: custom permission storage
 
 0.16 adds one table, `permission_set_custom_permissions` (with your table prefix): the custom
