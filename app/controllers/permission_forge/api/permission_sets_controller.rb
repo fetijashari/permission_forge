@@ -19,7 +19,11 @@ module PermissionForge
         guard_mutation!(:create, ps) { pf_group_move_requests(nil, ps.permission_set_group_id) }
         return if performed?
 
-        save_set(ps) { render_created(ps, serializer_for(:permission_set)) }
+        pf_change_save do
+          pf_change_ask!(ps)
+          save_set(ps)
+        end
+        render_created(ps, serializer_for(:permission_set)) unless performed?
       end
 
       # The lock is checked on the stored set, before the request's
@@ -31,28 +35,38 @@ module PermissionForge
         guard_mutation!(:update, @permission_set) { pf_set_update_requests(@permission_set, permission_set_params) }
         return if performed?
 
-        @permission_set.assign_attributes(permission_set_params)
-        save_set(@permission_set) { render_record(@permission_set, serializer_for(:permission_set)) }
+        pf_change_save do
+          @permission_set.assign_attributes(permission_set_params)
+          pf_change_ask!(@permission_set)
+          save_set(@permission_set)
+        end
+        render_record(@permission_set, serializer_for(:permission_set)) unless performed?
       end
 
       def destroy
         guard_mutation!(:destroy, @permission_set)
         return if performed?
 
-        @permission_set.destroy!
+        pf_change_save(ask_first: true) { @permission_set.destroy! }
+        return if performed?
+
         head :no_content
       end
 
       def clone
         authorize_action!(:clone, @permission_set)
-        return if performed? || pf_change_refused_api?([[:clone, @permission_set], *pf_copy_group_requests(@permission_set)])
+        return if performed? || pf_api_change_refused? { [[:clone, @permission_set], *pf_copy_group_requests(@permission_set)] }
 
         # As the admin's Duplicate: an editable copy, outside a locked group.
         # Names are unique per tenant: the default one is the admin's
         # "<name> (copy)" in the request's locale, numbered when taken.
-        cloned = PermissionForge::Admin::PermissionSetFactory.duplicate(
-          @permission_set, name: pf_copy_name.presence || PermissionForge::PermissionSet.copy_name(@permission_set.name)
-        )
+        cloned = pf_change_save(ask_first: true) do
+          PermissionForge::Admin::PermissionSetFactory.duplicate(
+            @permission_set, name: pf_copy_name.presence || PermissionForge::PermissionSet.copy_name(@permission_set.name)
+          )
+        end
+        return if performed?
+
         render_created(cloned, serializer_for(:permission_set))
       end
 
@@ -60,12 +74,13 @@ module PermissionForge
 
       # Saves a set whose attributes are assigned, unless it would enter or
       # leave a locked Permission Set Group (as the admin's group page
-      # refuses); yields to render on success.
+      # refuses). A refusal or a failed save is rendered here; the caller
+      # renders the saved set.
       def save_set(permission_set)
         locked = locked_group_for_move(permission_set)
         return reject_locked!(locked) if locked
 
-        permission_set.save ? yield : render_validation_errors(permission_set)
+        render_validation_errors(permission_set) unless permission_set.save
       end
 
       def locked_group_for_move(permission_set)

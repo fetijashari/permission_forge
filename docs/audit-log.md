@@ -276,7 +276,7 @@ All eleven options live in `PermissionForge::Configuration::AuditSettings`; the 
 | `audit_retention_period` | `nil` | `nil` keeps events forever; a Duration (`2.years`) or a number of seconds; zero, negative or anything else raises `ConfigurationError`. |
 | `audit_log_authorization` | `nil` | `lambda(controller)`; the audit pages, exports and API endpoint are shown only when it returns exactly `true`. `nil`: anyone who can reach the admin. |
 | `admin_assignment_authorization` | `nil` | `lambda(controller, target, user_ids, action)`; see [configuration.md](configuration.md#admin_assignment_authorization). |
-| `admin_change_authorization` | `nil` | `lambda(controller, action, record)`; see [configuration.md](configuration.md#admin_change_authorization). |
+| `admin_change_authorization` | `nil` | `lambda(controller, action, record)`, or with a fourth parameter that takes the pending change (`PermissionForge::PendingChange`); see [configuration.md](configuration.md#admin_change_authorization). |
 
 ```ruby fragment
 PermissionForge.configure do |config|

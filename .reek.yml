@@ -55,7 +55,11 @@ detectors:
     exclude:
       # Value equality compares the other entry's declaration with its own
       - PermissionForge::CustomPermissions::Entry#==
+      - PermissionForge::PendingChange::Entry#==
       - PermissionForge::Api::BaseController
+      # Builds the hook's pending copy of a record, and its changes, from the
+      # record the save writes
+      - PermissionForge::Admin::PendingChanges
       # Describes the record a copy refused, as the helpers describe theirs
       - PermissionForge::CopyRefusal#pf_copy_refused_record
       # Reads the request's attributes (or a change-set row) to tell which
@@ -364,6 +368,13 @@ detectors:
       # The boot initializer is an ordered checklist of warnings; each database
       # step is guarded by `db_available?` on its own line so the order stays readable
       - PermissionForge::Engine
+      # An action stops once a step has answered the request (`return if
+      # performed?`): the editable lock, api_action_authorization, the change
+      # hook asked under the save's lock
+      - PermissionForge::PermissionSetsController
+      - PermissionForge::PermissionSetGroupsController
+      - PermissionForge::Api::PermissionSetsController
+      - PermissionForge::Api::PermissionSetGroupsController
 
 exclude_paths:
   - test

@@ -14,10 +14,13 @@ module PermissionForge
 
     pf_exports %i[csv], only: :show # the audit tab
     before_action :set_permission_set, except: %i[index new create]
-    before_action :reject_locked, only: %i[review apply destroy confirm_destroy switch_mode confirm_switch_mode conditions]
-    before_action :reject_locked_group_move, only: %i[create review apply]
+    pf_lock_check :reject_locked, only: %i[review apply destroy confirm_destroy switch_mode confirm_switch_mode conditions]
+    pf_lock_check :reject_locked_group_move, only: %i[create review apply]
     pf_authorize_changes create: :create, review: :update, apply: :update, duplicate: :clone, destroy: :destroy,
                          confirm_destroy: :destroy, switch_mode: :update, confirm_switch_mode: :update, conditions: :update
+    pf_change_rereads :change_set, :new_set_request
+    pf_change_pages review: -> { change_set.pending_records },
+                    confirm_switch_mode: -> { [PermissionForge::PermissionSet.find(@permission_set.id).tap { |set| set.is_muting = !set.is_muting }] }
 
     def index
       @list = PermissionForge::Admin::PermissionSetList.new(query: pf_text_param(:q), filter: pf_text_param(:filter))
@@ -36,14 +39,21 @@ module PermissionForge
       load_new_form
     end
 
-    def create
+    def create # rubocop:disable Metrics/AbcSize -- the form, its save under the change hook, then the answer
       @muting = new_set_request.muting
       @name = pf_text_param(:name)
       load_new_form
-      @error = name_error(@name) || group_error
+      created = pf_change_save do
+        @error = name_error(@name) || group_error
+        next if @error
+
+        pf_change_ask!(new_set_request.new_set)
+        new_set_request.save
+      end
+      return if performed?
       return render(:new, status: :unprocessable_entity) if @error
 
-      redirect_to_created(new_set_request.save)
+      redirect_to_created(created)
     rescue ActiveRecord::RecordInvalid => e
       @error = pf_copy_refused_message(e, @name)
       render :new, status: :unprocessable_entity
@@ -80,15 +90,18 @@ module PermissionForge
     end
 
     def apply
-      applied = change_set
-      outcome = cache_outcome { applied.apply! }
-      redirect_to back_to_set, **pf_applied_flash(applied, outcome)
+      outcome = cache_outcome { pf_apply_change_set { change_set } }
+      return if performed?
+
+      redirect_to back_to_set, **pf_applied_flash(change_set, outcome)
     rescue PermissionForge::Admin::ChangeSet::Invalid => e
       redirect_to back_to_set, alert: t('permission_forge.flash.permission_sets.save_failed', errors: e.message)
     end
 
-    def duplicate
-      copy = PermissionForge::Admin::PermissionSetFactory.duplicate(@permission_set)
+    def duplicate # rubocop:disable Metrics/AbcSize -- the copy under the change hook, then the notice naming its group
+      copy = pf_change_save(ask_first: true) { PermissionForge::Admin::PermissionSetFactory.duplicate(@permission_set) }
+      return if performed?
+
       group = @permission_set.permission_set_group
       key = group && copy.permission_set_group_id.nil? ? 'duplicated_outside_group' : 'duplicated'
       redirect_to permission_forge.permission_set_path(copy),
@@ -103,8 +116,11 @@ module PermissionForge
     end
 
     def destroy
-      name = pf_record_name(@permission_set)
-      @permission_set.destroy!
+      name = pf_change_save(ask_first: true) do
+        pf_record_name(@permission_set).tap { @permission_set.destroy! }
+      end
+      return if performed?
+
       redirect_to permission_forge.permission_sets_path, notice: t('permission_forge.flash.permission_sets.deleted', name: name)
     end
 
@@ -114,7 +130,13 @@ module PermissionForge
 
     # Granting <-> muting. Field flags are kept; their meaning inverts.
     def switch_mode
-      @permission_set.update!(is_muting: !@permission_set.is_muting)
+      pf_change_save do
+        @permission_set.is_muting = !@permission_set.is_muting
+        pf_change_ask!(@permission_set)
+        @permission_set.save!
+      end
+      return if performed?
+
       key = @permission_set.is_muting ? 'switched_muting' : 'switched_granting'
       redirect_to permission_forge.permission_set_path(@permission_set),
                   notice: t("permission_forge.flash.permission_sets.#{key}", name: pf_record_name(@permission_set))
@@ -124,7 +146,10 @@ module PermissionForge
       @conditions_form = PermissionForge::Admin::ConditionsForm.new(params) # the re-render reads it back
       attrs = @conditions_form.attributes
       @condition_errors = @conditions_form.errors
-      if @condition_errors.empty? && pf_save_changed(@permission_set, attrs, &:save) # unchanged: not saved (SaveNotice)
+      saved = @condition_errors.empty? && pf_change_save { pf_save_asked(@permission_set, attrs, &:save) }
+      return if performed?
+
+      if saved # unchanged: not saved (SaveNotice)
         return redirect_to permission_forge.permission_set_path(@permission_set, tab: 'conditions'),
                            **pf_save_flash(@permission_set) { t('permission_forge.flash.permission_sets.conditions_saved') }
       end
@@ -165,7 +190,7 @@ module PermissionForge
     # the per-row detail is in the change set (controller.params[:pf]).
     def pf_change_requests(action)
       case action_name
-      when 'create' then new_set_request.change_requests
+      when 'create' then new_set_request.change_requests(copy: method(:pf_change_copy))
       when 'review', 'apply' then [[:update, @permission_set], *pf_change_set_requests(change_set)]
       when 'duplicate' then [[:clone, @permission_set], *pf_copy_group_requests(@permission_set)]
       when 'switch_mode', 'confirm_switch_mode' then [[:update, @permission_set], [:switch_mode, @permission_set]]

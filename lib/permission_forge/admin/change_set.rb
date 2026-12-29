@@ -158,6 +158,14 @@ module PermissionForge
         model.where(model.primary_key => permission_set.id_in_database).lock.pick(*SET_STATE)
       end
 
+      # The records #apply! saves: those with assigned but unsaved values,
+      # new or marked for destruction, in dependency order.
+      #
+      # @return [Array<ActiveRecord::Base>]
+      def pending_records
+        changes.map(&:record).uniq.select { |record| pending?(record) }
+      end
+
       private
 
       # Anything but a Hash of sections (a String, an Array) changes nothing.
@@ -194,11 +202,6 @@ module PermissionForge
 
         record.errors.clear
         self.class.changed_meanwhile(record)
-      end
-
-      # Records with assigned-but-unsaved attributes, in dependency order.
-      def pending_records
-        changes.map(&:record).uniq.select { |record| pending?(record) }
       end
 
       def pending?(record)

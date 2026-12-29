@@ -34,7 +34,13 @@ module PermissionForge
         guard_mutation!(:create, record)
         return if performed?
 
-        if record.save
+        saved = pf_change_save do
+          pf_change_ask!(record)
+          record.save
+        end
+        return if performed?
+
+        if saved
           render_created(record, serializer_for(serializer_type))
         else
           render_validation_errors(record)
@@ -43,13 +49,21 @@ module PermissionForge
 
       # A switch of is_active also asks admin_change_authorization :toggle.
       def update
-        guard_mutation!(:update, current_record) { pf_toggle_requests(current_record, record_params) }
+        record = current_record
+        guard_mutation!(:update, record) { pf_toggle_requests(record, record_params) }
         return if performed?
 
-        if current_record.update(record_params)
-          render_record(current_record, serializer_for(serializer_type))
+        saved = pf_change_save do
+          record.assign_attributes(record_params)
+          pf_change_ask!(record)
+          record.save
+        end
+        return if performed?
+
+        if saved
+          render_record(record, serializer_for(serializer_type))
         else
-          render_validation_errors(current_record)
+          render_validation_errors(record)
         end
       end
 
@@ -57,7 +71,9 @@ module PermissionForge
         guard_mutation!(:destroy, current_record)
         return if performed?
 
-        current_record.destroy!
+        pf_change_save(ask_first: true) { current_record.destroy! }
+        return if performed?
+
         head :no_content
       end
 

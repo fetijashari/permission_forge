@@ -169,8 +169,11 @@ each refusing with a message, nothing changed, and an `admin.auth_failed` event:
   `:destroy`, `:clone`, `:generate_fields`), then each specific action the change implies (`:switch_mode`,
   `:change_conditions`, `:toggle`, `:add_set`, `:remove_set`, `:clone`, `:acknowledge`), the same as in the API.
   `record` is the stored record changed, read again and frozen (for a create, a frozen copy of the new record, never
-  saved). A Resource page's "Review and save" changes that Resource only and asks `:update` of it. See
-  [configuration.md](configuration.md#admin_change_authorization) for the record each action gets.
+  saved). A Resource page's "Review and save" changes that Resource only and asks `:update` of it. A lambda that
+  declares a fourth parameter also gets the change as the save will store it (a `PermissionForge::PendingChange`)
+  and is asked inside the save, once the rows it touches are locked; the confirmation pages and the review step ask
+  it with nothing locked. See [configuration.md](configuration.md#admin_change_authorization) for the record each
+  action gets.
 
 ```ruby fragment
 config.admin_change_authorization = lambda { |_controller, action, _record|

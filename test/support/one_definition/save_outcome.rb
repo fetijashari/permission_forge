@@ -17,7 +17,11 @@ module OneDefinition
     { name: 'a save changed something (RecordsAuditEvents#saved_audited_changes?, #audited_changes_pending?)',
       needle: /\b(?:saved_changes\b\??|previously_changed\?|changed_for_autosave\?|changes_to_save\b|has_changes_to_save\?)/,
       canonical: %w[lib/permission_forge/concerns/records_audit_events.rb],
-      allowlist: [],
+      allowlist: [
+        ['lib/permission_forge/admin/pending_changes.rb', /def written\(record\) = record\.changes_to_save/,
+         'the values a save writes, for the change hook (PendingChange#changes); whether it writes anything stays ' \
+         'audited_changes_pending?']
+      ],
       fixture: 'notice = @rule.saved_changes.any? ? saved : unchanged' }
   ].freeze
 end

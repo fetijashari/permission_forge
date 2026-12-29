@@ -196,7 +196,10 @@ PermissionForge.configure do |config|
   # the API (asked after api_action_authorization). 3 arguments: controller,
   # action (PermissionForge::ChangeAuthorization::ACTIONS: the base action
   # first, then each specific one), record (for :create a frozen copy of the
-  # new record). A refusal changes nothing and is an event. nil: no extra check.
+  # new record). A lambda that declares a fourth parameter also gets the change
+  # as the save will store it (PermissionForge::PendingChange) and, for a save,
+  # is asked inside the save's transaction once its rows are locked. A refusal
+  # changes nothing and is an event. nil: no extra check.
   config.admin_change_authorization = nil
 
   # Fields to skip when auto-generating resource fields
@@ -823,7 +826,7 @@ One entry per option, in the order the admin **Settings** page shows them (its "
 
 **Default:** `nil`
 
-**Who may change Permission Sets.** Code that decides whether a request may change what a Permission Set or Permission Set Group contains (its Resources, fields, actions, record rules, mode and conditions, a copy or a deletion), in these screens and in the API. It is called with `(controller, action, record)`, possibly several times for one request: first with the base action of the operation (`:create`, `:update`, `:destroy`, `:clone` or `:generate_fields`), then once for every specific action that applies to it, in this order. The first answer that refuses (falsy, or a [refusal](#option-values-and-hooks)) refuses the whole request. One operation is asked the same way on both surfaces. The actions (`PermissionForge::ChangeAuthorization::ACTIONS`):
+**Who may change Permission Sets.** Code that decides whether a request may change what a Permission Set or Permission Set Group contains (its Resources, fields, actions, record rules, mode and conditions, a copy or a deletion), in these screens and in the API. It is called with `(controller, action, record)`, possibly several times for one request: first with the base action of the operation (`:create`, `:update`, `:destroy`, `:clone` or `:generate_fields`), then once for every specific action that applies to it, in this order. A lambda that declares a fourth parameter is also handed the change as the save will store it, and is asked inside the save (see "A fourth parameter" below). The first answer that refuses (falsy, or a [refusal](#option-values-and-hooks)) refuses the whole request. One operation is asked the same way on both surfaces. The actions (`PermissionForge::ChangeAuthorization::ACTIONS`):
 
 | Action | Asked when | `record` |
 |---|---|---|
@@ -843,7 +846,34 @@ So an update of a Permission Set through the API that changes its mode, a condit
 
 A truthy answer allows, a falsy one or a refusal refuses: the request changes nothing and writes no change event, the screens go back with a message, the API answers 403, and the refusal is recorded as `admin.auth_failed` / `api.auth_failed` (data `reason` `change_not_authorized`, `hook`, `action`, and a refusal's `refusal_code`); a refusal's message is the one shown. An exception fails the request and nothing changes. In the API it is asked after `api_action_authorization` and the editable lock. Who holds a set or belongs to a group is `admin_assignment_authorization`'s, never this hook's; Ruby and console calls are not gated by it. Not set means no extra check (everything is allowed, as before the option existed, and nothing extra is built or queried); `bin/rails permission_forge:audit` reports `set_changes_unrestricted` (low) until it is set.
 
-Limit: the hook is asked about the records as read when the request starts; an update or deletion saves them as they are then, so a change another request makes in between is not asked about again (no lock is taken). A create asks about and saves one object. "Review and save" builds its change set once and asks about that object, and a row of it that another request removed, or added, between the hook and the save refuses the whole save (nothing is saved, no change event is written).
+**A fourth parameter: the change as it will be stored.** A lambda or proc, a `Method`, or an object whose `call` declares a fourth positional parameter, required or optional (`|controller, action, record, change|`), is handed a `PermissionForge::PendingChange` with every question; a splat or a keyword parameter does not count. A callable that already declares an optional fourth parameter is therefore asked this way from this release on; give it three parameters to keep it asked before the action. In it:
+
+- `change.action` and `change.record` are the second and third arguments.
+- `change.pending` is `record` as the save will store it: a read-only, frozen copy with the request's values and what the save's own callbacks derive from them (a field row's generated label, say). It is `record` itself when the save does not change it (the group a set enters), and `nil` for a deletion; for a create, a copy of the new record.
+- `change.changes` lists every value the save changes, the same list for every action of one save: a `PermissionForge::PendingChange::Entry` (`record`, `attribute`, `from`, `to`) per value, on each stored row it edits from the stored value (`record` is that row as read for the hook) and on each new row it adds from `nil` (`record` is the new row's pending copy). As in the change events, the timestamp and author columns are left out. Not listed either: the rows a deletion removes or detaches with it (a deleted group's sets lose their group), and the rows a copy, a preset or Sync fields makes for itself.
+- `change.locked?` says whether it is asked under the save's lock (below).
+
+The change, its list, each entry and the copy are frozen: nothing the lambda does to them reaches the save.
+
+For a request that saves, such a lambda is not asked before the action, as a three-parameter one is, but inside the save, before it writes anything: in a transaction of the save's own (a savepoint when your code already holds one open), once the save has locked the stored rows the request touches (`SELECT … FOR UPDATE`) and read them again. Until that transaction ends no other connection can change those rows, so the answer is about what is stored when the save writes: a second save of the same rows waits, and is then asked about them as the first one left them. Every save takes its first lock in the same order, so two saves wait for each other instead of deadlocking: the Permission Set Groups, then the Permission Sets, Resources, field rows, actions, record rules and custom permission rows, each by ascending id, every row with the Resource and Permission Set it belongs to. A row first named when the lambda is asked (the group a set enters from the set editor) is locked then, after the others. The actions are asked in the order a three-parameter lambda is asked, the same way in these screens and in the API. A falsy answer or a refusal leaves the save before it writes, and the refusal event is written once the save's transaction has ended. What the lambda itself writes belongs to that transaction: kept unless the lambda or the save raises, and then rolled back with the rest. A validation error raises in Review and save and in an API clone (in Review and save, so does a row changed meanwhile); the other API saves and the rule builder answer 422 without raising, and keep it. The cost does not grow with the number of rows a save changes: the lock, and the read of the stored rows for the hook, take one statement per kind of row.
+
+The confirmation pages (of a deletion, of a mode switch) and the review step of "Review and save" save nothing: there such a lambda is asked before the page, as any is, with nothing locked; `change.locked?` is false and `change.pending` holds the values the page shows. A request refused before it saves (by the editable lock, by `api_action_authorization`, by a form error such as a value that is not a group id) never reaches it.
+
+On SQLite, which has no row locks, the lock statements lock nothing, so two saves at once are not ordered. On MySQL at its default isolation level a transaction reads from a snapshot taken at its first plain read; the save locks before it reads, so it reads the rows as they are when locked. Inside a transaction your code opened, the save's transaction is a savepoint: the locks last until your transaction ends, and on MySQL a read your transaction made before the save fixes the snapshot the save reads from. With no hook, or a lambda with three parameters, nothing of this runs: no transaction, no lock, no extra query.
+
+```ruby fragment
+# At most one active record rule per Permission Set, whether a rule is switched on or created active. Asked under
+# the save's lock: two requests that switch on two rules of one set are judged one after the other, so they cannot
+# both pass.
+config.admin_change_authorization = lambda { |_controller, action, record, change|
+  next true unless %i[create toggle].include?(action) && record.is_a?(PermissionForge::PermissionSetRule)
+  next true unless change.pending.is_active
+
+  PermissionForge::PermissionSetRule.where(permission_set_id: change.pending.permission_set_id, is_active: true).none?
+}
+```
+
+Limit, for a lambda with three parameters: it is asked about the records as read when the request starts; an update or deletion saves them as they are then, so a change another request makes in between is not asked about again (no lock is taken). A create asks about and saves one object. "Review and save" builds its change set once and asks about that object, and a row of it that another request removed, or added, between the hook and the save refuses the whole save (nothing is saved, no change event is written). A lambda with four parameters is asked under the save's lock instead (above).
 
 ```ruby fragment
 config.admin_change_authorization = lambda { |_controller, _action, record|

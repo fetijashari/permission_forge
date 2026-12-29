@@ -9,8 +9,9 @@ module PermissionForge
     include PermissionForge::ChangeReview
 
     before_action :load_field
-    before_action :reject_locked, only: %i[update acknowledge apply_recommendation]
+    pf_lock_check :reject_locked, only: %i[update acknowledge apply_recommendation]
     pf_authorize_changes update: :update, acknowledge: :update, apply_recommendation: :update
+    pf_change_rereads :field_change_set
 
     def show
       row = @rows.row(@key)
@@ -25,7 +26,9 @@ module PermissionForge
 
     def update
       applied = nil
-      outcome = cache_outcome { applied = field_change_set.tap(&:apply!) }
+      outcome = cache_outcome { applied = pf_apply_change_set { field_change_set } }
+      return if performed?
+
       redirect_to pf_back_or(resource_path), **pf_applied_flash(applied, outcome)
     rescue PermissionForge::Admin::ChangeSet::Invalid => e
       redirect_to field_path, alert: t('permission_forge.flash.permission_sets.save_failed', errors: e.message)
@@ -35,11 +38,14 @@ module PermissionForge
     # Records who acknowledged it (sensitive_acknowledged_by_id, when the
     # column exists) through a normal update: one field.sensitive_acknowledged event.
     def acknowledge
-      if @field && PermissionForge::Admin::AttentionItems.acknowledgement_supported?
-        attrs = { sensitive_acknowledged_at: Time.current }
-        attrs[:sensitive_acknowledged_by_id] = pf_acting_admin_record&.id if @field.has_attribute?(:sensitive_acknowledged_by_id)
-        @field.audit_as('field.sensitive_acknowledged') { @field.update!(attrs) }
+      pf_change_save do
+        attrs = acknowledgement_attributes
+        @field.assign_attributes(attrs) if attrs
+        pf_change_ask!(*([@field] if attrs))
+        @field.audit_as('field.sensitive_acknowledged') { @field.save! } if attrs
       end
+      return if performed?
+
       redirect_to pf_back_or(field_path), notice: t('permission_forge.flash.fields.acknowledged', field: @key)
     end
 
@@ -47,12 +53,24 @@ module PermissionForge
     def apply_recommendation
       return redirect_to(field_path) unless recommendation
 
-      applied = field_change_set.tap(&:apply!)
+      applied = pf_apply_change_set { field_change_set }
+      return if performed?
+
       redirect_to pf_back_or(field_path),
                   **pf_save_flash(applied.changes.any?) { t('permission_forge.flash.fields.recommendation_applied', field: @key) }
     end
 
     private
+
+    # What Acknowledge writes, nil when there is nothing to acknowledge (no
+    # stored row, or no acknowledgement columns).
+    def acknowledgement_attributes
+      return unless @field && PermissionForge::Admin::AttentionItems.acknowledgement_supported?
+
+      attrs = { sensitive_acknowledged_at: Time.current }
+      attrs[:sensitive_acknowledged_by_id] = pf_acting_admin_record&.id if @field.has_attribute?(:sensitive_acknowledged_by_id)
+      attrs
+    end
 
     def load_field
       load_resource
