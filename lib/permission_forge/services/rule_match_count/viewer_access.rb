@@ -172,11 +172,11 @@ module PermissionForge
         # it was handed; :masked, :hidden and :bypassed never are, whatever
         # value a mask strategy gives back. A column the model does not read
         # (ignored_columns, or one left out of only_columns on Rails 8.1) is
-        # not in its columns_hash and is no attribute: no read hands it
+        # not among its column names and is no attribute: no read hands it
         # over. The guard is asked quietly: a probe is no read, so :warn
         # logs nothing.
         def clear?(klass, attribute)
-          return false unless klass.columns_hash.key?(attribute.to_s)
+          return false unless PermissionForge::SchemaRead.column?(klass, attribute, ignored: false)
 
           probe = +'probe'
           decision = Decision.new
