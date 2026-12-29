@@ -19,8 +19,9 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   `scope:` (`path_outside_scope`: a scope bounds the rule's model, not the rows the join reads on its path) or whose
   path the viewer cannot read whole (a model on it, a `:through` model included, a key or type column the join
   compares, judged on the model the path starts from, an association scope, a joined model's default scope on other
-  columns, a `has_and_belongs_to_many` join), a `scope:` or default scope with a limit, an offset, a group, a having, a
-  distinct, a lock, or a FROM or WITH of its own, or, with `tenant_model` set, without a `scope:` and a current tenant.
+  columns or with a limit, an offset, a group, a having or a FROM or WITH of its own, a `has_and_belongs_to_many`
+  join), a `scope:` or default scope with a limit, an offset, a group, a having, a distinct, a lock, or a FROM or WITH
+  of its own, or, with `tenant_model` set, without a `scope:` and a current tenant.
   `scope:` may be a callable, called once and only when a count follows. A rule that compares the current user is
   counted only for the person passed as `as:` (`:per_person` otherwise). Each count stops at `limit + 1` counted rows
   (`:over_limit`) and, on PostgreSQL and MySQL (not MariaDB), at a statement timeout (`:timeout`) never later than one

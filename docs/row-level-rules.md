@@ -603,21 +603,22 @@ stricter than the read paths, whatever `nil_user_strategy` and `no_read_access_s
   rows the join reads on the models along its path (another tenant's, for one), and those would tell the numbers
   apart. A join rule is counted without a `scope:` only, so with tenancy off;
 - the compared field is one the gem's own read would not hand the viewer as stored: hidden, masked, unconfigured under a
-  blocking `unconfigured_field_strategy`, or a column the model ignores (`ignored_columns`: no read hands it over), on
-  its model or a loaded single-table subclass; or its name is qualified with a schema (or a database) its model's table
-  is not named with (`table_name`), since the database compares the name as written (`field_not_readable`);
-- a join rule compares something the viewer cannot read whole (`path_not_readable`): a model on the path, a
-  `:through` model included, the viewer cannot read or reads only through rules of their own; a key or type column the
-  join compares, on either side, that the viewer does not read as stored (the owner's side is judged on the model the
-  path is followed from, never on the class that declared the association, such as an abstract parent or a parent with
-  a table of its own); an association with a scope of its own, or a `:through` whose source or through association has
-  one (or a `source_type`); a default scope of a joined model that does more than match such columns to values
-  (`where(column: value)` or a list of values; not a join, a condition written in SQL, `or` or `not`), or that raises
-  when it is built; a `has_and_belongs_to_many` path, which Rails joins through a class of its own making
-  (`HABTM_<Association>`), not a model your Permission Sets give access to (a `has_many :through` with a join model of
-  your own can be counted); or a link that cannot be judged (a composite or polymorphic key). A joined single-table
-  subclass is found by its type column, which the join compares too: it is counted when the viewer reads that column as
-  stored, and refused when it is hidden.
+  blocking `unconfigured_field_strategy`, or a column the model ignores (`ignored_columns`: no read hands it over), on its model or a loaded single-table subclass; or its name is
+  qualified with a schema (or a database) its model's table is not named with (`table_name`), since the database
+  compares the name as written (`field_not_readable`);
+- a join rule compares something the viewer cannot read whole (`path_not_readable`): a model on the path, a `:through`
+  model included, the viewer cannot read or reads only through rules of their own; a key or type column the join
+  compares, on either side, that the viewer does not read as stored (the owner's side is judged on the model the
+  path is followed from, never on the class that declared the association, such as an abstract parent or a parent with a
+  table of its own); an association with a scope of its own, or a `:through` whose source or through association has one
+  (or a `source_type`); a default scope of a joined model that does more than match such columns to values
+  (`where(column: value)` or a list of values; not a join, a condition written in SQL, `or` or `not`), that has a limit,
+  an offset, a group, a having or a FROM or WITH of its own (an association join leaves those out, so it would compare
+  rows the joined model does not read), or that raises when it is built; a `has_and_belongs_to_many` path, which Rails
+  joins through a class of its own making (`HABTM_<Association>`), not a model your Permission Sets give access to (a
+  `has_many :through` with a join model of your own can be counted); or a link that cannot be judged (a composite or
+  polymorphic key). A joined single-table subclass is found by its type column, which the join compares too: it is
+  counted when the viewer reads that column as stored, and refused when it is hidden.
 
 What the viewer reads as stored is the attribute guard's own decision (the field passes, or an unconfigured field the
 unconfigured strategy hands back as it is), never the value a mask strategy happens to return.

@@ -127,15 +127,26 @@ module PermissionForge
         # association join drops a default scope's join unless the scope
         # also has a condition on the joined table: the rows joined would
         # not be those the model reads). Anything else (a condition in SQL,
-        # `or`, `not`, a condition on another table) cannot be judged. A
-        # single-table subclass's type condition (unscoped has it) is
-        # compared with the type column, which is read as stored too.
+        # `or`, `not`, a condition on another table) cannot be judged, nor a
+        # limit, an offset, a group, a having or a FROM or WITH of its own:
+        # an association join leaves those out, so it would compare rows the
+        # model does not read. A single-table subclass's type condition
+        # (unscoped has it) is compared with the type column, which is read
+        # as stored too.
         def default_scope_clear?(klass)
           scoped = klass.default_scoped
           return false unless scoped.joins_values.empty? && scoped.left_outer_joins_values.empty?
+          return false if reshaped?(scoped)
 
           equalities = default_equalities(klass, scoped)
           !equalities.nil? && columns_clear?(klass, compared_columns(klass, equalities))
+        end
+
+        # A limit, an offset, a group, a having, a FROM or a WITH: clauses
+        # that choose other rows than the conditions do.
+        def reshaped?(scoped)
+          scoped.limit_value || scoped.offset_value || scoped.group_values.any? || !scoped.having_clause.empty? ||
+            !scoped.from_clause.empty? || (scoped.respond_to?(:with_values) && scoped.with_values.any?)
         end
 
         # The conditions the default scope adds, as column => value, or nil
