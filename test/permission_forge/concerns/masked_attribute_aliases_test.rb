@@ -756,7 +756,8 @@ module PermissionForge
       test 'a subclass that was loaded or in use before the concern arrived is shaped as one loaded afterwards' do
         family
 
-        assert_equal({ ::PfVehicle => true, ::PfCar => false, ::PfTruck => true, ::PfPickup => true, ::PfVan => true },
+        used = !PF_SUBCLASS_CALLS_PARENT_METHODS
+        assert_equal({ ::PfVehicle => true, ::PfCar => false, ::PfTruck => used, ::PfPickup => used, ::PfVan => used },
                      PF_ALIAS_FAMILY_GENERATED, 'what Rails had generated when the concern arrived')
         { ::PfCar => ::PfLateCar, ::PfPickup => ::PfLatePickup, ::PfVan => ::PfLateVan }.each do |early, late|
           assert_equal lookup_order(late), lookup_order(early)

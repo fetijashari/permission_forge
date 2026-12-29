@@ -84,7 +84,10 @@ class PfAliasChild < PfAliasParent
 end
 
 # A subclass that declares the alias and is used before its parent gets the
-# concern from the engine.
+# concern from the engine. Its attribute method pattern of its own makes
+# Rails generate its column methods in its own module on every version
+# (from Rails 8.2 a subclass otherwise calls its parent's): those the
+# concern has to take away when the parent gets it.
 class PfAliasLateParent < ApplicationRecord
   self.table_name = 'customers'
 end
@@ -92,6 +95,7 @@ end
 class PfAliasLateChild < PfAliasLateParent
   extend PfAliasDeclarations
 
+  attribute_method_suffix '_shown'
   pf_declare_aliases
 end
 PfAliasLateChild.new.mail
@@ -431,6 +435,10 @@ end
 [PfVehicle, PfTruck, PfPickup, PfVan].each do |model|
   model.new.then { |record| [record.label, record.mail, record.domain, record.name] }
 end
+# Whether Rails gives a subclass none of the column methods its parent
+# generated identically (Rails 8.2): the family's subclasses then have none
+# of their own when the concern arrives.
+PF_SUBCLASS_CALLS_PARENT_METHODS = ActiveRecord.gem_version >= Gem::Version.new('8.2.0.alpha')
 PF_ALIAS_FAMILY_GENERATED = [PfVehicle, PfCar, PfTruck, PfPickup, PfVan].to_h do |model|
   [model, model.send(:generated_attribute_methods).method_defined?(:email, false)]
 end.freeze

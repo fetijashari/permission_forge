@@ -271,7 +271,10 @@ module PermissionForge
             end
             assert_empty seen
             @resource.update!(create_access: true)
-            @email.update!(label: 'E-mail')
+            # Read again: a record saved with `save` in a savepoint that rolled
+            # back keeps the rolled-back value as a pending change, which its
+            # next save writes; from Rails 8.2 so does one saved with `update!`.
+            @email.reload.update!(label: 'E-mail')
           end
         end
 
