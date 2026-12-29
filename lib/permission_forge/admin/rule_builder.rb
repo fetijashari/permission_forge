@@ -127,6 +127,10 @@ module PermissionForge
 
       def field_selected?(column) = column.name == form.field_name
       def operator_selected?(operator) = operator == form.operator
+
+      # Nothing to pick for the field: the host's list (config.admin_rule_operators)
+      # and what the column takes do not meet. The builder says so, and the save is refused.
+      def no_operator_offered? = form.operators.empty?
     end
   end
 end

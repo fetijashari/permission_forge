@@ -5,7 +5,8 @@ module PermissionForge
     # Form object behind the rule builder: turns the sentence-style inputs
     # (relationship path, field, operator, adaptive value, "the current user",
     # include empty, join choice) into PermissionSetRule attributes, and lists
-    # the choices offered at each step from model reflection.
+    # the choices offered at each step from model reflection (the operators
+    # also kept to the ones the host allows: config.admin_rule_operators).
     class RuleForm
       ARITY = {
         'equal' => :one, 'not_equal' => :one, 'less_than' => :one, 'greater_than' => :one,
@@ -25,15 +26,23 @@ module PermissionForge
 
       # @param rule [PermissionSetRule, nil] the stored rule: the inputs with
       #   no params; with params, what a blank name or blocked message is
-      #   compared with (Prefill.posted: blank over generated text keeps it)
-      def initialize(resource:, params: nil, rule: nil, catalog: ModelCatalog.new)
+      #   compared with (Prefill.posted: blank over generated text keeps it),
+      #   and the operator it keeps (#operators)
+      # @param operators [Array<String>, nil] the operators the host lets the
+      #   builder offer (config.admin_rule_operators, read for the request);
+      #   nil: every one
+      def initialize(resource:, params: nil, rule: nil, catalog: ModelCatalog.new, operators: nil)
         @resource = resource
         @catalog = catalog
+        @allowed_operators = operators
+        # As stored: an operator assigned to the rule since is not its own.
+        @stored_operator = rule.attribute_in_database(:operator).presence if rule&.persisted?
         @errors = {}
         if params
           assign_inputs(RuleFormInput.from_params(normalize(params)))
         else
           assign_inputs(RuleFormInput.from_rule(rule))
+          move_to_an_offered_operator if rule.nil?
         end
         # What the save stores: as posted, or the stored generated text a
         # blank leaves as it is (Prefill.posted); the builder keeps showing
@@ -91,8 +100,32 @@ module PermissionForge
         field_options.find { |option| option.name == @field_name }
       end
 
+      # The operators the builder offers for the field, in this order: those
+      # the column takes (USER_OPERATORS for a column that refers to the user
+      # model, else every one), kept to the ones the host allows
+      # (`operators:`), plus the stored rule's own operator while the column
+      # takes it, so a rule stored before stays editable as it is (as for its
+      # column, #field_options). Empty when none is left: #valid? then
+      # refuses every operator, and the builder says why.
       def operators
-        column&.user_reference? ? USER_OPERATORS : ARITY.keys
+        taken = column&.user_reference? ? USER_OPERATORS : ARITY.keys
+        return taken unless @allowed_operators
+
+        taken.select { |operator| @allowed_operators.include?(operator) || operator == @stored_operator }
+      end
+
+      # Under a list (`operators:`), an operator the field does not offer
+      # becomes the first one it offers: what a new rule starts on ("equal"
+      # while it is offered), and what a refresh of the builder shows after
+      # the field changes. Nothing when the field offers none, and nothing
+      # without a list. Only for a page: a save and the preview take the
+      # operator as posted, and #valid? refuses one that is not offered.
+      #
+      # @return [self]
+      def move_to_an_offered_operator
+        offered = @allowed_operators && operators
+        @operator = offered.first unless offered.blank? || offered.include?(@operator)
+        self
       end
 
       def arity

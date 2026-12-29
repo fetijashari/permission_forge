@@ -1,9 +1,13 @@
 <% undo = flash[:pf_undo] %>
-<% if flash[:notice].present? || flash[:alert].present? %>
+<% alert = flash[:alert].presence %>
+<%# The message of a refusal the host's authorization hook returned (HookRefusal): a String under its own key, printed as host data. %>
+<% host_alert = flash[PermissionForge::HookRefusal::HOST_ALERT] unless alert %>
+<% host_alert = nil unless host_alert.is_a?(String) && host_alert.present? %>
+<% if flash[:notice].present? || alert || host_alert %>
   <div class="pf-toasts">
-    <% if flash[:alert].present? %>
+    <% if alert || host_alert %>
       <div class="pf-toast pf-toast--alert" role="alert">
-        <span class="pf-toast__text"><%= flash[:alert] %></span>
+        <span class="pf-toast__text"><%= alert || pf_host_data(host_alert) %></span>
         <button type="button" class="pf-close" data-pf-dismiss aria-label="<%= t('.dismiss') %>" hidden data-pf-js-show>×</button>
       </div>
     <% end %>

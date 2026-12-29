@@ -15,14 +15,16 @@ module PermissionForge
   # action (:create, :update, :destroy, :clone, or :generate_fields), then
   # every specific action that applies to it (:switch_mode,
   # :change_conditions, :toggle, :add_set, :remove_set, :clone,
-  # :acknowledge), each with its own record. The first falsy answer refuses
-  # the whole request. See docs/configuration.md#admin_change_authorization
-  # for the record each action receives.
+  # :acknowledge), each with its own record. The first answer that refuses
+  # (false, nil or a PermissionForge.refusal: HookAnswer) refuses the whole
+  # request. See docs/configuration.md#admin_change_authorization for the
+  # record each action receives.
   #
   # A refused request changes nothing, writes no change event and is recorded
-  # (admin.auth_failed / api.auth_failed); a raising lambda raises (the
-  # request fails, nothing changes). Without a lambda nothing is asked and
-  # nothing extra is built or queried.
+  # (admin.auth_failed / api.auth_failed, with a refusal's code); it shows
+  # the refusal's message, else the generic sentence (HookRefusal). A raising
+  # lambda raises (the request fails, nothing changes). Without a lambda
+  # nothing is asked and nothing extra is built or queried.
   #
   # A lambda that declares a fourth positional parameter is handed a
   # PermissionForge::PendingChange with each question and, for a request
@@ -31,6 +33,7 @@ module PermissionForge
   # @api private
   module ChangeAuthorization
     extend ActiveSupport::Concern
+    include PermissionForge::HookRefusal
     include PermissionForge::PendingChangeAuthorization
 
     ACTIONS = %i[create update destroy clone switch_mode change_conditions toggle add_set remove_set generate_fields
@@ -78,7 +81,7 @@ module PermissionForge
       requests.find do |action, record|
         raise ArgumentError, "unknown change action #{action.inspect}" unless ACTIONS.include?(action)
 
-        !hook.call(self, action, *pf_change_arguments(action, record))
+        pf_refused_by?(hook.call(self, action, *pf_change_arguments(action, record)))
       end
     end
 
@@ -138,7 +141,7 @@ module PermissionForge
       return unless action
 
       pf_audit_refused('admin.auth_failed', **pf_change_refused_reference(record, action))
-      redirect_to pf_change_refused_path, alert: t('permission_forge.flash.change_not_authorized')
+      pf_redirect_refused(pf_change_refused_path, 'permission_forge.flash.change_not_authorized')
       nil
     end
 
@@ -155,7 +158,7 @@ module PermissionForge
       return false unless action
 
       pf_audit_refused('api.auth_failed', **pf_change_refused_reference(record, action))
-      render_not_authorized(I18n.t('permission_forge.api.errors.change_not_authorized'))
+      pf_render_refused('permission_forge.api.errors.change_not_authorized')
       true
     end
 
@@ -165,7 +168,7 @@ module PermissionForge
     # before the action is recorded under the request's record.
     def pf_change_refused_reference(record, action)
       record = pf_change_view(record) if @pf_change_save
-      PermissionForge::Audit::Refusals.change(record, action: action)
+      PermissionForge::Audit::Refusals.change(record, action: action, code: pf_refusal_code)
     end
 
     # --- what a request asks ------------------------------------------------

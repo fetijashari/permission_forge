@@ -181,9 +181,11 @@ PermissionForge.configure do |config|
   #   controller, target (PermissionSet or PermissionSetGroup),
   #   user_ids (Array in the user key type), action
   # action is one of :grant :revoke :change_expiry :review :add_member :remove_member.
-  # A truthy answer allows; a refusal changes nothing and is an event
-  # (admin.auth_failed / api.auth_failed). Consent withdrawal and erasure are
-  # data-subject duties and are not gated by it. nil: no extra check.
+  # A truthy answer allows; false, nil or PermissionForge.refusal(code, message:)
+  # refuses. A refusal changes nothing and is an event (admin.auth_failed /
+  # api.auth_failed); a PermissionForge.refusal's message is shown, its code
+  # recorded. Consent withdrawal and erasure are data-subject duties and are
+  # not gated by it. nil: no extra check.
   config.admin_assignment_authorization = nil
   # config.admin_assignment_authorization = lambda { |controller, _target, user_ids, _action|
   #   !user_ids.include?(PermissionForge.current_user&.id) # nobody assigns themselves
@@ -503,6 +505,7 @@ PermissionForge.configure do |config|
   config.admin_app_name = nil                # name in "← Back to <app>" (nil = Rails app name)
   config.admin_back_url = nil                # target of that link (String or ->(view) { ... }; nil = host root)
   config.admin_docs_url = 'https://github.com/fetijashari/permission_forge/blob/main/docs/configuration.md'
+  config.admin_rule_operators = nil          # operators the rule builder offers (nil = all; an Array, or ->(controller, resource) { ... })
 
   # ---------------------------------------------------------------------------
   # Admin JSON API
@@ -521,7 +524,8 @@ PermissionForge.configure do |config|
 
   # Action-level authorization for every create, update, destroy, clone and
   # generate_fields. Receives (controller, action, record), action a Symbol
-  # (:create, :update, :destroy, :clone, :generate_fields); a truthy answer allows.
+  # (:create, :update, :destroy, :clone, :generate_fields); a truthy answer
+  # allows (a PermissionForge.refusal refuses).
   config.api_action_authorization = nil
 
   # Assignment authorization — prevents privilege escalation.
@@ -727,14 +731,26 @@ The preset takes `:strict`, `:compat` or their String; anything else raises `Per
 
 **Strategy options are checked when they are set.** `nil_user_strategy`, `no_read_access_strategy`, `response_filter_nil_user_strategy`, `masked_attributes_nil_user_strategy`, `masked_write_protection`, `action_guard_nil_user_strategy`, `admin_tenantless_access`, `unconfigured_action_strategy`, `extra_fields_default_access`, `unknown_custom_permission_strategy`, `auto_query_scoping`, `unscoped_query_detection` and the audit options take a Symbol from their list; a String is taken as its Symbol, and any other value raises `PermissionForge::ConfigurationError` in the initializer. (`action_guard_nil_user_strategy` also takes `nil` or blank.)
 
-**What counts as "yes" in a hook.** Most hooks allow on any truthy answer, so a lambda that returns a relation, a String or `1` allows. Two require exactly `true`:
+**So is the list of operators the rule builder offers.** `admin_rule_operators` takes `nil`, an Array of operator names (Strings or Symbols) or a callable. A name that is no operator, or any other value, raises `PermissionForge::ConfigurationError` in the initializer; a callable's answer that is neither `nil` nor such an Array raises it on the request that asked. It is not an authorization hook: it shapes the rule builder, while the JSON API and Ruby calls take any operator. To refuse a rule, use `admin_change_authorization`.
+
+**What counts as "yes" in a hook.** Most hooks allow on any truthy answer, so a lambda that returns a relation, a String or `1` allows; `false`, `nil` and a refusal (`PermissionForge.refusal`, below) say no. Three require exactly `true`:
 
 | Hook | Allows on |
 |---|---|
-| `api_auth`, `api_action_authorization`, `api_assignment_authorization`, `admin_assignment_authorization`, `admin_change_authorization` | any truthy value |
+| `api_auth`, `api_action_authorization`, `api_assignment_authorization`, `api_stats_authorization`, `admin_assignment_authorization`, `admin_change_authorization`, `user_active_check` | any truthy value but a refusal (for `user_active_check`: the person is active) |
 | `audit_log_authorization`, `action_guard_bypass`, `custom_permission_guard_bypass` | exactly `true` (anything else does not allow: the audit log is refused, the guard is not bypassed and the Permission Sets decide) |
 
-Return a real boolean from every hook (`current_user&.admin? == true`, `.exists?`), never a relation.
+Return a real boolean from every hook (`current_user&.admin? == true`, `.exists?`), never a relation; to say why a request is refused, return a refusal.
+
+**A refusal with a reason.** In place of `false`, `admin_change_authorization` and `admin_assignment_authorization` may return `PermissionForge.refusal(code, message: "…")`. The screen shows the message as its alert and the API returns it as the 403's `messages`, in place of the generic sentence. The code is recorded in the refusal's audit event as `refusal_code` (the `reason` stays `change_not_authorized` or `assignment_not_authorized`); the message is never written to the audit log (it may name people). On the screens it reaches the next page in the session's flash, like every alert, so with a cookie session it counts towards the cookie's 4 KB. Without a usable message the generic sentence is shown; without a usable code the event has no `refusal_code`. The message is plain text on one line: markup is printed as text (a String marked `html_safe` too), line breaks, control characters and bidirectional formatting characters become spaces, and a message longer than 300 characters is cut, ending in "…". The code is kept when it is a lower-case identifier (a letter, then letters, digits and underscores) of at most 64 characters. Every other option in the first row of the table reads a refusal as no, with its own text and event. A refusal is truthy in Ruby, yet no option reads it as yes; a bare Symbol or String still allows, so return the refusal, never its code.
+
+```ruby run
+refusal = PermissionForge.refusal(:security_officer_only, message: "Only the security officer\nswitches a set's mode.")
+refusal.code # => "security_officer_only"
+refusal.message # => "Only the security officer switches a set's mode."
+refusal.frozen? # => true
+PermissionForge.refusal('Security officer only', message: '<b>Ask</b>').code # => nil
+```
 
 ## How people are labelled and searched
 
@@ -804,13 +820,13 @@ One entry per option, in the order the admin **Settings** page shows them (its "
 
 **Default:** `nil`
 
-**Who may change assignments.** Code that decides whether a request may change who holds a Permission Set or belongs to a Permission Set Group, in these screens and in the API. It is called with `(controller, target, user_ids, action)`: `target` is the `PermissionSet` or `PermissionSetGroup`, `user_ids` the people concerned, `action` one of `:grant`, `:revoke`, `:change_expiry`, `:review`, `:add_member`, `:remove_member`. A truthy answer allows, a falsy one refuses (the request changes nothing, the screens show a message, the API answers 403, and the refusal is recorded as `admin.auth_failed` / `api.auth_failed`); an exception fails the request. Multi-set actions ask once per set and refuse everything if any set is refused. In the API it runs after `api_assignment_authorization`. It is asked by the admin screens and the API before a grant, expiry change, review, revocation or membership change; consent withdrawal, erasure, the expired-assignment clean-up, assignments removed with a deleted Permission Set or group, and Ruby/console calls are not gated by it. Not set means no extra check.
+**Who may change assignments.** Code that decides whether a request may change who holds a Permission Set or belongs to a Permission Set Group, in these screens and in the API. It is called with `(controller, target, user_ids, action)`: `target` is the `PermissionSet` or `PermissionSetGroup`, `user_ids` the people concerned, `action` one of `:grant`, `:revoke`, `:change_expiry`, `:review`, `:add_member`, `:remove_member`. A truthy answer allows; a falsy one or a [refusal](#option-values-and-hooks) refuses (the request changes nothing, the screens show a message, the API answers 403, and the refusal is recorded as `admin.auth_failed` / `api.auth_failed`); a refusal's message is the one shown, its code is recorded as `refusal_code`. An exception fails the request. Multi-set actions ask once per set and refuse everything at the first set refused, showing that set's refusal; the sets after it are not asked. In the API it runs after `api_assignment_authorization`. It is asked by the admin screens and the API before a grant, expiry change, review, revocation or membership change; consent withdrawal, erasure, the expired-assignment clean-up, assignments removed with a deleted Permission Set or group, and Ruby/console calls are not gated by it. Not set means no extra check.
 
 #### admin_change_authorization
 
 **Default:** `nil`
 
-**Who may change Permission Sets.** Code that decides whether a request may change what a Permission Set or Permission Set Group contains (its Resources, fields, actions, record rules, mode and conditions, a copy or a deletion), in these screens and in the API. It is called with `(controller, action, record)`, possibly several times for one request: first with the base action of the operation (`:create`, `:update`, `:destroy`, `:clone` or `:generate_fields`), then once for every specific action that applies to it, in this order. A lambda that declares a fourth parameter is also handed the change as the save will store it, and is asked inside the save (see "A fourth parameter" below). The first falsy answer refuses the whole request. One operation is asked the same way on both surfaces. The actions (`PermissionForge::ChangeAuthorization::ACTIONS`):
+**Who may change Permission Sets.** Code that decides whether a request may change what a Permission Set or Permission Set Group contains (its Resources, fields, actions, record rules, mode and conditions, a copy or a deletion), in these screens and in the API. It is called with `(controller, action, record)`, possibly several times for one request: first with the base action of the operation (`:create`, `:update`, `:destroy`, `:clone` or `:generate_fields`), then once for every specific action that applies to it, in this order. A lambda that declares a fourth parameter is also handed the change as the save will store it, and is asked inside the save (see "A fourth parameter" below). The first answer that refuses (falsy, or a [refusal](#option-values-and-hooks)) refuses the whole request. One operation is asked the same way on both surfaces. The actions (`PermissionForge::ChangeAuthorization::ACTIONS`):
 
 | Action | Asked when | `record` |
 |---|---|---|
@@ -828,7 +844,7 @@ One entry per option, in the order the admin **Settings** page shows them (its "
 
 So an update of a Permission Set through the API that changes its mode, a condition, `is_active` and its group asks up to six times: `:update`, `:switch_mode`, `:change_conditions`, `:toggle`, `:add_set`, `:remove_set`. Deleting a group asks `:destroy` once (its sets stay, without a group). Nothing the lambda does to what it receives reaches the save. A create's record is a frozen copy. Every stored record (the "stored record" of the table: an update's, a deletion's, a copy's source, a group) is read again from the database for the hook, once per request, read-only and frozen: a separate object from the one the request writes through, so changing it, or the rows it loads, changes nothing. A copy (`:clone`) is made from its source as stored, read again inside the copy's transaction.
 
-A truthy answer allows, a falsy one refuses: the request changes nothing and writes no change event, the screens go back with a message, the API answers 403, and the refusal is recorded as `admin.auth_failed` / `api.auth_failed` (data `reason` `change_not_authorized`, `hook`, `action`); an exception fails the request and nothing changes. In the API it is asked after `api_action_authorization` and the editable lock. Who holds a set or belongs to a group is `admin_assignment_authorization`'s, never this hook's; Ruby and console calls are not gated by it. Not set means no extra check (everything is allowed, as before the option existed, and nothing extra is built or queried); `bin/rails permission_forge:audit` reports `set_changes_unrestricted` (low) until it is set.
+A truthy answer allows, a falsy one or a refusal refuses: the request changes nothing and writes no change event, the screens go back with a message, the API answers 403, and the refusal is recorded as `admin.auth_failed` / `api.auth_failed` (data `reason` `change_not_authorized`, `hook`, `action`, and a refusal's `refusal_code`); a refusal's message is the one shown. An exception fails the request and nothing changes. In the API it is asked after `api_action_authorization` and the editable lock. Who holds a set or belongs to a group is `admin_assignment_authorization`'s, never this hook's; Ruby and console calls are not gated by it. Not set means no extra check (everything is allowed, as before the option existed, and nothing extra is built or queried); `bin/rails permission_forge:audit` reports `set_changes_unrestricted` (low) until it is set.
 
 **A fourth parameter: the change as it will be stored.** A lambda or proc, a `Method`, or an object whose `call` declares a fourth positional parameter, required or optional (`|controller, action, record, change|`), is handed a `PermissionForge::PendingChange` with every question; a splat or a keyword parameter does not count. A callable that already declares an optional fourth parameter is therefore asked this way from this release on; give it three parameters to keep it asked before the action. In it:
 
@@ -839,7 +855,7 @@ A truthy answer allows, a falsy one refuses: the request changes nothing and wri
 
 The change, its list, each entry and the copy are frozen: nothing the lambda does to them reaches the save.
 
-For a request that saves, such a lambda is not asked before the action, as a three-parameter one is, but inside the save, before it writes anything: in a transaction of the save's own (a savepoint when your code already holds one open), once the save has locked the stored rows the request touches (`SELECT … FOR UPDATE`) and read them again. Until that transaction ends no other connection can change those rows, so the answer is about what is stored when the save writes: a second save of the same rows waits, and is then asked about them as the first one left them. Every save takes its first lock in the same order, so two saves wait for each other instead of deadlocking: the Permission Set Groups, then the Permission Sets, Resources, field rows, actions, record rules and custom permission rows, each by ascending id, every row with the Resource and Permission Set it belongs to. A row first named when the lambda is asked (the group a set enters from the set editor) is locked then, after the others. The actions are asked in the order a three-parameter lambda is asked, the same way in these screens and in the API. A falsy answer leaves the save before it writes, and the refusal event is written once the save's transaction has ended. What the lambda itself writes belongs to that transaction: kept unless the lambda or the save raises, and then rolled back with the rest. A validation error raises in Review and save and in an API clone (in Review and save, so does a row changed meanwhile); the other API saves and the rule builder answer 422 without raising, and keep it. The cost does not grow with the number of rows a save changes: the lock, and the read of the stored rows for the hook, take one statement per kind of row.
+For a request that saves, such a lambda is not asked before the action, as a three-parameter one is, but inside the save, before it writes anything: in a transaction of the save's own (a savepoint when your code already holds one open), once the save has locked the stored rows the request touches (`SELECT … FOR UPDATE`) and read them again. Until that transaction ends no other connection can change those rows, so the answer is about what is stored when the save writes: a second save of the same rows waits, and is then asked about them as the first one left them. Every save takes its first lock in the same order, so two saves wait for each other instead of deadlocking: the Permission Set Groups, then the Permission Sets, Resources, field rows, actions, record rules and custom permission rows, each by ascending id, every row with the Resource and Permission Set it belongs to. A row first named when the lambda is asked (the group a set enters from the set editor) is locked then, after the others. The actions are asked in the order a three-parameter lambda is asked, the same way in these screens and in the API. A falsy answer or a refusal leaves the save before it writes, and the refusal event is written once the save's transaction has ended. What the lambda itself writes belongs to that transaction: kept unless the lambda or the save raises, and then rolled back with the rest. A validation error raises in Review and save and in an API clone (in Review and save, so does a row changed meanwhile); the other API saves and the rule builder answer 422 without raising, and keep it. The cost does not grow with the number of rows a save changes: the lock, and the read of the stored rows for the hook, take one statement per kind of row.
 
 The confirmation pages (of a deletion, of a mode switch) and the review step of "Review and save" save nothing: there such a lambda is asked before the page, as any is, with nothing locked; `change.locked?` is false and `change.pending` holds the values the page shows. A request refused before it saves (by the editable lock, by `api_action_authorization`, by a form error such as a value that is not a group id) never reaches it.
 
@@ -1089,6 +1105,22 @@ With nobody signed in, `nil_user_strategy` decides. Where the rules are lifted, 
 **Default:** `[/\Apassword_digest\z/, /_digest\z/, /token/, /\Aencrypted_/, /_secret/, /passw/, /\Asecret(?:_|\z)/, /(?:\A|_)(?:api|private|secret|access)_key\z/, /(?:\A|_)crypted(?:_|\z)/, /(?:\A|_)salt\z/, /(?:\A|_)otp(?:_|\z)/]`
 
 **Secret column patterns.** The column names a record rule may not compare (`PermissionForge::SecretColumns`, matched against the column name — after the rule's association path, qualified or not — in lower case). The defaults also name passwords and their salts (`*passw*`, `*_salt`), `secret*`, API / private / secret / access keys (`*_key` after one of those words only: `sort_key` stays allowed) and OTP seeds (`otp_*`), each tied to a name segment. A new rule on such a column, or a change of a rule's column, path, join type or model to one, is refused (`names a column that holds a secret`), and the admin's rule builder does not offer these columns. A rule stored before keeps evaluating as it did and stays editable in its other attributes, except its value and operator (a new value would be another guess at the secret); `rake permission_forge:audit` (`secret_rule_columns`) and the admin's Home list it. `[]` opts out; a narrower list (`[/\Apassword_digest\z/]`) keeps only those.
+
+#### admin_rule_operators
+
+**Default:** `nil` (the built-in behaviour)
+
+**Conditions offered for record rules.** The operators the rule builder (the New rule and Edit rule screens) offers and accepts. `nil` offers every operator the field takes, as before. An Array names the operators to offer, as Strings or Symbols (the names of [Available Operators](row-level-rules.md#available-operators)); a callable receives `(controller, resource)` and answers `nil` or such an Array. It is asked once per request of the builder (a page, its refresh, the preview, a create or an update), with a read-only, frozen copy of the Resource the rule is for: a separate object from the one the request saves through. A name that is no operator raises `PermissionForge::ConfigurationError` when the option is set; a callable's answer that is neither `nil` nor such an Array raises it on the request.
+
+The builder offers the listed operators the field takes, in its own order (a column that refers to the user model takes `equal`, `not_equal`, `in`, `not_in`, `is_null` and `is_not_null`), and a new rule starts on the first of them. When the field changes to one that does not take the operator shown, the builder shows the first operator that field offers. A posted operator outside them is refused with the builder's own error ("Pick a condition from the list."), on create, on update and in the preview. A request that posts no operator is read as `equal`, as always, and is refused when `equal` is not offered. A stored rule keeps its own operator: it stays offered and selected, and the rule can be saved again with it (renamed, another value), but not changed to another operator outside the list. When nothing is offered for a field (an empty list, or none of the field's operators listed), the builder says so and the save is refused.
+
+The option shapes the builder; it is not an authorization. The JSON API, the on/off switch of a stored rule and Ruby or console calls take any operator, and no model validation reads it. To refuse an operator, refuse it in [`admin_change_authorization`](#admin_change_authorization), and list the operators it allows here so the builder offers only those.
+
+```ruby fragment
+config.admin_rule_operators = %w[equal not_equal in not_in is_null is_not_null]
+# Or per Resource (nil: every operator):
+config.admin_rule_operators = ->(_controller, resource) { %w[equal in] if resource.name == 'Invoice' }
+```
 
 ### Controller actions
 
@@ -1343,7 +1375,7 @@ A value the log cannot work with is refused with `PermissionForge::Configuration
 
 **Default:** `nil`
 
-**API sign-in.** How API callers prove who they are. Called with the controller; a falsy answer is a 401 (`api.auth_failed`, reason `api_auth_denied`). Not set: every request is a 401. What an authenticated caller may change is `api_action_authorization` / `api_assignment_authorization` (403).
+**API sign-in.** How API callers prove who they are. Called with the controller; a falsy answer or a [refusal](#option-values-and-hooks) is a 401 (`api.auth_failed`, reason `api_auth_denied`). Not set: every request is a 401. What an authenticated caller may change is `api_action_authorization` / `api_assignment_authorization` (403).
 
 #### api_base_controller_class
 
@@ -1361,7 +1393,7 @@ A value the log cannot work with is refused with `PermissionForge::Configuration
 
 **Default:** `nil`
 
-**API assignment check.** Decides who may assign Permission Sets through the API. Called with `(controller, target, user_ids)`: `target` is the `PermissionSet`, or the `PermissionSetGroup` on the group-member endpoints; `user_ids` is an Array cast to the user model's key type (Integers for integer keys) on every endpoint. A truthy answer allows.
+**API assignment check.** Decides who may assign Permission Sets through the API. Called with `(controller, target, user_ids)`: `target` is the `PermissionSet`, or the `PermissionSetGroup` on the group-member endpoints; `user_ids` is an Array cast to the user model's key type (Integers for integer keys) on every endpoint. A truthy answer allows; a falsy one or a [refusal](#option-values-and-hooks) is a 403.
 
 #### api_require_authorization
 
@@ -1379,7 +1411,7 @@ A value the log cannot work with is refused with `PermissionForge::Configuration
 
 **Default:** `nil`
 
-**API stats check.** Decides who may read usage statistics through the API while `api_stats_require_admin` is on. Called with the controller; a truthy answer allows, anything else is a 403 recorded as `api.auth_failed` (reason `stats_not_authorized`). Not set: the stats are refused. Replaces an `api_auth` that sets `@admin = true` on the controller, which no longer allows since 0.16.
+**API stats check.** Decides who may read usage statistics through the API while `api_stats_require_admin` is on. Called with the controller; a truthy answer allows, anything else (a [refusal](#option-values-and-hooks) too) is a 403 recorded as `api.auth_failed` (reason `stats_not_authorized`). Not set: the stats are refused. Replaces an `api_auth` that sets `@admin = true` on the controller, which no longer allows since 0.16.
 
 #### api_record_identifier
 

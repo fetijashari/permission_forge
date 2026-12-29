@@ -283,7 +283,7 @@ module PermissionForge
           end
         end
 
-        return if authorizer.call(self, action, record)
+        return if PermissionForge::HookAnswer.yes?(authorizer.call(self, action, record))
 
         audit_action_refused(action, record, hook: 'api_action_authorization')
         render_not_authorized(I18n.t('permission_forge.api.errors.action_not_authorized'))
@@ -344,7 +344,8 @@ module PermissionForge
           end
         end
 
-        return if authorizer.call(self, permission_set, PermissionForge::Admin::PeopleDirectory::Ids.cast(user_ids))
+        answer = authorizer.call(self, permission_set, PermissionForge::Admin::PeopleDirectory::Ids.cast(user_ids))
+        return if PermissionForge::HookAnswer.yes?(answer)
 
         audit_assignment_refused(permission_set, user_ids, hook: 'api_assignment_authorization')
         render_not_authorized(I18n.t('permission_forge.api.errors.assignment_not_authorized'))

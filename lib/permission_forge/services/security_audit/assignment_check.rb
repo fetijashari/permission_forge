@@ -49,7 +49,7 @@ module PermissionForge
           check = configuration.user_active_check
           return unless check
 
-          inactive = assigned_users.reject { |user| check.call(user) }
+          inactive = assigned_users.reject { |user| PermissionForge::HookAnswer.yes?(check.call(user)) }
           return if inactive.empty?
 
           finding(:medium, :inactive_users, 'Deactivated users still hold access',

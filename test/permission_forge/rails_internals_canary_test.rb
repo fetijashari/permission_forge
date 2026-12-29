@@ -657,32 +657,58 @@ module PermissionForge
       assert generator.value, canary(:attribute_methods_lock, 'define_attribute_methods failed once the lock was free', RailsInternalsCanary::FIXES[:attribute_methods_lock])
     end
 
+    # Up to Rails 8.1 a subclass generates every column method again in its
+    # own module. From 8.2 it skips those its parent generated identically
+    # and calls the parent's; a subclass whose methods differ (other method
+    # patterns, another slot layout) still generates its own.
     canary_test :subclass_attribute_methods,
                 'subclass attribute methods: a subclass generates its own unless its parent defines the method outside a generated module' do
       parent = canary_model('PfCanaryParent')
       early_child = canary_model('PfCanaryEarlyChild', parent: parent)
       early_child.define_attribute_methods
+      differing_child = canary_model('PfCanaryDifferingChild', parent: parent) { attribute_method_suffix '_shown' }
+      differing_child.define_attribute_methods
 
-      assert early_child.send(:generated_attribute_methods).method_defined?(:email, false), canary(
-        :subclass_attribute_methods, 'a subclass no longer generates column methods of its own',
+      if ActiveRecord.gem_version >= Gem::Version.new('8.2.0.alpha')
+        assert_not early_child.send(:generated_attribute_methods).method_defined?(:email, false), canary(
+          :subclass_attribute_methods, 'a subclass generates the column methods its parent generated identically again',
+          'Rails 8.2 calls the parent\'s: check the subclass tests and the version this canary expects it from'
+        )
+      else
+        assert early_child.send(:generated_attribute_methods).method_defined?(:email, false), canary(
+          :subclass_attribute_methods, 'a subclass no longer generates column methods of its own',
+          'MaskedAttributes.drop_generated_accessors may no longer be needed: check the subclass tests'
+        )
+      end
+      assert differing_child.send(:generated_attribute_methods).method_defined?(:email, false), canary(
+        :subclass_attribute_methods, 'a subclass with attribute methods of its own no longer generates column methods of its own',
         'MaskedAttributes.drop_generated_accessors may no longer be needed: check the subclass tests'
       )
 
       readers = Module.new { def email = 'parent reader' }
       parent.prepend(readers)
-      late_child = canary_model('PfCanaryLateChild', parent: parent)
+      # A method pattern of its own, so that from Rails 8.2 too it generates
+      # its column methods itself: only the rule asked about here keeps the
+      # reader its parent defines from being generated again.
+      late_child = canary_model('PfCanaryLateChild', parent: parent) { attribute_method_suffix '_seen' }
       late_child.define_attribute_methods
 
+      assert late_child.send(:generated_attribute_methods).method_defined?(:email_seen, false), canary(
+        :subclass_attribute_methods, 'a subclass with a method pattern of its own no longer generates its column methods',
+        'give the late subclass of this canary another shape that makes Rails generate its column methods'
+      )
       assert_not late_child.send(:generated_attribute_methods).method_defined?(:email, false), canary(
         :subclass_attribute_methods, 'a subclass generates its own reader although its parent defines one outside a generated module',
         'a subclass loaded after MaskedAttributes would skip the masked reader: drop its generated methods as for an early one'
       )
 
-      PermissionForge::Concerns::MaskedAttributes.drop_generated_accessors(early_child, readers)
-      assert_equal 'parent reader', early_child.new(email: 'raw').email, canary(
-        :subclass_attribute_methods, 'removing the method from the subclass\'s generated module does not let the parent\'s reader through',
-        'adapt MaskedAttributes.drop_generated_accessors'
-      )
+      [early_child, differing_child].each do |child|
+        PermissionForge::Concerns::MaskedAttributes.drop_generated_accessors(child, readers)
+        assert_equal 'parent reader', child.new(email: 'raw').email, canary(
+          :subclass_attribute_methods, "removing the method from #{child.name}'s generated module does not let the parent's reader through",
+          'adapt MaskedAttributes.drop_generated_accessors'
+        )
+      end
     end
 
     # Rails 8.2 reads an alias with `_read_attribute!` (raising for an

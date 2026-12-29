@@ -117,6 +117,7 @@ PermissionForge.configure do |config|
   # A fourth parameter takes the PermissionForge::PendingChange, and a save then asks it under its row lock.
   # Who may read the audit log pages, exports and API (nil: anyone with admin access).
   # config.audit_log_authorization = ->(controller) { PermissionForge.current_user&.auditor? }
+  # config.admin_rule_operators = %w[equal not_equal in not_in]  # what the rule builder offers (nil: all); not an access check
 
   # ---------------------------------------------------------------------------
   # Audit log (docs/audit-log.md)
