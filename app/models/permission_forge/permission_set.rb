@@ -220,7 +220,34 @@ module PermissionForge
       PermissionForge::Services::PermissionSetCloner.call(permission_set: self, attrs: attrs)
     end
 
+    # Admin::EditableLock.restricts_holders?'s answer for this instance:
+    # the block's, read once; `reload` and a copy forget it. Not a public
+    # API: ask the lock.
+    #
+    # @api private
+    # @return [Boolean]
+    def pf_holder_restriction
+      return @pf_holder_restriction if defined?(@pf_holder_restriction)
+
+      @pf_holder_restriction = yield ? true : false
+    end
+
+    # @api private
+    def reload(*)
+      pf_forget_holder_restriction
+      super
+    end
+
     private
+
+    def initialize_dup(other)
+      super
+      pf_forget_holder_restriction
+    end
+
+    def pf_forget_holder_restriction
+      remove_instance_variable(:@pf_holder_restriction) if defined?(@pf_holder_restriction)
+    end
 
     # Without the table there is nothing to destroy: the association is
     # marked loaded and empty, so `dependent: :destroy` asks no query.

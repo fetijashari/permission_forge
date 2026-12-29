@@ -16,12 +16,26 @@ module PermissionForge
     #
     # The lock never blocks narrowing access, and always blocks widening it
     # (.widening_lock). Which way a change to the holders goes depends on
-    # the set: a granting set gives its holders access, so removing a holder
-    # or ending their assignment sooner narrows, and adding a holder,
+    # the set: a granting set gives its holders access, so adding a holder,
     # restoring a removal, clearing or extending an end date widens. A
     # Muting Permission Set takes access away from its holders, so each of
     # those changes goes the other way: adding a holder or keeping them
     # longer narrows, removing one or ending their assignment sooner widens.
+    #
+    # Removing a holder of a granting set, or ending their assignment
+    # sooner, narrows only when the set restricts nothing. A set that
+    # restricts its holders (.restricts_holders?, Admin::HolderRestriction
+    # lists the cases: an active rule, a hiding or masking field row, a
+    # read-only row that takes the place of an implicit grant, a Resource
+    # that narrows a single-table chain, one a Muting set acts through)
+    # keeps from them what they would get once they leave it. Removing an
+    # assignment whose end date has passed changes nothing.
+    # Holding such a set less widens access: a locked one keeps its holders
+    # both ways. The set's own active flag and activation conditions are not
+    # read (adding a holder is judged without them too). Not gated, as
+    # before: an end date that passes, consent withdrawal, erasure, and
+    # "Remove all access" (.kept_by_revoke_all?), which removes every
+    # granting assignment together, so no rule is lifted while a grant stays.
     #
     # "Locked" has one definition, here, for the controllers, the API, the
     # read models and the views alike: .locked?(record) walks the chain, and
@@ -35,8 +49,9 @@ module PermissionForge
     #   EditableLock.locked_record(field)          # => the locked Resource or Permission Set, or nil
     #   EditableLock.locked?(field)                # => true when the field, its Resource or its set is locked
     #   EditableLock.chain(rule)                   # => [rule, resource, permission_set]
-    #   EditableLock.widening_lock(set, :revoke)   # => the set when it is locked and muting, else nil
-    #   EditableLock.permits?(assignment, :revoke) # => false on a locked Muting Permission Set
+    #   EditableLock.widening_lock(set, :revoke)   # => the set when it is locked and muting, or locked and
+    #                                              #    restricts its holders (.restricts_holders?), else nil
+    #   EditableLock.permits?(assignment, :revoke) # => false on such a set
     module EditableLock
       # What each record belongs to, for the lock: the first that is present.
       PARENTS = {
@@ -151,45 +166,85 @@ module PermissionForge
 
       # A holder change on a set goes by direction (.widening_lock); one on a
       # Permission Set Group (a membership, or the group) has none — a
-      # locked group freezes its members both ways.
+      # locked group freezes its members both ways. Removing an assignment
+      # says whether it has ended.
       def holder_change_permitted?(record, action, **expiry)
         set = permission_set_of(record)
-        set ? widening_lock(set, action, **expiry).nil? : !locked?(record)
+        return !locked?(record) unless set
+
+        expiry = expiry.merge(ended: record.expired?) if action == :revoke && record.is_a?(PermissionForge::PermissionSetUser)
+        widening_lock(set, action, **expiry).nil?
       end
 
       # How a change moves a person's holding of a set: +1 they hold it more
       # (added, or kept longer), -1 less (removed, or ended sooner), 0 not at
-      # all (the same end date again).
+      # all (the same end date again, or the removal of an assignment whose
+      # end date has passed: it applies nothing).
       HOLDING = {
         grant: ->(**) { 1 },
-        revoke: ->(**) { -1 },
+        revoke: ->(ended: false, **) { ended ? 0 : -1 },
         change_expiry: ->(from:, to:) { expiry_direction(from: from, to: to) }
       }.freeze
 
       # Whether a change to the holders of `permission_set` gives anybody
-      # more access: holding a granting set more, or a Muting Permission Set
-      # less.
+      # more access: holding a granting set more, or holding less one that
+      # restricts its holders (.restricts_holders?); holding a Muting
+      # Permission Set less. Asks whether the set restricts its holders only
+      # for a granting set held less.
       #
       # @param permission_set [PermissionForge::PermissionSet]
-      # @param change [Symbol] :grant, :revoke, or :change_expiry (with from:/to:)
+      # @param change [Symbol] :grant, :revoke (with ended: when the
+      #   assignment's end date has passed), or :change_expiry (with from:/to:)
       # @param from [Time, nil] the end date the assignment has (:change_expiry)
       # @param to [Time, nil] the one it would get (:change_expiry)
       # @return [Boolean]
       def widens_access?(permission_set, change, **expiry)
-        direction = HOLDING.fetch(change).call(**expiry)
-        permission_set.is_muting ? direction.negative? : direction.positive?
+        widens_by?(permission_set, HOLDING.fetch(change).call(**expiry))
       end
 
       # The locked record that refuses a change to the holders of
-      # `permission_set`: the set itself when the change widens access
-      # (.widens_access?) and the set is locked; nil when the change may go
-      # ahead — a narrowing one always may.
+      # `permission_set`: the set itself when the set is locked and the
+      # change widens access (.widens_access?); nil when the change may go
+      # ahead — a narrowing one always may. An unlocked set is never asked
+      # whether it restricts its holders.
       #
       # @return [PermissionForge::PermissionSet, nil]
       def widening_lock(permission_set, change, **expiry)
-        return nil unless widens_access?(permission_set, change, **expiry)
+        # The direction first: an unknown change, or :change_expiry without
+        # from:/to:, raises whether the set is locked or not (no query).
+        direction = HOLDING.fetch(change).call(**expiry)
+        locked = locked_record(permission_set)
+        return nil unless locked && widens_by?(permission_set, direction)
 
-        locked_record(permission_set)
+        locked
+      end
+
+      # Whether holding `permission_set` keeps something from its holders:
+      # a granting set that Admin::HolderRestriction says so of (judged on
+      # the set, whatever the holder's other sets). Asked once per record
+      # instance (`reload` and a copy forget the answer), so a page that
+      # lists many holders of one set asks once: at most three statements. A
+      # Muting Permission Set asks nothing (its rules, fields and Resources
+      # are never read).
+      #
+      # @param permission_set [PermissionForge::PermissionSet]
+      # @return [Boolean]
+      def restricts_holders?(permission_set)
+        return false if permission_set.is_muting
+
+        permission_set.pf_holder_restriction { HolderRestriction.restricts?(permission_set) }
+      end
+
+      # Whether "Remove all access" (:revoke_all) keeps `permission_set`'s
+      # assignment: only a locked Muting Permission Set's, where removing the
+      # person gives access back. Every granting assignment goes, a locked
+      # one that restricts its holders included: all of them go together, so
+      # nothing such a set keeps from them is lifted while a grant stays.
+      #
+      # @param permission_set [PermissionForge::PermissionSet]
+      # @return [Boolean]
+      def kept_by_revoke_all?(permission_set)
+        permission_set.is_muting == true && !locked_record(permission_set).nil?
       end
 
       # The end-date changes a "Change end date" menu (or Home's "Extend 30
@@ -203,6 +258,7 @@ module PermissionForge
       def expiry_choices(assignment, keys: ExpiryPresets::CHANGE_KEYS, today: Time.zone.today)
         set = assignment.permission_set
         return keys unless locked_record(set)
+        return [] if restricts_holders?(set) # frozen both ways: not even the end date it has
 
         keys.reject do |key|
           to = ExpiryPresets.change_to(key, from: assignment.expires_at, today: today)
@@ -226,6 +282,13 @@ module PermissionForge
 
         to.floor(6) <=> from.floor(6)
       end
+
+      def widens_by?(permission_set, direction)
+        return direction.negative? if permission_set.is_muting
+
+        direction.positive? || (direction.negative? && restricts_holders?(permission_set))
+      end
+      private_class_method :widens_by?
 
       def parent_of(record)
         PARENTS.fetch(record.class.name, []).each do |association|

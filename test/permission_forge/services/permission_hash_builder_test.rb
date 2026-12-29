@@ -346,7 +346,7 @@ module PermissionForge
       # Random row sets per name across sets: read is the OR over the rows
       # of the name (own rows, and derived variants where the resource has
       # no own row), the mask the AND over the read-granting ones, the
-      # strategy the first read-granting row's.
+      # style the first masking row's, and the full one on an unmasked entry.
       test 'G5f property: read is OR over rows, mask is AND over read-granting rows, explicit over derived' do
         random = Random.new(20_261_015)
         12.times do |round|
@@ -371,11 +371,12 @@ module PermissionForge
             next assert_nil(fields[name], "round #{round}: #{name} has no row") if counted.empty?
 
             reading = counted.map(&:last).select { |flags| flags[:read_access] }
+            masked = reading.any? && reading.all? { |flags| flags[:mask_access] }
             expected = {
               read_access: reading.any?,
               edit_access: counted.map(&:last).any? { |flags| flags[:read_access] && flags[:edit_access] },
-              mask_access: reading.any? && reading.all? { |flags| flags[:mask_access] },
-              mask_strategy: reading.first&.fetch(:mask_strategy) || 'full'
+              mask_access: masked,
+              mask_strategy: masked ? reading.first.fetch(:mask_strategy) : 'full'
             }
             assert_equal expected, fields[name], "round #{round}: #{name} from #{counted.map { |s, n, f| [s.id, n, f] }.inspect}"
           end

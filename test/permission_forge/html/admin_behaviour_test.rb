@@ -160,6 +160,7 @@ module PermissionForge
 
       test 'the end-date menu of a locked granting set offers only end dates that narrow' do
         @assignment.update_columns(expires_at: 14.days.from_now.end_of_day)
+        @email.update_columns(edit_access: true, mask_access: false) # a set that restricts nothing
         @set.update_columns(is_editable: false)
 
         get pf("/permission_sets/#{@set.id}"), params: { tab: 'assignments' }
@@ -205,6 +206,7 @@ module PermissionForge
       test 'a crafted "Extend 30 days" on a locked granting set is still refused' do
         ends = 3.days.from_now.end_of_day.floor(6)
         @assignment.update_columns(expires_at: ends)
+        @email.update_columns(edit_access: true, mask_access: false) # a set that restricts nothing
         @set.update_columns(is_editable: false)
 
         patch pf("/assignments/#{@assignment.id}"), params: { expiry: 'extend30', return_to: pf('/') }
