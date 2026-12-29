@@ -622,10 +622,12 @@ stricter than the read paths, whatever `nil_user_strategy` and `no_read_access_s
   (or a `source_type`); a default scope of a joined model that does more than match such columns to values
   (`where(column: value)` or a list of values; not a join, a condition written in SQL, `or` or `not`), that has a limit,
   an offset, a group, a having, a FROM or WITH of its own or a select written in SQL (an association join leaves those
-  out, so it would compare rows the joined model does not read), or that raises when it is built; a `has_and_belongs_to_many` path, which Rails
+  out, so it would compare rows the joined model does not read) or a DISTINCT ON (a join refuses it), or that raises when
+  it is built; an association that limits per record (`limits_per_record`, where Rails has it), or a `:through` along
+  such an association, which joins the one row the joined model's default scope orders first; a `has_and_belongs_to_many` path, which Rails
   joins through a class of its own making (`HABTM_<Association>`), not a model your Permission Sets give access to (a
   `has_many :through` with a join model of your own can be counted); or a link that cannot be judged (a composite or
-  polymorphic key). A joined single-table subclass is found by its type column, which the join compares too: it is
+  polymorphic key, or a key or type name that is an attribute alias, since the join compares the column it resolves to). A joined single-table subclass is found by its type column, which the join compares too: it is
   counted when the viewer reads that column as stored, and refused when it is hidden.
 
 What the viewer reads as stored is the attribute guard's own decision (the field passes, or an unconfigured field the

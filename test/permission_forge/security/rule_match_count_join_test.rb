@@ -417,6 +417,85 @@ module PermissionForge
 
         assert_equal NOT_READ, numbers(count(joined(doc, 'labels')))
       end
+
+      SLOT = %w[id pf_count_rack_id rank label holder_type holder_id].freeze
+      PIN = %w[id pf_count_slot_id serial].freeze
+
+      test 'a key or a type column named as an alias of another column gives no number' do
+        rack = grant('PfCountRack', clear: %w[id name])
+        grant('PfCountShadowSlot', clear: SLOT - %w[pf_count_rack_id], hidden: %w[pf_count_rack_id])
+        grant('PfCountShadowTypeSlot', clear: SLOT - %w[label], hidden: %w[label])
+        held = PfCountRack.create!(name: 'R')
+        row = PfCountSlot.create!(pf_count_rack_id: held.id, holder_id: held.id, label: 'PfCountRack')
+        answers = -> { [joined(rack, 'shadow_slots'), joined(rack, 'shadow_type_slots')].map { |each| numbers(count(each)) } }
+
+        before = answers.call
+        row.update_columns(pf_count_rack_id: nil, label: 'Other') # the columns the joins compare, hidden
+        assert_equal [[NOT_READ] * 2] * 2, [before, answers.call]
+      end
+
+      if defined?(PfCountDistinctSlot)
+        test 'a joined model whose default scope uses distinct_on gives no number, and raises nothing' do
+          rack = grant('PfCountRack', clear: %w[id name])
+          grant('PfCountDistinctSlot', clear: SLOT)
+          PfCountSlot.create!(pf_count_rack_id: PfCountRack.create!(name: 'R').id, label: 'x')
+
+          assert_equal NOT_READ, numbers(count(joined(rack, 'distinct_slots')))
+        end
+      end
+
+      if PF_COUNT_PER_RECORD
+        # Two slots on one rack, the first by rank labelled x; the answers
+        # before and after that slot's rank (hidden) moves it behind.
+        def top_answers(model, path)
+          rack = grant(model, clear: %w[id name])
+          grant('PfCountRankedSlot', clear: SLOT - %w[rank], hidden: %w[rank])
+          held = PfCountRack.create!(name: 'R')
+          first, = [[1, 'x'], [2, 'y']].map { |rank, label| PfCountSlot.create!(pf_count_rack_id: held.id, rank: rank, label: label) }
+          top_x = rule(rack, join_type: 'joins', field_accessor_path: path, field_name: 'label', field_value: 'x')
+          before = numbers(count(top_x))
+          first.update_columns(rank: 3)
+          [before, numbers(count(top_x))]
+        end
+
+        test 'a has_one that limits per record gives no number: the row it joins follows an order column' do
+          assert_equal [NOT_READ] * 2, top_answers('PfCountRack', 'top_slot')
+        end
+
+        test 'a model that limits every association per record gives no number through its has_one' do
+          assert_equal [NOT_READ] * 2, top_answers('PfCountWideRack', 'ranked_slot')
+        end
+
+        test 'a :through whose through link limits per record gives no number' do
+          rack = grant('PfCountRack', clear: %w[id name])
+          grant('PfCountRankedSlot', clear: SLOT - %w[rank], hidden: %w[rank])
+          grant('PfCountPin', clear: PIN)
+          held = PfCountRack.create!(name: 'R')
+          first, second = [1, 2].map { |rank| PfCountSlot.create!(pf_count_rack_id: held.id, rank: rank) }
+          PfCountPin.create!(pf_count_slot_id: first.id, serial: 'A')
+          PfCountPin.create!(pf_count_slot_id: second.id, serial: 'B')
+          pin_a = rule(rack, join_type: 'joins', field_accessor_path: 'top_slot_pins', field_name: 'serial', field_value: 'A')
+
+          answers = [numbers(count(pin_a))]
+          first.update_columns(rank: 3) # a value the viewer cannot read
+          answers << numbers(count(pin_a))
+          assert_equal [NOT_READ] * 2, answers
+        end
+
+        test 'a :through whose source limits per record gives no number' do
+          rack = grant('PfCountRack', clear: %w[id name])
+          grant('PfCountSlot', clear: SLOT)
+          grant('PfCountRankedPin', clear: PIN - %w[serial], hidden: %w[serial])
+          slot = PfCountSlot.create!(pf_count_rack_id: PfCountRack.create!(name: 'R').id)
+          first, = %w[A B].map { |serial| PfCountPin.create!(pf_count_slot_id: slot.id, serial: serial) }
+          first_pin = rule(rack, join_type: 'joins', field_accessor_path: 'slot_top_pins', field_name: 'id', field_value: first.id.to_s)
+
+          answers = [numbers(count(first_pin))]
+          first.update_columns(serial: 'Z') # a value the viewer cannot read
+          answers << numbers(count(first_pin))
+          assert_equal [NOT_READ] * 2, answers
+        end
+      end
     end
   end
 end

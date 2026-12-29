@@ -10,6 +10,10 @@ module PermissionForge
       #
       # @api private
       class ViewerAccess
+        # Relation clauses only some Rails versions have, each choosing other
+        # rows than the conditions do (`with`, `distinct_on`).
+        VERSIONED_CLAUSES = %i[with_values distinct_on_values].freeze
+
         # Whether the relation selects only columns of the model, by name
         # (`select(:id, :status)`), or nothing of its own. A select written
         # in SQL (`DISTINCT ON (...)`, `DISTINCT ...`, an aggregate) can fold
@@ -105,15 +109,18 @@ module PermissionForge
         end
 
         # The joined model is read whole, the columns the join compares on
-        # both sides are read as stored, and nothing else is compared.
+        # both sides are read as stored, and nothing else is compared. A key
+        # or type name that is an attribute alias is refused: the join
+        # compares the column it resolves to, not the name the guard is
+        # asked about.
         def link_open?(link, foreign)
           keys = link_keys(link, foreign)
           return false unless keys
 
           klass = link.klass
           family(klass).all? { |member| unrestricted?(member) } &&
-            columns_clear?(klass, [keys.first, link.type, *fixed_columns(link, foreign)].compact.uniq) &&
-            columns_clear?(foreign, [keys.last]) && default_scope_clear?(klass)
+            named_clear?(klass, [keys.first, link.type, *fixed_columns(link, foreign)].compact.uniq) &&
+            named_clear?(foreign, [keys.last]) && default_scope_clear?(klass)
         end
 
         # The single column on each side a link joins on ([its model's, the
@@ -121,9 +128,11 @@ module PermissionForge
         # polymorphic link has no one model on its other side (RulePath
         # already refuses a polymorphic belongs_to, and has_scope? a
         # source_type; this is the backstop). A composite key is a list of
-        # columns, not one the guard can be asked about.
+        # columns, not one the guard can be asked about. A link that limits
+        # per record joins the one row the joined model's default scope
+        # orders first, so it compares that order's columns too.
         def link_keys(link, foreign)
-          return if link.polymorphic? || own_scope?(link)
+          return if link.polymorphic? || own_scope?(link) || per_record?(link)
 
           keys = join_columns(link, foreign)
           keys if keys&.length == 2 && keys.all?(String)
@@ -150,6 +159,21 @@ module PermissionForge
           link.association_route_for_join(foreign).destination_fixed_values.keys.map(&:to_s)
         end
 
+        # Where associations can limit per record: the link does, or, for a
+        # :through, its source (followed through nested ones) does; its
+        # through link is a link of the chain of its own.
+        def per_record?(link)
+          links = [link]
+          links << links.last.source_reflection while links.last.through_reflection?
+          links.any? { |each| each.respond_to?(:limits_per_record?) && each.limits_per_record? }
+        end
+
+        # The columns are named as they are stored (none is an attribute
+        # alias) and each is read as stored.
+        def named_clear?(klass, columns)
+          columns.none? { |column| klass.attribute_aliases.key?(column.to_s) } && columns_clear?(klass, columns)
+        end
+
         # A scope on the association, or, for a :through, on its source or
         # through association, or a source_type (has_scope?).
         def own_scope?(link)
@@ -163,7 +187,8 @@ module PermissionForge
         # also has a condition on the joined table: the rows joined would
         # not be those the model reads). Anything else (a condition in SQL,
         # `or`, `not`, a condition on another table) cannot be judged, nor a
-        # limit, an offset, a group, a having, a FROM or WITH of its own, or
+        # limit, an offset, a group, a having, a FROM, a WITH or a DISTINCT ON
+        # of its own (a join refuses DISTINCT ON), or
         # a select written in SQL: an association join leaves those out, so
         # it would compare rows the model does not read. A single-table subclass's type condition
         # (unscoped has it) is compared with the type column, which is read
@@ -177,11 +202,11 @@ module PermissionForge
           !equalities.nil? && columns_clear?(klass, compared_columns(klass, equalities))
         end
 
-        # A limit, an offset, a group, a having, a FROM or a WITH: clauses
-        # that choose other rows than the conditions do.
+        # A limit, an offset, a group, a having, a FROM, a WITH or a DISTINCT
+        # ON: clauses that choose other rows than the conditions do.
         def reshaped?(scoped)
           scoped.limit_value || scoped.offset_value || scoped.group_values.any? || !scoped.having_clause.empty? ||
-            !scoped.from_clause.empty? || (scoped.respond_to?(:with_values) && scoped.with_values.any?)
+            !scoped.from_clause.empty? || VERSIONED_CLAUSES.any? { |name| scoped.try(name).present? }
         end
 
         # The conditions the default scope adds, as column => value, or nil

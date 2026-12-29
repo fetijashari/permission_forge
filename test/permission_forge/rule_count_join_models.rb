@@ -39,7 +39,14 @@ require_relative 'sti_models'
 #   PfCountPublicNote, whose table is named with its schema (`public`);
 #   PfCountOnlyNote, which reads only some columns (`only_columns`, Rails
 #   8.1 and later);
-#   PfCountLeanNote, whose default scope selects some columns.
+#   PfCountLeanNote, whose default scope selects some columns;
+# - PfCountRack's :shadow_slots and :shadow_type_slots, a key and a type
+#   column named as an alias of another real column; :distinct_slots, a
+#   default scope with `distinct_on` (later Rails versions); and, where
+#   associations can limit per record, :top_slot (a has_one that does, to a
+#   model whose default scope orders), :top_slot_pins and :slot_top_pins
+#   (a :through with such a link as its through or its source), and
+#   PfCountWideRack, which limits every association it declares.
 ActiveRecord::Schema.define do
   create_table :pf_count_docs, force: true do |t|
     t.string :title
@@ -83,6 +90,20 @@ ActiveRecord::Schema.define do
     t.bigint  :doc_ref
     t.integer :version_number
     t.string  :heading
+  end
+  create_table :pf_count_racks, force: true do |t|
+    t.string :name
+  end
+  create_table :pf_count_slots, force: true do |t|
+    t.bigint  :pf_count_rack_id
+    t.integer :rank
+    t.string  :label
+    t.string  :holder_type
+    t.bigint  :holder_id
+  end
+  create_table :pf_count_pins, force: true do |t|
+    t.bigint :pf_count_slot_id
+    t.string :serial
   end
 end
 
@@ -262,4 +283,79 @@ end
 
 class PfCountArchivedItem < PfCountItem
   self.table_name = 'pf_count_archived_items'
+end
+
+# Associations that limit per record (later Rails versions) join the one row
+# the joined model's default scope orders first, so its order column is
+# compared too.
+PF_COUNT_PER_RECORD = ActiveRecord::Base.respond_to?(:limits_per_record_by_default)
+
+class PfCountPin < ApplicationRecord
+  belongs_to :pf_count_slot, optional: true
+end
+
+class PfCountRankedPin < ApplicationRecord
+  self.table_name = 'pf_count_pins'
+
+  default_scope { order(:serial) }
+end
+
+class PfCountSlot < ApplicationRecord
+  has_many :pf_count_pins
+  if PF_COUNT_PER_RECORD
+    has_one :top_pin, class_name: 'PfCountRankedPin', foreign_key: :pf_count_slot_id, inverse_of: false,
+                      limits_per_record: true
+  end
+end
+
+class PfCountRankedSlot < ApplicationRecord
+  self.table_name = 'pf_count_slots'
+
+  default_scope { order(:rank) }
+  has_many :pins, class_name: 'PfCountPin', foreign_key: :pf_count_slot_id, inverse_of: false
+end
+
+# A key named like another real column of the table, as an alias of it.
+class PfCountShadowSlot < ApplicationRecord
+  self.table_name = 'pf_count_slots'
+
+  alias_attribute :holder_id, :pf_count_rack_id
+end
+
+# A type column named like another real column of the table, as an alias of it.
+class PfCountShadowTypeSlot < ApplicationRecord
+  self.table_name = 'pf_count_slots'
+
+  alias_attribute :holder_type, :label
+end
+
+if ActiveRecord::Relation.method_defined?(:distinct_on)
+  class PfCountDistinctSlot < ApplicationRecord
+    self.table_name = 'pf_count_slots'
+
+    default_scope { distinct_on(:pf_count_rack_id) }
+  end
+end
+
+class PfCountRack < ApplicationRecord
+  has_many :slots, class_name: 'PfCountSlot', foreign_key: :pf_count_rack_id, inverse_of: false
+  has_many :shadow_slots, class_name: 'PfCountShadowSlot', foreign_key: :holder_id, inverse_of: false
+  has_many :shadow_type_slots, class_name: 'PfCountShadowTypeSlot', as: :holder, inverse_of: false
+  has_many :distinct_slots, class_name: 'PfCountDistinctSlot', foreign_key: :pf_count_rack_id, inverse_of: false if defined?(PfCountDistinctSlot)
+  if PF_COUNT_PER_RECORD
+    has_one :top_slot, class_name: 'PfCountRankedSlot', foreign_key: :pf_count_rack_id, inverse_of: false,
+                       limits_per_record: true
+    has_many :top_slot_pins, through: :top_slot, source: :pins
+    has_many :slot_top_pins, through: :slots, source: :top_pin
+  end
+end
+
+# A model that limits every association it declares per record.
+class PfCountWideRack < ApplicationRecord
+  self.table_name = 'pf_count_racks'
+
+  if PF_COUNT_PER_RECORD
+    self.limits_per_record_by_default = true
+    has_one :ranked_slot, class_name: 'PfCountRankedSlot', foreign_key: :pf_count_rack_id, inverse_of: false
+  end
 end
