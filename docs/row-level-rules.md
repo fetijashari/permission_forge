@@ -599,7 +599,9 @@ stricter than the read paths, whatever `nil_user_strategy` and `no_read_access_s
   the relation you pass bounds the rule's model, and is yours to get right;
 - `scope:`, or the model's default scope, has a limit, an offset, a group, a having, a distinct, a lock, a FROM or a
   WITH of its own, or the default scope has a select written in SQL (`DISTINCT ON (...)`, an aggregate; a select of
-  column names is counted) (`scope_not_plain`): its rows would not be one set that both numbers are of;
+  column names is counted) (`scope_not_plain`): its rows would not be one set that both numbers are of. A `scope:`
+  bounds the count by its conditions and joins; its own select is not read (the count selects the key), so a select
+  that folds rows does not bound the count;
 - the viewer's entries along the model's Resource chain do not grant Read, on the model or on a loaded single-table
   subclass of it (`not_readable`);
 - the rule uses an operator that is not built in, or a built-in one whose strategy your application replaced in
