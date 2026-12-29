@@ -226,7 +226,7 @@ module PermissionForge
         [0, -1, Float::INFINITY, Float::NAN, '2', Complex(1, 1), 1e12].each do |timeout|
           assert_raises(ArgumentError, "timeout #{timeout.inspect}") { count(rule, timeout: timeout) }
         end
-        [false, 5, 'someone'].each do |person|
+        [false, 5, 'someone', @viewer.class.new].each do |person|
           assert_raises(ArgumentError, "as #{person.inspect}") { count(rule(field_name: 'owner_id', field_value: 'current_user'), as: person) }
         end
         assert_raises(ArgumentError) { RuleMatchCount.call(rule: rule, viewer: @viewer, scope: [1]) }

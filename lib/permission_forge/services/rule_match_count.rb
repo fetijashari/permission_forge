@@ -177,7 +177,7 @@ module PermissionForge
 
       # The class names the arguments' classes, never their values.
       def check_arguments!
-        raise ArgumentError, "as must be nil or a person with an id (got #{@as.class})" unless @as.nil? || @as.respond_to?(:id)
+        raise ArgumentError, "as must be nil or a person with an id (got #{@as.class})" unless @as.nil? || !@as.try(:id).nil?
         raise ArgumentError, "scope must be an ActiveRecord::Relation, a callable or nil (got #{@scope.class})" unless scope_argument?(@scope)
         raise ArgumentError, "limit must be an Integer from 1 to #{MAX_LIMIT} (got #{@limit.class})" unless limit_argument?(@limit)
         raise ArgumentError, "timeout must be nil or a number of seconds above 0 and at most #{MAX_TIMEOUT}" unless timeout_argument?(@timeout)
