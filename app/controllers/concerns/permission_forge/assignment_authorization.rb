@@ -69,9 +69,11 @@ module PermissionForge
     end
 
     # The locked set that refuses a change to its holders because the change
-    # widens access — adding to a granting set, removing from a Muting one,
-    # an end date moved the matching way (Admin::EditableLock.widening_lock);
-    # nil when the change may go ahead.
+    # widens access — adding to a granting set, removing from a Muting one or
+    # from a granting one that restricts its holders
+    # (Admin::EditableLock.restricts_holders?), an end date moved the
+    # matching way (Admin::EditableLock.widening_lock); nil when the change
+    # may go ahead.
     #
     # @param change [Symbol] :grant, :revoke or :change_expiry (with from:/to:)
     # @return [PermissionForge::PermissionSet, nil]
@@ -81,11 +83,21 @@ module PermissionForge
 
     # HTML admin: true (after redirecting with the lock's alert and recording
     # admin.lock_refused) when `locked` (a #pf_widening_lock answer) is a set.
+    # A granting set that restricts its holders keeps them both ways, and
+    # says so.
     def pf_widening_refused?(locked, path)
       return false unless locked
 
-      alert = locked.is_muting ? t('permission_forge.flash.locked_widening_muting') : t('permission_forge.flash.locked_widening')
-      pf_reject_locked!(locked, path, alert: alert)
+      pf_reject_locked!(locked, path, alert: pf_widening_alert(locked))
+    end
+
+    # I18n.t, not the controller's t: an API base controller may have no
+    # translation helper.
+    def pf_widening_alert(locked)
+      return I18n.t('permission_forge.flash.locked_widening_muting') if locked.is_muting
+      return I18n.t('permission_forge.flash.locked_widening_rules') if PermissionForge::Admin::EditableLock.restricts_holders?(locked)
+
+      I18n.t('permission_forge.flash.locked_widening')
     end
 
     # pf_audit_refused: the including base controller's (HTML or API).

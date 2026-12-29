@@ -48,7 +48,7 @@
               <%= render 'permission_forge/shared/reason_field', compact: true, id: "pf-keep-reason-#{assignment.id}" %>
             <% end %>
           <% end %>
-          <%# Removing a holder of a locked Muting Permission Set gives access back: refused, so not offered (EditableLock.permits?). %>
+          <%# Removing a holder of a locked Muting Permission Set, or of a locked set that restricts its holders, gives access back: refused, so not offered (EditableLock.permits?). %>
           <% if PermissionForge::Admin::EditableLock.permits?(assignment, :revoke) %>
             <%= pf_modal_link t('permission_forge.ui.remove'), permission_forge.remove_assignment_path(assignment, return_to: permission_forge.person_path(@person)),
                               class: 'pf-btn pf-btn--ghost-danger' %>

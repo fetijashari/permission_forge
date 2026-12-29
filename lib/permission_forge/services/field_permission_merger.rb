@@ -17,7 +17,8 @@ module PermissionForge
     class FieldPermissionMerger
       FIELD_PERMISSION_OPTIONS = %i[read_access edit_access].freeze
       FIELD_MASK_OPTIONS = %i[mask_access mask_strategy].freeze
-      # The mask of an entry no row that grants read has decided yet.
+      # The style of an entry no masking row decides: an unmasked entry's,
+      # and the one a mask forced by a Muting Permission Set uses (.mute_row).
       DEFAULT_MASK_STRATEGY = 'full'.freeze
 
       def self.call(...) = new(...).call
@@ -28,10 +29,15 @@ module PermissionForge
       #   ValidatesDependency) grants nothing: a field nobody may read is not
       #   one they may write;
       # - the mask is decided by the rows that GRANT READ alone: AND-ed (any
-      #   such set that unmasks wins), with the first such row's strategy.
-      #   A row that grants no read (the admin UI's Hidden: read=f, mask=f)
-      #   never votes — it used to take part in the AND, so Masked in one set
-      #   plus Hidden in another read as plaintext, in either order.
+      #   such set that unmasks wins). The style is the first masking row's:
+      #   the entry stays masked only while every such row masks, so that is
+      #   the first of them; once one unmasks, no style applies and the entry
+      #   keeps DEFAULT_MASK_STRATEGY. A row that does not mask never decides
+      #   the style (its stored strategy used to, and a mask a Muting
+      #   Permission Set forced then took it). A row that grants no read (the
+      #   admin UI's Hidden: read=f, mask=f) never votes — it used to take
+      #   part in the AND, so Masked in one set plus Hidden in another read
+      #   as plaintext, in either order.
       # The four keys are always present (the hash format is a contract).
       #
       # @param entry [Hash] the field's entry so far, written in place
@@ -48,17 +54,42 @@ module PermissionForge
         entry
       end
 
-      def self.merge_mask(entry, field, decided)
-        unless field.read_access
-          entry[:mask_access] = false unless entry.key?(:mask_access)
-          entry[:mask_strategy] ||= DEFAULT_MASK_STRATEGY
-          return
+      # Mutes one entry with one row of a Muting Permission Set: a row that
+      # mutes read takes read and edit away, one that mutes edit takes edit
+      # away, and one that masks forces the mask, in the full style
+      # (DEFAULT_MASK_STRATEGY) whatever style the granting rows chose, a
+      # custom strategy included: a forced mask is always the full mask. The
+      # one definition for the hash (PermissionHashBuilder) and the admin
+      # (Admin::EffectiveFields).
+      #
+      # @param entry [Hash] the field's entry, written in place
+      # @param field [ResourceField, #read_access] the muting row
+      # @return [Hash] the entry
+      def self.mute_row(entry, field)
+        entry[:read_access] = false if field.read_access
+        entry[:edit_access] = false if field.read_access || field.edit_access
+        if field.mask_access
+          entry[:mask_access] = true
+          entry[:mask_strategy] = DEFAULT_MASK_STRATEGY
         end
-
-        entry[:mask_access] = decided ? entry[:mask_access] && field.mask_access : field.mask_access
-        entry[:mask_strategy] = field.mask_strategy unless decided
+        entry
       end
-      private_class_method :merge_mask
+
+      def self.merge_mask(entry, field, decided)
+        return keep_mask(entry) unless field.read_access
+
+        masked = field.mask_access == true && (!decided || entry[:mask_access] == true)
+        style = decided ? entry[:mask_strategy] : field.mask_strategy
+        entry[:mask_access] = masked
+        entry[:mask_strategy] = masked ? style : DEFAULT_MASK_STRATEGY
+      end
+
+      # A row that grants no read never votes: an entry it starts is unmasked.
+      def self.keep_mask(entry)
+        entry[:mask_access] = false unless entry.key?(:mask_access)
+        entry[:mask_strategy] ||= DEFAULT_MASK_STRATEGY
+      end
+      private_class_method :merge_mask, :keep_mask
 
       # The names a resource's rows write, in merge order: every row under
       # its own name, then each row's variants (FieldVariants: `owner_id` →

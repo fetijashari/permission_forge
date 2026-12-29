@@ -322,12 +322,12 @@ module PermissionForge
         reject_locked!(PermissionForge::Admin::EditableLock.locked_record(*records))
       end
 
-      def reject_locked!(locked)
+      def reject_locked!(locked, message: nil)
         return unless locked
 
         pf_audit_refused('admin.lock_refused', record: locked)
         render json: {
-          error: { status: 403, messages: I18n.t('permission_forge.api.errors.not_editable') }
+          error: { status: 403, messages: message || I18n.t('permission_forge.api.errors.not_editable') }
         }, status: :forbidden
       end
 
