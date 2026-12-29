@@ -55,7 +55,11 @@ detectors:
     exclude:
       # Value equality compares the other entry's declaration with its own
       - PermissionForge::CustomPermissions::Entry#==
+      - PermissionForge::PendingChange::Entry#==
       - PermissionForge::Api::BaseController
+      # Builds the hook's pending copy of a record, and its changes, from the
+      # record the save writes
+      - PermissionForge::Admin::PendingChanges
       # Describes the record a copy refused, as the helpers describe theirs
       - PermissionForge::CopyRefusal#pf_copy_refused_record
       # Reads the request's attributes (or a change-set row) to tell which
@@ -149,6 +153,17 @@ detectors:
       - PermissionForge::Audit::RuntimeEmission
       - PermissionForge::Audit::Subscribers::LegacyHooks::FieldFiltered
       - PermissionForge::Audit::Subscribers::LegacyHooks::RuleBypass
+      # Checks what the host's count lambda returned against the model it was asked for
+      - PermissionForge::Admin::RuleMatchCountOption#scope_for
+      # Asks the rule's resolved column for its model and name, and the name for its qualifier
+      - PermissionForge::Services::RuleMatchCount#field_clear?
+      - PermissionForge::Services::RuleMatchCount#named_as_stored?
+      # Asks the relation to count in for its own clauses
+      - PermissionForge::Services::RuleMatchCount#shaped?
+      # Read a join rule's path and each link of its reflection chain
+      - PermissionForge::Services::RuleMatchCount::ViewerAccess#path_open?
+      - PermissionForge::Services::RuleMatchCount::ViewerAccess#reflection_open?
+      - PermissionForge::Services::RuleMatchCount::ViewerAccess#link_keys
       # Definitions files: value equality compares the other document's
       # checksum and definitions; the parser and planner read the record, the
       # value or the format entry they are given
@@ -232,8 +247,12 @@ detectors:
       - PermissionForge::Services::RlsPolicyGenerator
       # Mirrors the engine's merge one step per method: resources, rules, fields, actions, custom permissions
       - PermissionForge::Admin::EffectiveAccess
+      # One small method per refusal check and per count step
+      - PermissionForge::Services::RuleMatchCount
       # The rule builder's form: one small reader per builder input and choice (path, field, operator, value shape)
       - PermissionForge::Admin::RuleForm
+      # The rule builder's screen: one action per builder step (new, edit, refresh, preview, count) and their small helpers
+      - PermissionForge::PermissionSetRulesController
 
   # Tuned: a clump is reported once more than 4 methods share it (Reek's
   # default is 2). Keep max_copies low: Reek tries every combination of
@@ -267,6 +286,11 @@ detectors:
   # Tuned: Operator strategies require (query, col, rule, val) by design
   LongParameterList:
     exclude:
+      # The public keywords of the rule count: rule, viewer, as:, scope:, limit:, timeout:
+      - PermissionForge::Services::RuleMatchCount#self.call
+      - PermissionForge::Services::RuleMatchCount#initialize
+      # The attribute guard's observer contract: add(resource_name, attribute, action, user)
+      - PermissionForge::Services::RuleMatchCount::Decision#add
       # Public view-helper signatures called from the views: keyword options
       # (href:, selected:, count:, ...) are the Rails tag-helper idiom
       - PermissionForge::ApplicationHelper#pf_nav_link
@@ -356,6 +380,13 @@ detectors:
       # The boot initializer is an ordered checklist of warnings; each database
       # step is guarded by `db_available?` on its own line so the order stays readable
       - PermissionForge::Engine
+      # An action stops once a step has answered the request (`return if
+      # performed?`): the editable lock, api_action_authorization, the change
+      # hook asked under the save's lock
+      - PermissionForge::PermissionSetsController
+      - PermissionForge::PermissionSetGroupsController
+      - PermissionForge::Api::PermissionSetsController
+      - PermissionForge::Api::PermissionSetGroupsController
 
 exclude_paths:
   - test

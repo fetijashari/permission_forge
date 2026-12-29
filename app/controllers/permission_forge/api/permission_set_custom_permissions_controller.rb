@@ -57,7 +57,14 @@ module PermissionForge
       end
 
       def save_switch
-        if current_record.update(update_attributes.slice('is_active'))
+        saved = pf_change_save do
+          current_record.assign_attributes(update_attributes.slice('is_active'))
+          pf_change_ask!(current_record)
+          current_record.save
+        end
+        return if performed?
+
+        if saved
           render_record(current_record, serializer_for(serializer_type))
         else
           render_validation_errors(current_record)

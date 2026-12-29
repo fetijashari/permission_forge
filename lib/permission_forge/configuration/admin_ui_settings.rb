@@ -59,6 +59,23 @@ module PermissionForge
       # or in middleware.
       attr_accessor :admin_tenantless_access
 
+      # Whether the rule builder offers a count of the records a rule lets
+      # through, made under the acting admin's own access
+      # (Services::RuleMatchCount: "N of M records you can read"):
+      #
+      #   false — not offered; the count route answers as a missing page (default)
+      #   true  — counted among every row of the model (its default scopes
+      #           kept). Not enough while tenant_model is set: the gem scopes
+      #           its own tables by tenant, not the host's models
+      #   ->(controller, model_class) { ... } — returns the relation to count
+      #           in (the current tenant's rows), or nil for "not this model";
+      #           the only way to turn it on with tenant_model set
+      #
+      # Each count costs two bounded queries on the host's table. Anything
+      # else raises ConfigurationError.
+      #   config.admin_rule_match_count = ->(controller, model_class) { model_class.where(account_id: Current.account.id) }
+      attr_reader :admin_rule_match_count
+
       # Whether an API-only application (`config.api_only = true`) that
       # mounts the engine is warned that the admin screens need the cookies,
       # session and flash middlewares (default true). false for an app that
@@ -147,7 +164,19 @@ module PermissionForge
         @admin_docs_url = 'https://github.com/fetijashari/permission_forge/blob/main/docs/configuration.md'
         @admin_tenantless_access = :deny
         @api_only_admin_warning = true
+        @admin_rule_match_count = false
         @admin_rule_operators = nil
+      end
+
+      # @param value [Boolean, #call, nil] nil is false
+      # @raise [PermissionForge::ConfigurationError] for anything but true, false, nil or a callable
+      def admin_rule_match_count=(value)
+        unless [true, false, nil].include?(value) || value.respond_to?(:call)
+          raise PermissionForge::ConfigurationError,
+                "admin_rule_match_count must be true, false or a lambda (controller, model_class) (got #{value.inspect})"
+        end
+
+        @admin_rule_match_count = value || false
       end
 
       # @return [Boolean] whether an admin or admin API request may run with

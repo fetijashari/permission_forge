@@ -111,6 +111,9 @@ module PermissionForge
         API_FILTERS = %w[from to event category actor_type actor_id subject_user_id permission_set record_type record_id
                          record_uuid correlation_id page per_page].freeze
         VALUE_LIMIT = 255
+        # Where the rule builder's count leaves what it counted
+        # ({ resource:, result: }) for its entry below.
+        RULE_COUNT = 'permission_forge.rule_match_count'
 
         module_function
 
@@ -161,6 +164,15 @@ module PermissionForge
 
         def audit_filters(controller)
           filters(controller, AUDIT_FILTERS)
+        end
+
+        # The Resource and the outcome of a rule count, never the rule's
+        # value nor the numbers (they tell the rule's value apart), nor the
+        # reason typed in the builder (the count saves nothing).
+        def rule_count(controller)
+          resource, result = controller.request.env.fetch(RULE_COUNT).values_at(:resource, :result)
+          { record: resource, permission_set: resource.permission_set, reason: false,
+            data: { 'model' => resource.name, 'status' => result.status.to_s, 'reason' => result.reason&.to_s }.compact }
         end
       end
 
@@ -215,6 +227,11 @@ module PermissionForge
                payload: ->(controller) { { data: { 'scope' => 'event', 'identifier' => requests.id_param(controller, :id) } } })
       register('permission_forge/audit_events#holdings', 'audit.exported',
                payload: ->(controller) { { data: { 'scope' => 'holdings', 'format' => requests.export_format(controller) } } })
+
+      # The rule builder's count of the records a rule lets through (config.admin_rule_match_count).
+      register('permission_forge/permission_set_rules#count', 'admin.rule_match_counted',
+               only_if: ->(controller) { controller.request.env.key?(Requests::RULE_COUNT) },
+               payload: requests.method(:rule_count))
 
       # The JSON API's audit log (Api::AuditEventsController): a page of events, or one.
       register('permission_forge/api/audit_events#index', 'audit.viewed',

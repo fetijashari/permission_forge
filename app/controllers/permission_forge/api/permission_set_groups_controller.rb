@@ -19,7 +19,13 @@ module PermissionForge
         guard_mutation!(:create, group)
         return if performed?
 
-        if group.save
+        saved = pf_change_save do
+          pf_change_ask!(group)
+          group.save
+        end
+        return if performed?
+
+        if saved
           render_created(group, serializer_for(:permission_set_group))
         else
           render_validation_errors(group)
@@ -30,7 +36,14 @@ module PermissionForge
         guard_mutation!(:update, @group) { pf_toggle_requests(@group, group_params) }
         return if performed?
 
-        if @group.update(group_params)
+        saved = pf_change_save do
+          @group.assign_attributes(group_params)
+          pf_change_ask!(@group)
+          @group.save
+        end
+        return if performed?
+
+        if saved
           render_record(@group, serializer_for(:permission_set_group))
         else
           render_validation_errors(@group)
@@ -41,20 +54,26 @@ module PermissionForge
         guard_mutation!(:destroy, @group)
         return if performed?
 
-        @group.destroy!
+        pf_change_save(ask_first: true) { @group.destroy! }
+        return if performed?
+
         head :no_content
       end
 
       def clone
         authorize_action!(:clone, @group)
-        return if performed? || pf_change_refused_api?(pf_group_clone_requests(@group))
+        return if performed? || pf_api_change_refused? { pf_group_clone_requests(@group) }
 
         # As the admin's Duplicate: the copy of the group and of its sets is
         # editable, and named "<name> (copy)" in the request's locale.
-        name = pf_copy_name.presence || I18n.t('permission_forge.permission_sets.copy_name', name: @group.name)
-        cloned = PermissionForge::Services::PermissionSetGroupCloner.call(
-          permission_set_group: @group, attrs: { name: name, is_editable: true }, unlock: true
-        )
+        cloned = pf_change_save(ask_first: true) do
+          name = pf_copy_name.presence || I18n.t('permission_forge.permission_sets.copy_name', name: @group.name)
+          PermissionForge::Services::PermissionSetGroupCloner.call(
+            permission_set_group: @group, attrs: { name: name, is_editable: true }, unlock: true
+          )
+        end
+        return if performed?
+
         render_created(cloned, serializer_for(:permission_set_group))
       end
 

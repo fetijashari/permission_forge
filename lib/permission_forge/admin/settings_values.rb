@@ -24,7 +24,8 @@ module PermissionForge
         'auto_apply_masked_attributes' => OFF_AUTO_LIST,
         'mask_virtual_attributes' => OFF_AUTO_LIST,
         'audit_events' => :to_s.to_proc,
-        'cache_backend' => ->(value) { value.class.name unless value.is_a?(Symbol) || value == true }
+        'cache_backend' => ->(value) { value.class.name unless value.is_a?(Symbol) || value == true },
+        'admin_rule_match_count' => ->(value) { value.respond_to?(:call) ? 'lambda' : { true => 'on' }.fetch(value, 'off') }
       }.freeze
 
       VARIANT_SAMPLES = %w[owner_id amount_cents customer_uuid price_in_cents created_on].freeze
@@ -44,11 +45,16 @@ module PermissionForge
         when Array then array_literal(value)
         when Hash then '{ ... }'
         when ActiveSupport::Duration then duration_literal(value)
-        else value.inspect
+        else code_literal(value)
         end
       end
 
       private
+
+      # A lambda is never shown: not its source, nor where it is (Proc#inspect names the file).
+      def code_literal(value)
+        value.respond_to?(:call) && !value.is_a?(Class) ? '->(...) { ... }' : value.inspect
+      end
 
       def secret_set?(_definition, value)
         value.present?

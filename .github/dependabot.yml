@@ -36,7 +36,7 @@ updates:
           - '*'
 
   # test/browser/package.json + package-lock.json: playwright-core for the
-  # non-required browser job (layout probe). Same cooldown as the actions.
+  # browser job (layout probe, docs flows, count panel). Same cooldown as the actions.
   - package-ecosystem: npm
     directory: /test/browser
     schedule:

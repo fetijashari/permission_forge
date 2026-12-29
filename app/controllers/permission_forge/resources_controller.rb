@@ -20,20 +20,28 @@ module PermissionForge
     PRESET_LEVELS = { 'full' => 'edit', 'read' => 'read', 'nothing' => 'hidden', 'hide_sensitive' => 'hide_sensitive' }.freeze
     before_action :set_permission_set
     before_action :set_resource, except: %i[new create]
-    before_action :reject_locked_set, only: %i[new create review apply sync destroy confirm_destroy]
-    before_action :reject_locked_resource, only: %i[review apply sync destroy confirm_destroy]
+    pf_lock_check :reject_locked_set, only: %i[new create review apply sync destroy confirm_destroy]
+    pf_lock_check :reject_locked_resource, only: %i[review apply sync destroy confirm_destroy]
     pf_authorize_changes create: :create, review: :update, apply: :update, sync: :generate_fields, destroy: :destroy,
                          confirm_destroy: :destroy
+    pf_change_rereads :change_set, :new_resource
+    pf_change_pages review: -> { change_set.pending_records }
 
     def new
       load_new_form
     end
 
     def create
-      resource = new_resource
+      resource = pf_change_save do
+        built = new_resource
+        next if @error
+
+        pf_change_ask!(built)
+        save_resource(built)
+      end
+      return if performed?
       return render(:new, status: :unprocessable_entity) if @error
 
-      save_resource(resource)
       redirect_to permission_forge.permission_set_resource_path(@permission_set, resource.name),
                   notice: helpers.pf_added_resource_notice(resource, muting: @permission_set.is_muting)
     end
@@ -53,9 +61,10 @@ module PermissionForge
     end
 
     def apply
-      applied = change_set
-      outcome = cache_outcome { applied.apply! }
-      redirect_to pf_back_or(resource_path), **pf_applied_flash(applied, outcome)
+      outcome = cache_outcome { pf_apply_change_set { change_set } }
+      return if performed?
+
+      redirect_to pf_back_or(resource_path), **pf_applied_flash(change_set, outcome)
     rescue PermissionForge::Admin::ChangeSet::Invalid => e
       redirect_to resource_path, alert: t('permission_forge.flash.permission_sets.save_failed', errors: e.message)
     end
@@ -64,10 +73,14 @@ module PermissionForge
     # configured fields whose column is gone. All or nothing, so the rows'
     # audit events share one correlation id.
     def sync
-      rows = PermissionForge::Admin::FieldRows.new(@resource)
-      notice = ActiveRecord::Base.transaction do
-        params[:op] == 'remove_missing' ? remove_missing_fields(rows) : add_new_columns(rows)
+      notice = pf_change_save(ask_first: true) do
+        rows = PermissionForge::Admin::FieldRows.new(@resource)
+        ActiveRecord::Base.transaction do
+          params[:op] == 'remove_missing' ? remove_missing_fields(rows) : add_new_columns(rows)
+        end
       end
+      return if performed?
+
       redirect_to resource_path, notice: notice
     end
 
@@ -76,8 +89,11 @@ module PermissionForge
     end
 
     def destroy
-      label = helpers.pf_resource_label(@resource)
-      @resource.destroy!
+      label = pf_change_save(ask_first: true) do
+        helpers.pf_resource_label(@resource).tap { @resource.destroy! }
+      end
+      return if performed?
+
       redirect_to permission_forge.permission_set_path(@permission_set),
                   notice: t('permission_forge.flash.resources.removed', resource: label, set: pf_record_name(@permission_set))
     end

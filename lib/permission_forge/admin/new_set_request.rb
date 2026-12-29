@@ -46,10 +46,12 @@ module PermissionForge
       # set, :add_set of its group, :clone of the set it starts from. A group
       # value that names no group asks no :add_set (the create answers 422).
       #
+      # @param copy [#call] makes the read-only, frozen copy of #new_set the
+      #   hook is handed (the controller's, which remembers what it copied)
       # @return [Array<Array(Symbol, ActiveRecord::Base)>] a read-only,
       #   frozen copy of #new_set first
-      def change_requests
-        [[:create, new_set.dup.tap(&:readonly!).freeze], *([[:add_set, group]] if group), *([[:clone, source]] if source)]
+      def change_requests(copy: ->(record) { record.dup.tap(&:readonly!).freeze })
+        [[:create, copy.call(new_set)], *([[:add_set, group]] if group), *([[:clone, source]] if source)]
       end
 
       # The set the create saves, built once (PermissionSetFactory.build:
