@@ -77,6 +77,15 @@ const until = async (page, wanted, what) => {
 // Whether a request is a count request.
 const isCount = (request) => new URL(request.url()).pathname.endsWith('/rules/count');
 
+// Waits for a promise for at most `ms`, then fails with what was awaited.
+const within = (promise, what, ms = 10000) => {
+  let timer;
+  const limit = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what}: not within ${ms / 1000}s`)), ms);
+  });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+};
+
 // Holds every count request until release() is called. entered resolves
 // when the page's request has reached the route (it is in flight), settled
 // when that request has ended in the page: answered or aborted.
@@ -145,7 +154,7 @@ const flows = {
     await counted(page);
     const { release, reached } = await holdCounts(page);
     await press(page);
-    await reached;
+    await within(reached, 'the count request reaches the route');
     await until(page, 'pending', 'while the count runs');
     const during = await text(page);
     assert(!NUMBER.test(during), `while the count runs the panel says "${during}"`);
@@ -182,12 +191,12 @@ const flows = {
   async staleAnswer(page) {
     const { release, reached, ended } = await holdCounts(page);
     await press(page);
-    await reached;
+    await within(reached, 'the count request for Acme reaches the route');
     await value(page).fill('Globex');
     release();
     // The request for Acme has ended in the page (answered, or aborted by
     // the change); one more round trip lets its handlers run.
-    await ended;
+    await within(ended, 'the count request for Acme ends in the page');
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
     const now = await text(page);
     assert(!NUMBER.test(now), `the count asked for Acme filled the panel after the value became Globex: "${now}"`);
