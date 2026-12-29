@@ -56,23 +56,35 @@ const text = async (page) => (await panel(page).innerText()).replace(/\s+/g, ' '
 const value = (page) => page.locator('input[name="rule[value]"]');
 const press = (page) => page.click('button[data-pf-rule-count-button]');
 
-// What the panel shows: the server's status (counted, unavailable, ...),
-// the script's own state (pending, failed), or empty. Runs in the page.
-const shownIn = (box) => {
-  const status = box.querySelector('[data-pf-rule-count-status]');
-  if (status) return status.getAttribute('data-pf-rule-count-status');
-  const state = box.querySelector('[data-pf-rule-count-state]');
-  if (state) return state.getAttribute('data-pf-rule-count-state');
-  return box.textContent.trim() === '' ? 'empty' : `other: ${box.textContent.trim()}`;
+// What a panel shows: the server's status (counted, unavailable, ...), the
+// script's own state (pending, failed), or empty. Runs in the page, as one
+// function with its arguments (never a source string): `name` picks the
+// panel of the Rules tab's card of that rule, no name the page's first
+// panel. With `wanted` it answers whether the panel shows it, for
+// page.waitForFunction; without, what the panel shows.
+const panelState = ({ name, wanted }) => {
+  const box = name == null
+    ? document.querySelector('[data-pf-rule-count]')
+    : Array.from(document.querySelectorAll('.pf-rule'))
+      .filter((c) => (c.querySelector('b') || {}).textContent === name)
+      .map((c) => c.querySelector('[data-pf-rule-count]'))[0];
+  let state = 'none';
+  if (box) {
+    const status = box.querySelector('[data-pf-rule-count-status]');
+    const own = box.querySelector('[data-pf-rule-count-state]');
+    if (status) state = status.getAttribute('data-pf-rule-count-status');
+    else if (own) state = own.getAttribute('data-pf-rule-count-state');
+    else state = box.textContent.trim() === '' ? 'empty' : `other: ${box.textContent.trim()}`;
+  }
+  return wanted === undefined ? state : state === wanted;
 };
-const shown = (page) => panel(page).evaluate(shownIn);
+const shown = (page) => page.evaluate(panelState, { name: null });
 
 // Waits until the panel shows `wanted`: the page is asked on every frame it
 // renders (requestAnimationFrame), not after a fixed time.
 const until = async (page, wanted, what) => {
   try {
-    const box = "document.querySelector('[data-pf-rule-count]')";
-    await page.waitForFunction(`${box} !== null && (${shownIn})(${box}) === ${JSON.stringify(wanted)}`, null, { timeout: 10000 });
+    await page.waitForFunction(panelState, { name: null, wanted }, { timeout: 10000, polling: 'raf' });
   } catch (error) {
     throw new Error(`${what}: the panel shows ${await shown(page)}, not ${wanted} ("${await text(page)}") [${error.message.split('\n')[0]}]`);
   }
@@ -217,16 +229,12 @@ const flows = {
 const card = (page, name) => page.locator('.pf-rule').filter({ has: page.locator('b', { hasText: name }) });
 const cardPanel = (page, name) => card(page, name).locator('[data-pf-rule-count]');
 const cardText = async (page, name) => (await cardPanel(page, name).innerText()).replace(/\s+/g, ' ').trim();
-const cardShown = (page, name) => cardPanel(page, name).evaluate(shownIn);
+const cardShown = (page, name) => page.evaluate(panelState, { name });
 // Waits until the panel of the rule card `name` shows `wanted`, asked on
 // every frame the page renders, as #until.
 const untilCard = async (page, name, wanted, what) => {
-  const box = "Array.from(document.querySelectorAll('.pf-rule'))" +
-    `.filter((c) => (c.querySelector('b') || {}).textContent === ${JSON.stringify(name)})` +
-    ".map((c) => c.querySelector('[data-pf-rule-count]'))[0]";
   try {
-    await page.waitForFunction(`(() => { const box = ${box}; return !!box && (${shownIn})(box) === ${JSON.stringify(wanted)}; })()`,
-      null, { timeout: 10000 });
+    await page.waitForFunction(panelState, { name, wanted }, { timeout: 10000, polling: 'raf' });
   } catch (error) {
     throw new Error(`${what}: the panel of ${name} shows ${await cardShown(page, name)}, not ${wanted} [${error.message.split('\n')[0]}]`);
   }
