@@ -18,7 +18,9 @@
 // Exit status 1 on any failure, with a screenshot per failing flow under
 // --shots. The request-level tests of the count are
 // test/permission_forge/html/rule_match_count_test.rb; this is where the
-// script is seen.
+// script is seen. Every wait is on something the page shows or a request
+// the page makes, never on a fixed time: a flow passes or fails the same way
+// on a fast machine and a slow one.
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright-core');
@@ -44,32 +46,50 @@ const assert = (condition, message) => {
   if (!condition) throw new Error(message);
 };
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 const panel = (page) => page.locator('[data-pf-rule-count]');
 const text = async (page) => (await panel(page).innerText()).replace(/\s+/g, ' ').trim();
 const value = (page) => page.locator('input[name="rule[value]"]');
 const press = (page) => page.click('button[data-pf-rule-count-button]');
 
 // What the panel shows: the server's status (counted, unavailable, ...),
-// the script's own state (pending, failed), or empty.
-const shown = (page) => panel(page).evaluate((box) => {
+// the script's own state (pending, failed), or empty. Runs in the page.
+const shownIn = (box) => {
   const status = box.querySelector('[data-pf-rule-count-status]');
   if (status) return status.getAttribute('data-pf-rule-count-status');
   const state = box.querySelector('[data-pf-rule-count-state]');
   if (state) return state.getAttribute('data-pf-rule-count-state');
   return box.textContent.trim() === '' ? 'empty' : `other: ${box.textContent.trim()}`;
-});
+};
+const shown = (page) => panel(page).evaluate(shownIn);
 
+// Waits until the panel shows `wanted`: the page is asked on every frame it
+// renders (requestAnimationFrame), not after a fixed time.
 const until = async (page, wanted, what) => {
-  const deadline = Date.now() + 10000;
-  let last = null;
-  while (Date.now() < deadline) {
-    last = await shown(page);
-    if (last === wanted) return;
-    await sleep(50);
+  try {
+    const box = "document.querySelector('[data-pf-rule-count]')";
+    await page.waitForFunction(`${box} !== null && (${shownIn})(${box}) === ${JSON.stringify(wanted)}`, null, { timeout: 10000 });
+  } catch (error) {
+    throw new Error(`${what}: the panel shows ${await shown(page)}, not ${wanted} ("${await text(page)}") [${error.message.split('\n')[0]}]`);
   }
-  throw new Error(`${what}: the panel shows ${last}, not ${wanted} ("${await text(page)}")`);
+};
+
+// Whether a request is a count request.
+const isCount = (request) => new URL(request.url()).pathname.endsWith('/rules/count');
+
+// Holds every count request until release() is called. entered resolves
+// when the page's request has reached the route (it is in flight), settled
+// when that request has ended in the page: answered or aborted.
+const holdCounts = async (page) => {
+  let release;
+  let entered;
+  let settled;
+  const held = new Promise((resolve) => { release = resolve; });
+  const reached = new Promise((resolve) => { entered = resolve; });
+  const ended = new Promise((resolve) => { settled = resolve; });
+  page.on('requestfinished', (request) => { if (isCount(request)) settled('finished'); });
+  page.on('requestfailed', (request) => { if (isCount(request)) settled('failed'); });
+  await answerCounts(page, async (route) => { entered(); await held; await route.continue().catch(() => {}); });
+  return { release, reached, ended };
 };
 
 // The count of the rule as loaded: 2 of 3.
@@ -99,18 +119,19 @@ const flows = {
     await value(page).fill('nobody');
     const now = await text(page);
     assert(!NUMBER.test(now), `after the value changed the panel still says "${now}"`);
-    await sleep(600); // the preview is fetched again meanwhile
+    // The preview is fetched again for the new value; once it shows the new
+    // value, the panel is still empty.
+    await page.locator('[data-pf-rule-preview]').filter({ hasText: 'nobody' }).waitFor({ timeout: 10000 });
     assert((await shown(page)) === 'empty', `the panel stays empty (shows ${await shown(page)}: "${await text(page)}")`);
   },
 
   // While a count runs, the number of the count before is not shown.
   async inFlight(page) {
     await counted(page);
-    let release;
-    const held = new Promise((resolve) => { release = resolve; });
-    await answerCounts(page, async (route) => { await held; await route.continue().catch(() => {}); });
+    const { release, reached } = await holdCounts(page);
     await press(page);
-    await sleep(300);
+    await reached;
+    await until(page, 'pending', 'while the count runs');
     const during = await text(page);
     assert(!NUMBER.test(during), `while the count runs the panel says "${during}"`);
     assert((await shown(page)) === 'pending', `while the count runs the panel shows ${await shown(page)}, not pending`);
@@ -144,14 +165,15 @@ const flows = {
 
   // The answer to a count asked before the value changed never fills the panel.
   async staleAnswer(page) {
-    let release;
-    const held = new Promise((resolve) => { release = resolve; });
-    await answerCounts(page, async (route) => { await held; await route.continue().catch(() => {}); });
+    const { release, reached, ended } = await holdCounts(page);
     await press(page);
-    await sleep(200);
+    await reached;
     await value(page).fill('Globex');
     release();
-    await sleep(1500);
+    // The request for Acme has ended in the page (answered, or aborted by
+    // the change); one more round trip lets its handlers run.
+    await ended;
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
     const now = await text(page);
     assert(!NUMBER.test(now), `the count asked for Acme filled the panel after the value became Globex: "${now}"`);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
