@@ -45,9 +45,12 @@ module PermissionForge
     end
 
     # Each assignment is destroyed through its callbacks (one
-    # assignment.revoked event each, sharing one correlation id). Granting
-    # sets lose the person also when locked; a locked Muting Permission Set
-    # keeps them (removing them would give access back — EditableLock).
+    # assignment.revoked event each, sharing one correlation id), all in one
+    # transaction: a failure half-way removes nothing, so no record rule is
+    # lifted while a grant stays. Granting sets lose the person also when
+    # locked, one that restricts its holders included; a locked Muting
+    # Permission Set keeps them (removing them would give access back —
+    # EditableLock.kept_by_revoke_all?).
     def remove_all
       load_removable
       sets = @removable.map(&:permission_set).uniq
@@ -55,7 +58,7 @@ module PermissionForge
       return if pf_assignment_refused?(sets, @person.id, :revoke, path)
 
       count = @removable.size
-      outcome = cache_outcome { PermissionForge::Audit.correlate { @removable.each(&:destroy!) } }
+      outcome = cache_outcome { remove_assignments(@removable) }
       redirect_to permission_forge.person_path(@person),
                   **cache_flash(outcome, { notice: :removed_all, alert: :removed_all_cache_kept }, count: count, name: person_name)
     end
@@ -126,11 +129,18 @@ module PermissionForge
     end
 
     # @removable: the assignments "Remove all access" removes; @kept: those
-    # of locked Muting Permission Sets, where removing widens access.
+    # of locked Muting Permission Sets, where removing widens access
+    # (EditableLock.kept_by_revoke_all?, not the single removal's answer).
     def load_removable
       @kept, @removable = @person_assignments.partition do |assignment|
-        pf_widening_lock(assignment.permission_set, :revoke)
+        PermissionForge::Admin::EditableLock.kept_by_revoke_all?(assignment.permission_set)
       end
+    end
+
+    # All or nothing: one correlation id and one transaction (inside the
+    # measured block, as BulkPermissionSetAssignment does).
+    def remove_assignments(assignments)
+      PermissionForge::Audit.correlate { PermissionForge::PermissionSetUser.transaction { assignments.each(&:destroy!) } }
     end
 
     def assignments_for(user_ids)

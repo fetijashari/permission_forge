@@ -13,11 +13,11 @@ Users can belong to multiple permission sets. When granting permission sets have
 | Resource CRUD (`read_access`, etc.) | TRUE wins | "Sales" denies delete + "Admin" grants delete → user **can** delete |
 | Field `read_access` / `edit_access` | TRUE wins | "Sales" hides email + "Support" shows email → user **can see** email |
 | Field `mask_access` | Decided by the rows that grant read; among them FALSE wins (unmasked = more permissive). A Hidden row never votes | "Sales" masks email + "Admin" unmasks → user sees **full** email. "Sales" masks email + "Support" hides it → **masked** |
-| Field `mask_strategy` | The first read-granting row's strategy | When all sets mask, the first such set's strategy is used |
+| Field `mask_strategy` | The first masking row's strategy; `full` when a Muting Permission Set forces the mask | When all sets mask, the first such set's strategy is used |
 | Resource action `is_permitted` | TRUE wins | "Sales" denies export + "Admin" permits → user **can** export |
 | Row-level rules | Accumulative (intersect) | Rules from **all** sets are combined and all must pass — a set with a rule narrows what another set allowed |
 
-Muting sets (`is_muting: true`) are applied **after** this granting merge and subtract access (they never add rules) — see [Muting Permission Sets](muting-permission-sets.md). Sets are merged in a deterministic order (`created_at`, then `id`), so "first mask_strategy wins" is stable across requests.
+Muting sets (`is_muting: true`) are applied **after** this granting merge and subtract access (they never add rules) — see [Muting Permission Sets](muting-permission-sets.md). Sets are merged in a deterministic order (`created_at`, then `id`), so "the first masking row's mask_strategy wins" is stable across requests.
 
 ```ruby fragment
 # Example: User with two permission sets

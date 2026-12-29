@@ -79,7 +79,7 @@ PermissionForge::ResourceAction.create!(
 2. **Grant phase** — Granting sets are merged using existing most-permissive-wins logic
 3. **Mute phase** — Muting sets subtract from the merged result
 
-Sets are merged in deterministic order (`created_at`, then `id`), so tie-breakers like "first `mask_strategy` wins" are stable across requests and database adapters.
+Sets are merged in deterministic order (`created_at`, then `id`), so tie-breakers like "the first masking row's `mask_strategy` wins" are stable across requests and database adapters.
 
 ### What Gets Muted
 
@@ -90,7 +90,7 @@ Sets are merged in deterministic order (`created_at`, then `id`), so tie-breaker
 | `view_all` / `modify_all` | Set to `false` if muting resource has it as `true` |
 | Field `read_access` / `edit_access` | `read_access` set to `false` if the muting field has it as `true`; `edit_access` set to `false` if the muting field has `read_access` **or** `edit_access` as `true` (a field nobody may read is not one they may write) |
 | Field variants (`_uuid`, `_cents` base name, etc.) | Muted alongside the base field — muting `user_id` also revokes `user_uuid`; muting `price_cents` also revokes `price` (follows the configured `field_variant_mappings`) |
-| Field `mask_access` | Set to `true` (force masking) if muting field has `mask_access: true` |
+| Field `mask_access` | Set to `true` (force masking) if muting field has `mask_access: true`, in the `full` strategy whatever strategy the granting rows chose |
 | Action `is_permitted` | Set to `false` if muting action has `is_permitted: true` |
 | Row-level rules | **Not affected** — muting sets do NOT add rules |
 

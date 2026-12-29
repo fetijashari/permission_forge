@@ -15,8 +15,9 @@ module PermissionForge
     # - grants: the sets that make the field readable, one each at its most
     #   open level, most open first and, at one level, in merge order — the
     #   first one is the entry's level and, masked, the row whose strategy
-    #   the entry took. A Hidden row grants nothing and has no say in the
-    #   mask; an implicit (virtual-field) entry credits no set.
+    #   the entry took (unless a mute forced the mask: then the full one).
+    #   A Hidden row grants nothing and has no say in the mask; an implicit
+    #   (virtual-field) entry credits no set.
     # - mutes: the muting sets that changed the entry (MUTE_EFFECTS), each at
     #   the strongest level it is credited with, the strongest first — the
     #   first one is the level the entry shows (hide → Hidden, mask → Masked,
@@ -33,10 +34,14 @@ module PermissionForge
       MUTING_ORDER = %w[hide mask no_edit].freeze
       # Whether a muting level changed the entry: (flags before muting, entry
       # after) => true. Hide took a readable field away; mask leaves it
-      # masked; no_edit took editing away and left it readable.
+      # masked, where it was not or was in another style than the full one
+      # a mute forces; no_edit took editing away and left it readable.
       MUTE_EFFECTS = {
         'hide' => ->(before, after) { before[:read_access] == true && !after[:read_access] },
-        'mask' => ->(before, after) { before[:mask_access] != true && PermissionForge::FieldLevel.effective_level(after) == 'masked' },
+        'mask' => lambda { |before, after|
+          PermissionForge::FieldLevel.effective_level(after) == 'masked' &&
+            (before[:mask_access] != true || before[:mask_strategy] != after[:mask_strategy])
+        },
         'no_edit' => ->(before, after) { before[:edit_access] == true && after[:read_access] == true && !after[:edit_access] }
       }.freeze
 

@@ -16,7 +16,9 @@ module PermissionForge
 
     before_action :set_assignment, only: %i[update destroy confirm_destroy keep]
     before_action :change_refused?, only: CHANGE_ACTIONS.keys # redirects when refused
-    # Removing a holder of a locked Muting Permission Set gives access back.
+    # Removing a holder of a locked Muting Permission Set, or of a locked
+    # granting set that restricts its holders (EditableLock.restricts_holders?),
+    # gives access back.
     before_action :removal_refused?, only: %i[confirm_destroy destroy] # redirects when refused
 
     def new
@@ -39,7 +41,8 @@ module PermissionForge
     # Change the end date (presets) or extend by 30 days. On a locked
     # Permission Set only a change that narrows access passes
     # (EditableLock.widening_lock): for a granting set an end date set or
-    # moved earlier, for a Muting Permission Set one cleared or moved later.
+    # moved earlier (none on a set that restricts its holders), for a
+    # Muting Permission Set one cleared or moved later.
     # Nothing chosen (the select's own first entry), or the end date the
     # assignment has, changes nothing and says so (SaveNotice).
     def update
@@ -56,8 +59,9 @@ module PermissionForge
     end
 
     # Removing a holder of a granting set narrows access, also on a locked
-    # set; the toast's Undo (which grants again) is offered only where that
-    # is allowed (EditableLock.widening_lock).
+    # set that restricts nothing (a locked one that does is refused by
+    # removal_refused?); the toast's Undo (which grants again) is offered
+    # only where that is allowed (EditableLock.widening_lock).
     def destroy
       name = person_name(@assignment.user)
       set_name = pf_record_name(@assignment.permission_set)
@@ -88,7 +92,8 @@ module PermissionForge
 
     # Undo for "Assign": removes the assignments just created (narrows
     # access, so also from a granting set locked since; a locked Muting
-    # Permission Set keeps its holders).
+    # Permission Set, and a locked set that restricts its holders, keep
+    # their holders).
     def undo
       assignments = undo_assignments
       return if undo_refused?(assignments)
@@ -122,7 +127,7 @@ module PermissionForge
     end
 
     def removal_refused?
-      pf_widening_refused?(pf_widening_lock(@assignment.permission_set, :revoke), return_path)
+      pf_widening_refused?(pf_widening_lock(@assignment.permission_set, :revoke, ended: @assignment.expired?), return_path)
     end
 
     def change_refused?

@@ -110,7 +110,8 @@ module PermissionForge
 
       # name => [[:grant | :mute, level, options]] for the Customer email field.
       # A muting level nil adds the Resource row only; :no_edit is the row
-      # with Edit alone (API / console).
+      # with Edit alone, :no_edit_mask the row with Edit and Mask (API /
+      # console).
       STI = 'PfStiBugTicket'.freeze
       WHY_STATES = {
         'hidden' => [[:grant, 'hidden']],
@@ -124,6 +125,7 @@ module PermissionForge
         'muted: hide' => [[:grant, 'read'], [:mute, 'hide']],
         'muted: mask' => [[:grant, 'read'], [:mute, 'mask']],
         'muted: mask on a masked field' => [[:grant, 'masked', { strategy: 'email' }], [:mute, 'mask']],
+        'muted: mask on a field masked in the full style' => [[:grant, 'masked', { strategy: 'full' }], [:mute, 'mask']],
         'muted: no edit' => [[:grant, 'edit'], %i[mute no_edit]],
         'muted: no edit on a read-only field' => [[:grant, 'read'], %i[mute no_edit]],
         'muted: the resource read' => [[:grant, 'edit'], [:mute, nil, { resource: { read_access: true } }]],
@@ -132,6 +134,8 @@ module PermissionForge
         'muted: hide on a field nobody shows' => [[:grant, 'hidden'], [:mute, 'hide']],
         'muted: mask, then hide' => [[:grant, 'edit'], [:mute, 'mask'], [:mute, 'hide']],
         'muted: no edit, then mask' => [[:grant, 'edit'], %i[mute no_edit], [:mute, 'mask']],
+        'muted: no edit and mask on a masked field' => [[:grant, 'masked', { strategy: 'email' }], %i[mute no_edit_mask]],
+        'muted: no edit and mask on an editable field' => [[:grant, 'edit'], %i[mute no_edit_mask]],
         'not configured' => [[:grant, nil]],
         # Single-table inheritance (review R4 P1-2): the subclass's field is
         # composed with its base's (ResourceChain); `on:` names the Resource
@@ -178,6 +182,7 @@ module PermissionForge
       def why_flags(kind, level)
         return if level.nil?
         return { read_access: false, edit_access: true, mask_access: false } if level == :no_edit
+        return { read_access: false, edit_access: true, mask_access: true } if level == :no_edit_mask
 
         PermissionForge::FieldLevel.flags_for(level, muting: kind == :mute)
       end
@@ -281,7 +286,7 @@ module PermissionForge
         def changed?(mute_level) # rubocop:disable Metrics/CyclomaticComplexity -- one rule per mute level
           case mute_level
           when 'hide' then @before[:read_access] && @level == 'hidden'
-          when 'mask' then LEVEL.effective_level(@before) != 'masked' && @level == 'masked'
+          when 'mask' then @level == 'masked' && (LEVEL.effective_level(@before) != 'masked' || @before[:mask_strategy] != @entry[:mask_strategy])
           when 'no_edit' then @before[:edit_access] && @level != 'hidden' && !@entry[:edit_access]
           end
         end

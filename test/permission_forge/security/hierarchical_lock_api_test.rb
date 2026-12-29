@@ -90,7 +90,8 @@ module PermissionForge
         assert_locked_out { post "#{set_path}/users/bulk", params: { user_ids: [@user.id], bulk_action: 'assign' } }
       end
 
-      test 'holders can always be revoked from a locked set (revocation narrows access)' do
+      test 'holders can be revoked from a locked set that restricts nothing (revocation narrows access)' do
+        @rule.update!(is_active: false) # an active rule keeps the holders (locked_rule_set_holders_test.rb)
         lock(@set)
         other = create_user
         create_permission_set_user(user: other, permission_set: @set)

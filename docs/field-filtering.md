@@ -79,7 +79,7 @@ Field rows decide field access. The resource's own CRUD flags do not hide or ope
 When a user holds several granting sets that have a row for the same field:
 
 - `read_access` and `edit_access`: any set that grants wins.
-- The mask is decided **only by the rows that grant read**. The field is masked when every such row masks it — one read-granting row that unmasks wins — and the strategy is that of the first such row (sets in `created_at`, `id` order, rows within a set in id order). A row that does not grant read (what the admin calls **Hidden**) never votes on the mask.
+- The mask is decided **only by the rows that grant read**. The field is masked when every such row masks it — one read-granting row that unmasks wins — in the strategy of the first masking row (sets in `created_at`, `id` order, rows within a set in id order). A row that does not mask never decides the strategy, and a mask a Muting Permission Set forces uses `full`. A row that does not grant read (what the admin calls **Hidden**) never votes on the mask.
 
 So a field that is **Masked** in one set and **Hidden** in another is readable and masked, in either set order: the Hidden row adds nothing, the Masked row decides. (Before 0.14 the Hidden row took part in the mask decision and the field came out unmasked.) Two read-granting rows, one Masked and one unmasked, give the unmasked value.
 
