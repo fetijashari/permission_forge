@@ -102,8 +102,9 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   Where `config.admin_rule_match_count` offers the rule builder's count, each stored rule of a granting Permission Set
   gets its own **Count records** control (none on a Muting Permission Set; offered on a locked set too, since a count
   changes nothing). It runs when pressed, never when the tab is drawn, without JavaScript too, through the same
-  option, lambda and service as the builder's count, and shows the same answer; a rule that is turned off is counted
-  and says it applies to nobody now. A rule that compares the current user says it depends on the person and lists
+  option, lambda and service as the builder's count, and gives its answer for every rule the save accepts (a stored
+  rule the save would refuse today is counted as the rule applier reads it, where the builder says it is not
+  complete); a rule that is turned off is counted and says it applies to nobody now. A rule that compares the current user says it depends on the person and lists
   the people who hold the set (an active assignment, within the people list, searchable); the one chosen is passed to
   `Services::RuleMatchCount` as `as:`, which changes the compared value, never the rows counted: the answer stays
   "N of M records you can read". A person who does not hold the set, or whom the people list leaves out, is not

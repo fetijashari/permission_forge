@@ -15,7 +15,8 @@
 //   - the answer to a count asked before the value changed fills the panel;
 //   - on the Rules tab (rule_count.tab), a count of one rule leaves another
 //     rule's panel waiting, or the holder picker of a rule that compares the
-//     current user does not count for the person chosen.
+//     current user does not count for the person chosen, or a press inside
+//     a panel drops the keyboard focus out of it.
 //
 //   node test/browser/rule_count_panel.spec.js --log tmp/browser/rule-count.log [--shots tmp/browser]
 //
@@ -263,6 +264,41 @@ const tabFlows = {
     await untilCard(page, 'Test Rule', 'counted', 'counted for Ana');
     const now = await cardText(page, 'Test Rule');
     assert(/Ana Krasniqi/.test(now) && NUMBER.test(now), `the count for Ana names her and says a number (got "${now}")`);
+  },
+
+  // A press inside the panel, from the keyboard, keeps the focus in the
+  // panel: the pressed control is replaced by the answer, the focus never
+  // drops to the top of the page.
+  async tabKeepsFocusInThePanel(page) {
+    const rule = card(page, 'Test Rule');
+    const focusInside = async (what) => {
+      try {
+        await rule.locator('[data-pf-rule-count]').evaluate((box) => new Promise((resolve, reject) => {
+          const started = performance.now();
+          const check = () => {
+            if (box.contains(document.activeElement)) return resolve();
+            if (performance.now() - started > 10000) return reject(new Error('timeout'));
+            return requestAnimationFrame(check);
+          };
+          check();
+        }));
+      } catch (error) {
+        const active = await page.evaluate(() => `${document.activeElement.tagName} ${document.activeElement.getAttribute('name') || ''}`);
+        throw new Error(`${what}: the focus is on ${active}, not in the panel`);
+      }
+    };
+    await rule.locator('button[data-pf-rule-count-button]').first().click();
+    await untilCard(page, 'Test Rule', 'per_person', 'Test Rule pressed');
+    await rule.locator('input[name="q"]').fill('Ana');
+    await rule.locator('[data-pf-rule-count-picker] button[name="search"]').focus();
+    await page.keyboard.press('Enter');
+    await untilCard(page, 'Test Rule', 'per_person', 'a search from the keyboard');
+    await focusInside('after Search');
+    await rule.locator('label.pf-option', { hasText: 'Ana Krasniqi' }).locator('input[name="as_user_id"]').check();
+    await rule.locator('[data-pf-rule-count-picker] button[data-pf-rule-count-button][name="count"]').focus();
+    await page.keyboard.press('Enter');
+    await untilCard(page, 'Test Rule', 'counted', 'Count for this person from the keyboard');
+    await focusInside('after Count for this person');
   }
 };
 

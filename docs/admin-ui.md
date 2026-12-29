@@ -437,8 +437,10 @@ Where the option above offers the builder's count, the Rules tab offers it too, 
 rule of a granting Permission Set has a **Count records** control. A Muting Permission Set has none (it adds no record
 rule). The control is pressed, never fired when the tab is drawn, so opening the tab reads none of your rows; without
 JavaScript it posts and a page with the rule and its count comes back, with it the rule's own panel is filled in place.
-The count is the builder's: the same option, the same lambda (handed the controller of this page and the model), the
-same service and the same answer, under the acting admin's own access. A rule that is turned off is counted as if it
+The count is the builder's: the same option, the same lambda (handed the controller of this page and the model) and
+the same service, under the acting admin's own access, so for a rule the save accepts the answer is the builder's. A
+stored rule the save would refuse today (a column that is gone, say) is counted as the rule applier reads it, often 0,
+where the builder says the rule is not complete. A rule that is turned off is counted as if it
 were on, and the panel says that it applies to nobody now. A count changes nothing, so it is offered on a locked set
 too and does not ask `admin_change_authorization`.
 
@@ -449,7 +451,8 @@ compares, never the rows counted. The answer stays "N of M records you can read"
 picked. An id that names somebody who does not hold the set, or whom the people list leaves out, is not found, the same
 answer as an id that names nobody. The rule is looked up under the Permission Set and the Resource of the address: a
 rule of another set or Resource is not found there. Each count is recorded as `admin.rule_match_counted`, the chosen
-person as its subject ([Audit log](audit-log.md)).
+person as its subject ([Audit log](audit-log.md)). The panel names the person only above a number. A press inside the
+panel (**Search**, **Count for this person**) keeps the keyboard focus in the panel.
 
 ### People in lists and pickers
 

@@ -159,9 +159,21 @@ module PermissionForge
 
         searched = count(@mine, q: 'bo', search: '1', as_user_id: @ana.id)
         assert_equal ['per_person', [@bo.id]], [status_of(searched), picked(searched)], 'a search lists, and counts nobody'
+        ['Cy', 'cy@example.com', @cy.id.to_s, '%', '_'].each do |query|
+          assert_empty picked(count(@mine, q: query, search: '1')), "a search for #{query} finds the people list's admin, who holds no set here"
+        end
 
         page = count(@mine, { as_user_id: @bo.id }, fragment: false)
         assert_includes page.text, '2 of 3 records you can read'
+      end
+
+      test 'with true and no tenant model, a rule that compares the current user is counted for the chosen holder' do
+        PermissionForge.configuration.tenant_model = nil
+        PermissionForge.configuration.admin_rule_match_count = true
+
+        assert_equal 'per_person', status_of(count(@mine))
+        assert_includes count(@mine, as_user_id: @bo.id).text, '2 of 4 records you can read'
+        assert_includes count(@mine, as_user_id: @ana.id).text, '1 of 4 records you can read'
       end
 
       test 'somebody who does not hold the set, or whom the people list leaves out, is not found, exactly as an id that names nobody' do
@@ -227,6 +239,7 @@ module PermissionForge
         @cy.regenerate_permissions
         hidden = answers.call
         assert_equal %w[unavailable field_not_readable], hidden[2][0].first(2), 'a hidden compared field: no number for a person either'
+        assert_nil count(@mine, as_user_id: @bo.id).at_css('[data-pf-rule-count-person]'), 'no "counted for" above no number'
         @rows[0].update_columns(supplier_id: @bo.id) # a value the admin no longer reads
         assert_equal hidden, answers.call
       end

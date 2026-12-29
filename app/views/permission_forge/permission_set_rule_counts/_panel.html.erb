@@ -2,7 +2,7 @@
     a note when the rule is switched off, and for a rule that compares the current user the people who hold the
     set to count for. The fragment pf_admin.js puts in the panel, and the panel of the count page.
     Locals: url, rule, count (Services::RuleMatchCount::Result), holder, people (PeopleDirectory::Page or nil), query. %>
-<% if holder %>
+<% if holder && count.counted? %>
   <p class="pf-fs-13 pf-text-2" data-pf-rule-count-person><%= t('permission_forge.permission_set_rule_counts.panel.for_person', person: pf_person(holder).name) %></p>
 <% end %>
 <%= render 'permission_forge/permission_set_rules/count', count: count %>

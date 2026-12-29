@@ -494,6 +494,17 @@
     line.append(mark, ' ', text);
     panel.replaceChildren(line);
   }
+  // A press inside the panel (the Rules tab's Search and Count for this
+  // person) loses its button when the panel is filled: the keyboard focus
+  // goes back into the panel, to the control of the same name, else to the
+  // panel itself, never to the top of the page.
+  function keepFocus(panel, name) {
+    if (panel.contains(document.activeElement)) return;
+    const control = $$('button[data-pf-rule-count-button]', panel).find(function (b) { return b.name === name; });
+    if (control) { control.focus(); return; }
+    panel.setAttribute('tabindex', '-1');
+    panel.focus();
+  }
   function clearCount(form) {
     const panel = form && $('[data-pf-rule-count]', form);
     if (!panel) return;
@@ -508,6 +519,7 @@
     if (!panel) return;
     e.preventDefault();
     const data = new FormData(form); data.set(btn.name, btn.value);
+    const inside = panel.contains(btn);
     const state = countStateOf(panel);
     if (state.request) state.request.abort();
     const request = new AbortController();
@@ -523,8 +535,13 @@
         const fragment = new DOMParser().parseFromString(html, 'text/html');
         if (/<html[\s>]/i.test(html) || !fragment.querySelector('[data-pf-rule-count-status]')) return Promise.reject('no count');
         setContent(panel, html);
+        if (inside) keepFocus(panel, btn.name);
       })
-      .catch(function () { if (seq === state.seq) countState(panel, 'failed'); })
+      .catch(function () {
+        if (seq !== state.seq) return;
+        countState(panel, 'failed');
+        if (inside) keepFocus(panel, btn.name);
+      })
       .then(function () { if (state.request === request) state.request = null; });
   });
 
