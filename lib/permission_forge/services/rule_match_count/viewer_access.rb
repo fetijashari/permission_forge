@@ -107,12 +107,12 @@ module PermissionForge
         # The joined model is read whole, the columns the join compares on
         # both sides are read as stored, and nothing else is compared.
         def link_open?(link, foreign)
-          keys = link_keys(link)
+          keys = link_keys(link, foreign)
           return false unless keys
 
           klass = link.klass
           family(klass).all? { |member| unrestricted?(member) } &&
-            columns_clear?(klass, [keys.first, link.type].compact) &&
+            columns_clear?(klass, [keys.first, link.type, *fixed_columns(link, foreign)].compact.uniq) &&
             columns_clear?(foreign, [keys.last]) && default_scope_clear?(klass)
         end
 
@@ -122,11 +122,32 @@ module PermissionForge
         # already refuses a polymorphic belongs_to, and has_scope? a
         # source_type; this is the backstop). A composite key is a list of
         # columns, not one the guard can be asked about.
-        def link_keys(link)
+        def link_keys(link, foreign)
           return if link.polymorphic? || own_scope?(link)
 
-          keys = [link.join_primary_key, link.join_foreign_key]
-          keys if keys.all?(String)
+          keys = join_columns(link, foreign)
+          keys if keys&.length == 2 && keys.all?(String)
+        end
+
+        # The columns the join compares, [its model's, the other side's].
+        # Rails 8.1 and earlier name them join_primary_key and
+        # join_foreign_key. Later versions resolve the join from the class it
+        # starts at, as pairs of columns (a key of several columns, or a
+        # query constraint, adds a pair): only a single pair is judged.
+        def join_columns(link, foreign)
+          return [link.join_primary_key, link.join_foreign_key] if link.respond_to?(:join_primary_key)
+          return unless link.respond_to?(:association_route_for_join)
+
+          pairs = link.association_route_for_join(foreign).each_match.to_a
+          pairs.first.reverse if pairs.one?
+        end
+
+        # The columns the join matches to fixed values on the joined model
+        # (a polymorphic type), where the join is resolved as a route.
+        def fixed_columns(link, foreign)
+          return [] unless !link.respond_to?(:join_primary_key) && link.respond_to?(:association_route_for_join)
+
+          link.association_route_for_join(foreign).destination_fixed_values.keys.map(&:to_s)
         end
 
         # A scope on the association, or, for a :through, on its source or
