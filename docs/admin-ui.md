@@ -431,6 +431,26 @@ returns anything but a relation of the model or nil raises `PermissionForge::Con
 the count is refused like the builder's other routes (`admin.lock_refused`); with the option off the count route is a
 missing page there too.
 
+### Counting a stored rule from the Rules tab
+
+Where the option above offers the builder's count, the Rules tab offers it too, with no option of its own: each stored
+rule of a granting Permission Set has a **Count records** control. A Muting Permission Set has none (it adds no record
+rule). The control is pressed, never fired when the tab is drawn, so opening the tab reads none of your rows; without
+JavaScript it posts and a page with the rule and its count comes back, with it the rule's own panel is filled in place.
+The count is the builder's: the same option, the same lambda (handed the controller of this page and the model), the
+same service and the same answer, under the acting admin's own access. A rule that is turned off is counted as if it
+were on, and the panel says that it applies to nobody now. A count changes nothing, so it is offered on a locked set
+too and does not ask `admin_change_authorization`.
+
+A rule that compares the current user gives "Depends on the person" and lists the people who hold the set: an active
+assignment (an ended one does not count), within `config.user_list_resolver`, searchable, a short list at a time. Pick
+one and press **Count for this person**: the person is passed to the service as `as:`, which changes the value the rule
+compares, never the rows counted. The answer stays "N of M records you can read", the acting admin's rows, whoever is
+picked. An id that names somebody who does not hold the set, or whom the people list leaves out, is not found, the same
+answer as an id that names nobody. The rule is looked up under the Permission Set and the Resource of the address: a
+rule of another set or Resource is not found there. Each count is recorded as `admin.rule_match_counted`, the chosen
+person as its subject ([Audit log](audit-log.md)).
+
 ### People in lists and pickers
 
 ```ruby fragment

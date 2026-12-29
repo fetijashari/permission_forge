@@ -650,7 +650,10 @@ that hint, so it, SQLite and other databases have the row limit only. `limit:` i
 an `as:` without an `id`, and a `scope:` that is neither a relation of the model nor a callable raise `ArgumentError`.
 
 The admin's rule builder offers the count when `config.admin_rule_match_count` is set (off by default): see
-[Admin UI](admin-ui.md#counting-the-records-a-rule-lets-through).
+[Admin UI](admin-ui.md#counting-the-records-a-rule-lets-through). The Rules tab then offers it for each stored rule of
+a granting set as well, and counts a rule that compares the current user for a person who holds the set, passed as
+`as:`: the person changes the compared value, the rows counted stay the acting admin's
+([Admin UI](admin-ui.md#counting-a-stored-rule-from-the-rules-tab)).
 
 ## Nested attributes
 

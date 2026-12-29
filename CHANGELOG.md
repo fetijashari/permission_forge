@@ -98,6 +98,26 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/rule_match_count_test.rb#a join through a key hidden on a model with a table of its own gives no number, its parent reading it -->
   <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the count event keeps no reason typed in the builder: the count saves nothing -->
   <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the count panel carries what the page says while a count runs and when one fails, in the page language -->
+- **The Rules tab counts a stored rule, and a rule that compares the current user for a person who holds the set.**
+  Where `config.admin_rule_match_count` offers the rule builder's count, each stored rule of a granting Permission Set
+  gets its own **Count records** control (none on a Muting Permission Set; offered on a locked set too, since a count
+  changes nothing). It runs when pressed, never when the tab is drawn, without JavaScript too, through the same
+  option, lambda and service as the builder's count, and shows the same answer; a rule that is turned off is counted
+  and says it applies to nobody now. A rule that compares the current user says it depends on the person and lists
+  the people who hold the set (an active assignment, within the people list, searchable); the one chosen is passed to
+  `Services::RuleMatchCount` as `as:`, which changes the compared value, never the rows counted: the answer stays
+  "N of M records you can read". A person who does not hold the set, or whom the people list leaves out, is not
+  found, the same answer as an id that names nobody. The count is recorded as `admin.rule_match_counted`, the chosen
+  person as its subject, never the rule's value
+  ([Admin UI](docs/admin-ui.md#counting-a-stored-rule-from-the-rules-tab)).
+  <!-- pin: test/permission_forge/html/rules_tab_match_count_test.rb#off by default: no control on the tab, and the route answers as a missing page -->
+  <!-- pin: test/permission_forge/html/rules_tab_match_count_test.rb#on: one control per stored rule of a granting set, none on a Muting Permission Set -->
+  <!-- pin: test/permission_forge/html/rules_tab_match_count_test.rb#the tab renders with no count query -->
+  <!-- pin: test/permission_forge/html/rules_tab_match_count_test.rb#a rule that compares the current user offers the set's holders and counts for the chosen one -->
+  <!-- pin: test/permission_forge/html/rules_tab_match_count_test.rb#somebody who does not hold the set, or whom the people list leaves out, is not found, exactly as an id that names nobody -->
+  <!-- pin: test/permission_forge/html/rules_tab_match_count_test.rb#rows and values the viewer cannot read never change the answer, with a chosen holder too -->
+  <!-- pin: test/permission_forge/html/rules_tab_match_count_test.rb#a locked set offers the count -->
+  <!-- pin: test/permission_forge/html/rules_tab_match_count_test.rb#a count is recorded as one event naming the chosen person, without the rule value, and nothing else changes -->
 - **Definitions files: the access model as one canonical JSON file.** `PermissionForge::Definitions.export` (or
   `export(sets: [uuid, ...])`) returns a `Definitions::Document` of the groups, Permission Sets, Resources, fields,
   actions, rules and custom permissions, each matched by uuid. `#to_json` is the file. It has sorted keys, null for
