@@ -12,9 +12,6 @@ module PermissionForge
 
       NEW_SET = 'b0000000-0000-4000-8000-0000000000ff'
       NEW_RESOURCE = 'c0000000-0000-4000-8000-0000000000ff'
-      # Every method of the cache store that writes or removes.
-      CACHE_WRITERS = %i[write write_permanent write_many delete delete_many expunge expunge_many clear clear_entries
-                         purge_entries].freeze
 
       setup do
         build_definitions
@@ -26,7 +23,7 @@ module PermissionForge
 
         assert_not plan.changes?
         assert_equal 12, plan.unchanged.size
-        assert_equal({ added: 0, changed: 0, unchanged: 12, absent: 0, conflict: 0 }, plan.counts)
+        assert_equal({ added: 0, changed: 0, unchanged: 12, absent: 0, removed: 0, conflict: 0 }, plan.counts)
         assert_equal %i[group set set resource resource resource field field action rule custom_permission custom_permission],
                      plan.entries.map(&:kind)
       end
@@ -51,7 +48,8 @@ module PermissionForge
                      changes[UUIDS[:sales]])
         assert_equal({ 'field_value' => %w[current_user owner], 'is_active' => [true, false] }, changes[UUIDS[:own_rule]])
         assert_equal([[:field, UUIDS[:email_field], UUIDS[:customer], 'email']],
-                     plan.absent.map { |entry| [entry.kind, entry.uuid, entry.parent_uuid, entry.name] })
+                     plan.removed.map { |entry| [entry.kind, entry.uuid, entry.parent_uuid, entry.name] })
+        assert_empty plan.absent
         assert plan.changes?
       end
 
@@ -205,25 +203,6 @@ module PermissionForge
           'field_name' => field_name, 'field_value' => 'Object', 'field_accessor_path' => nil, 'operator' => 'equal',
           'include_nulls' => false, 'is_active' => true, 'is_editable' => true
         }
-      end
-
-      def row_counts
-        connection = ActiveRecord::Base.connection
-        connection.tables.sort.to_h { |table| [table, connection.select_value("SELECT COUNT(*) FROM #{connection.quote_table_name(table)}").to_i] }
-      end
-
-      def watching_cache_writes(writes)
-        cache = PermissionForge.cache
-        CACHE_WRITERS.each do |name|
-          original = cache.method(name)
-          cache.define_singleton_method(name) do |*args, **options, &block|
-            writes << name
-            original.call(*args, **options, &block)
-          end
-        end
-        yield
-      ensure
-        CACHE_WRITERS.each { |name| cache.singleton_class.send(:remove_method, name) if cache.singleton_class.method_defined?(name, false) }
       end
 
       # Records every name looked up as a constant (the inflector,

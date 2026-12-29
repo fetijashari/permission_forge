@@ -16,6 +16,9 @@ module PermissionForge
     #
     # @api private
     class StoredRows
+      # How many ids one query names.
+      SLICE = 1000
+
       # @return [Array<Symbol>] the kinds whose table is not there (the custom permissions table before its
       #   migration): read as no rows
       attr_reader :missing
@@ -40,6 +43,52 @@ module PermissionForge
       # @return [Hash{Object => String}]
       def uuids(kind)
         (@uuids ||= {})[kind.name] ||= rows(kind).to_h { |row| [row[:id], row['uuid']] }
+      end
+
+      # The id of each row of `kind`, by uuid.
+      #
+      # @param kind [Format::Kind]
+      # @return [Hash{String => Object}]
+      def ids(kind)
+        (@ids ||= {})[kind.name] ||= rows(kind).to_h { |row| [row['uuid'], row[:id]] }
+      end
+
+      # The tenant column and the tenant read when the call began, for a new
+      # row of `model` (empty without tenancy, or for a table without the
+      # column): a tenant switched inside the call never receives a row.
+      #
+      # @param model [Class]
+      # @return [Hash{String => Object}]
+      def tenant_values(model)
+        return {} unless PermissionForge.configuration.tenant_enabled?
+
+        column = tenant_column(model)
+        column ? { column => @tenant_id } : {}
+      end
+
+      # Locks every group and every set of the tenant, by ascending id (a
+      # row lock until the transaction ends; SQLite takes none), before any
+      # row is read: an admin save under one of the sets waits for the
+      # import, and the import's plan is read from rows nobody changes
+      # meanwhile.
+      #
+      # @return [void]
+      def lock_parents!
+        [PermissionSetGroup, PermissionSet].each { |model| tenant_rows(model).order(:id).lock.ids }
+      end
+
+      # The stored records of `kind` with these ids, read in the tenant, the
+      # associations in `preload` loaded with them.
+      #
+      # @param kind [Format::Kind]
+      # @param ids [Array]
+      # @param preload [Array, Hash, Symbol] associations to load with them
+      # @return [Hash{Object => ActiveRecord::Base}] by id
+      def records(kind, ids, preload: [])
+        model = kind.model.call
+        ids.each_slice(SLICE).with_object({}) do |slice, found|
+          tenant_rows(model).where(model.primary_key => slice).preload(preload).each { |record| found[record.id] = record }
+        end
       end
 
       private

@@ -346,15 +346,6 @@ module PermissionForge
         end
       end
 
-      def in_savepoint
-        result = nil
-        ActiveRecord::Base.transaction(requires_new: true) do
-          result = yield
-          raise ActiveRecord::Rollback
-        end
-        result
-      end
-
       def queries(&)
         statements = []
         subscriber = lambda do |*, payload|

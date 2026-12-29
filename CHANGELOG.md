@@ -68,7 +68,9 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/security/definitions_parse_test.rb#an unknown format_version is refused -->
 - **`PermissionForge::Definitions.plan` is the dry run.** It compares a Document with the stored definitions by
   uuid and returns a `Definitions::Plan` with one entry per record: `:added`, `:changed` (each column as
-  `[stored, in the file]`), `:unchanged`, `:absent`, or `:conflict` for a uuid stored under another parent. It reads
+  `[stored, in the file]`), `:unchanged`, `:absent` (a group or set the file does not hold), `:removed` (a record
+  under a set or Resource the file holds, which an import removes), or `:conflict` for a uuid stored under another
+  parent. It reads
   one query per kind and writes nothing. With a tenant model, `export` and `plan` see the current tenant only (each
   of their reads names the tenant itself, read once when the call begins, so neither a caller's `unscoped` block
   nor a tenant switched inside the call changes them) and raise `Definitions::TenantRequired` without one. A uuid
@@ -86,6 +88,39 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/definitions/tenancy_test.rb#another tenant's group, set, Resource, field, action, rule and custom permission are never absent -->
   <!-- pin: test/permission_forge/definitions/tenancy_test.rb#a caller's unscoped block does not widen an export or a plan -->
   <!-- pin: test/permission_forge/definitions/plan_test.rb#the definitions code never resolves a name: no const_get, constantize, send or eval -->
+- **`PermissionForge::Definitions.import` writes a definitions file.** `import(document, dry_run: false, actor:,
+  reason:)` takes a Document or the file's text (read by `parse` first). By uuid: groups and Permission Sets in the
+  file are created or brought to the file's values; under a set the file holds, Resources, fields, actions, rules and
+  custom permissions are created, changed, and removed when the file does not hold them. A set or group the file does
+  not hold is left as it is and never deleted; who holds a set or belongs to a group is never touched; a uuid stored
+  under another parent refuses the import. `dry_run: true` is the plan, which names every removal. The write runs in
+  one transaction, under a lock on the tenant's groups and sets, through the models: validations and callbacks run, an
+  unchanged record is not saved, and a change to, under, or removing a record that is not editable refuses the whole
+  import (a file cannot unlock a record). A refusal raises `Definitions::ImportRefused` naming the record, and nothing
+  is written. Each row writes its own audit event under one correlation id, with the actor and the reason, plus one
+  `definitions.imported` event with the counts and the checksum and no value; the holders of the changed sets lose
+  their cached permissions once, after the commit, and the result carries the cache outcome. With a tenant model it
+  writes the current tenant only and is refused without one. The authorization hooks are not asked: the caller
+  decides who may import ([Definitions Files](docs/definitions.md#importing-a-file)).
+  <!-- pin: test/permission_forge/definitions/import_test.rb#export, import into an empty tenant, export again gives the same bytes -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#an import applies exactly its dry run -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#a second import writes nothing: no row, no event, no cache work -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#the dry run writes nothing -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#under a set the file holds, a row the file does not hold is removed; a set or group the file does not hold is untouched; no set or group is deleted -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#the dry run names every removal, also the rows under a Resource it removes -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#who holds a set and who belongs to a group is never touched -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#a row that exists under another parent is refused, never moved -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#all or nothing -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#an import stores nothing the models refuse -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#every row change writes the event the admin screens write, under one correlation id, with the actor and the reason; one summary event holds counts and the checksum and no value -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#the holders of every changed set lose their cached permissions once, after the commit, and the result carries one outcome -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#an unknown format_version is refused before anything is read -->
+  <!-- pin: test/permission_forge/security/definitions_import_test.rb#a change to, under, or removing a record that is not editable refuses the whole import and names it; an unchanged one passes -->
+  <!-- pin: test/permission_forge/security/definitions_import_test.rb#a file cannot unlock a record -->
+  <!-- pin: test/permission_forge/security/definitions_import_test.rb#refused without a current tenant -->
+  <!-- pin: test/permission_forge/security/definitions_import_test.rb#an import writes the current tenant only -->
+  <!-- pin: test/permission_forge/security/definitions_import_test.rb#a uuid held by another tenant is never read, changed or named, and the other tenant's rows are the same afterwards -->
+  <!-- pin: test/permission_forge/definitions/table_prefix_test.rb#with a table prefix, an import writes the prefixed tables -->
 - **`config.admin_rule_operators` chooses the operators the rule builder offers.** `nil` (the default) offers every
   operator, as before; an Array names the operators to offer (Strings or Symbols); a callable receives the controller
   and a read-only copy of the Resource, is asked once per request and answers `nil` or such an Array. The builder

@@ -282,6 +282,8 @@ mk:
         consent:
           withdrawn: "%{actor} забележа дека %{person} ја повлече согласноста; пристапот
             што зависеше од неа е отстранет."
+        definitions:
+          imported: "%{actor} увезе датотека со дефиниции."
         erasure:
           performed: "%{actor} ги избриша податоците за дозволи на %{person}."
         fallback: "%{actor}: %{event}"

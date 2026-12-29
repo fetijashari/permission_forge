@@ -12,8 +12,10 @@ module PermissionForge
     # - `:changed` — stored under the same parent with other values: `changes`
     #   names each column, `[stored, in the file]`;
     # - `:unchanged`;
-    # - `:absent` — stored, not in the file: a group or set of the tenant, or
-    #   a record under a set or Resource the file holds;
+    # - `:absent` — a group or set of the tenant the file does not hold: an
+    #   import leaves it as it is (it never deletes a group or a set);
+    # - `:removed` — stored, not in the file, under a set or Resource the file
+    #   holds (or under a Resource the import removes): an import removes it;
     # - `:conflict` — the uuid is stored under another parent (`reason`
     #   `:other_parent`): a record never moves to another set or Resource.
     #
@@ -24,14 +26,14 @@ module PermissionForge
     # @api public
     class Plan
       # Every status an entry can have, in the order entries are listed.
-      STATUSES = %i[added changed unchanged absent conflict].freeze
+      STATUSES = %i[added changed unchanged absent removed conflict].freeze
 
       # One record of a plan.
       #
       # - `kind` — `:group`, `:set`, `:resource`, `:field`, `:action`, `:rule` or `:custom_permission`;
       # - `uuid`;
       # - `status` — one of STATUSES;
-      # - `parent_uuid` — its set's or Resource's uuid (in the file; for an absent record, as stored); nil for a
+      # - `parent_uuid` — its set's or Resource's uuid (in the file; for a removed record, as stored); nil for a
       #   group or a set;
       # - `name` — its name (a custom permission's key);
       # - `changes` — `{ column => [stored, in the file] }` (frozen; empty unless changed); a set's group is the
@@ -42,8 +44,8 @@ module PermissionForge
       Entry = Data.define(:kind, :uuid, :status, :parent_uuid, :name, :changes, :reason)
 
       # @return [Array<Entry>] every entry, frozen: by kind (groups, sets, Resources, fields, actions, rules,
-      #   custom permissions), the document's records by uuid (each list under its parent), then the absent ones
-      #   by uuid
+      #   custom permissions), the document's records by uuid (each list under its parent), then the absent and
+      #   removed ones by uuid
       attr_reader :entries
 
       # @return [Array<Symbol>] the kinds this plan did not compare: `:custom_permission` while the custom
@@ -67,6 +69,12 @@ module PermissionForge
         entries.select { |entry| entry.status == status }
       end
 
+      # @api private
+      # @param kind [Symbol]
+      # @param status [Symbol]
+      # @return [Array<Entry>] the entries of that kind with that status
+      def of(kind, status) = with_status(status).select { |entry| entry.kind == kind }
+
       # @return [Array<Entry>]
       def added = with_status(:added)
 
@@ -78,6 +86,9 @@ module PermissionForge
 
       # @return [Array<Entry>]
       def absent = with_status(:absent)
+
+      # @return [Array<Entry>] what an import removes
+      def removed = with_status(:removed)
 
       # @return [Array<Entry>]
       def conflicts = with_status(:conflict)

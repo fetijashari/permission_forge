@@ -16,6 +16,9 @@ module PermissionForge
       include PermissionForge::Tenancy::TenancyTestHelper
 
       PREFIX = 'pf_defs_'
+      # The tables an import reads or writes besides the seven: who holds a
+      # set, who is in a group, and the audit events.
+      HOLDERS_AND_AUDIT = [PermissionSetUser, PermissionSetGroupUser, AuditEvent].freeze
 
       test 'with a table prefix, export and plan read the prefixed tables' do
         connection = ActiveRecord::Base.connection
@@ -36,6 +39,31 @@ module PermissionForge
             assert_equal unprefixed, Definitions.export.to_json
             assert_not Definitions.plan(Definitions.parse(unprefixed)).changes?
           end
+          assert(statements.all? { |sql| sql.include?(PREFIX) }, statements.join("\n"))
+        end
+      end
+
+      test 'with a table prefix, an import writes the prefixed tables' do
+        connection = ActiveRecord::Base.connection
+        skip 'needs DDL that rolls back with the test (MySQL commits it)' unless connection.supports_ddl_transactions?
+
+        build_definitions
+        PermissionForge.configuration.tenant_model = nil
+        no_tenant!
+        document = changed_document(Definitions.export) do |definitions|
+          set_in(definitions, UUIDS[:sales])['description'] = 'Changed'
+          resource_in(definitions, UUIDS[:customer])['actions'].clear
+        end
+        tables = (Format::KINDS.map { |kind| kind.model.call } + HOLDERS_AND_AUDIT).map(&:table_name)
+        tables.each { |table| copy_table(connection, table, "#{PREFIX}#{table}") }
+
+        with_prefix(PREFIX) do
+          statements = []
+          subscriber = ->(*, payload) { statements << payload[:sql] if payload[:sql].match?(/\A\s*(INSERT|UPDATE|DELETE)\b/i) }
+          ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') { Definitions.import(document) }
+
+          assert_not Definitions.plan(document).changes?
+          assert_equal 2, statements.size - statements.grep(/audit_events/).size, statements.join("\n")
           assert(statements.all? { |sql| sql.include?(PREFIX) }, statements.join("\n"))
         end
       end
@@ -71,8 +99,7 @@ module PermissionForge
       # sets its prefix before the models load, so only a test changes it).
       def forget_tables
         ActiveRecord::Base.connection.schema_cache.clear!
-        Format::KINDS.each do |kind|
-          model = kind.model.call
+        (Format::KINDS.map { |kind| kind.model.call } + HOLDERS_AND_AUDIT).each do |model|
           model.reset_column_information
           model.instance_variable_set(:@predicate_builder, nil)
         end

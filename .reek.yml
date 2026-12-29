@@ -156,7 +156,14 @@ detectors:
       - PermissionForge::Definitions::Parser#check_unique_name
       - PermissionForge::Definitions::Parser#reference
       - PermissionForge::Definitions::Parser#string
-      - PermissionForge::Definitions::Planner#listed_absent?
+      # The import reads the plan entry, the stored record or the list of
+      # rows it is given: what an entry says decides what is read or saved
+      - PermissionForge::Definitions::Importer#record_of
+      - PermissionForge::Definitions::Importer#stored_parent
+      - PermissionForge::Definitions::Importer#wanted_uuids
+      - PermissionForge::Definitions::ImportWriter#changed_record
+      - PermissionForge::Definitions::ImportWriter#in_rename_order
+      - PermissionForge::Definitions::ImportWriter#record_of
 
   # Tuned: Service objects with private utility methods are fine
   # Helpers are modules included into views — they don't use instance state by design
@@ -271,6 +278,8 @@ detectors:
       - PermissionForge::Admin::SettingsCatalog#self.d
       # The declaration DSL: config.custom_permission key, label:, description:, category:
       - PermissionForge::Configuration::CustomPermissionSettings#custom_permission
+      # The public signature of an import: the file, then dry_run:, actor:, reason:
+      - PermissionForge::Definitions#import
       # Finding builder: severity, code, title, detail, items: — one per report field
       - PermissionForge::Services::SecurityAuditChecks::BaseCheck#finding
       # Event registration: name, category:, runtime_group:, cache: — one per catalogue column

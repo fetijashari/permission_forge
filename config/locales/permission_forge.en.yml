@@ -280,6 +280,8 @@ en:
         consent:
           withdrawn: "%{actor} recorded that %{person} withdrew consent; the access
             that needed it was removed."
+        definitions:
+          imported: "%{actor} imported a definitions file."
         erasure:
           performed: "%{actor} erased the permission data of %{person}."
         fallback: "%{actor}: %{event}"

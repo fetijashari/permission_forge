@@ -7,19 +7,22 @@ module PermissionForge
   # a tenant, who made or changed a row, a timestamp, a field's
   # acknowledgement, who holds a set or who is in a group.
   #
-  # Read-only: `export` reads the stored definitions, `parse` reads a file,
-  # `plan` compares the two. None of them writes a row, an audit event or
-  # the permission cache.
+  # `export` reads the stored definitions, `parse` reads a file, `plan`
+  # compares the two; none of them writes a row, an audit event or the
+  # permission cache. `import` writes a file's definitions through the
+  # models, in one transaction (`dry_run: true` is the plan).
   #
-  # With a tenant model, `export` and `plan` read the current tenant's rows
-  # only, and are refused (TenantRequired) when no tenant is current.
+  # With a tenant model, `export`, `plan` and `import` read and write the
+  # current tenant's rows only, and are refused (TenantRequired) when no
+  # tenant is current.
   #
   # @example
   #   File.write('definitions.json', PermissionForge::Definitions.export.to_json)
   #
   #   document = PermissionForge::Definitions.parse(File.read('definitions.json'))
   #   plan = PermissionForge::Definitions.plan(document)
-  #   plan.counts # => { added: 3, changed: 1, unchanged: 40, absent: 0, conflict: 0 }
+  #   plan.counts # => { added: 3, changed: 1, unchanged: 40, absent: 0, removed: 0, conflict: 0 }
+  #   PermissionForge::Definitions.import(document, actor: 'deploy', reason: 'reviewed access model')
   #
   # @api public
   module Definitions
@@ -62,14 +65,68 @@ module PermissionForge
       end
     end
 
-    # Raised by `export` and `plan` while `config.tenant_model` is set and no
-    # tenant is current: a file never mixes tenants, and a plan never
-    # compares with another tenant's rows.
+    # Raised by `export`, `plan` and `import` while `config.tenant_model` is
+    # set and no tenant is current: a file never mixes tenants, a plan never
+    # compares with another tenant's rows, and an import never writes them.
     #
     # @api public
     class TenantRequired < StandardError
       def initialize(message = 'Definitions are read for one tenant: set the current tenant first')
         super
+      end
+    end
+
+    # An import `import` refused; nothing was written. `code` says why:
+    #
+    # - `:conflict` — a uuid of the file is stored under another set or Resource (a record never moves)
+    # - `:locked` — a change to, under, or removing a record that is not editable (the is_editable lock), or a set
+    #   moved into or out of a group that is not editable
+    # - `:invalid` — the model refused the record (its validations, its callbacks, or a uniqueness the database
+    #   holds); `errors` holds the model's messages
+    #
+    # The message names the record of the file (its kind, uuid and name) and, for a lock, the locked record.
+    #
+    # @api public
+    class ImportRefused < StandardError
+      # @return [Symbol] :conflict, :locked or :invalid
+      attr_reader :code
+
+      # @return [Symbol] the kind of the refused record (:group, :set, :resource, :field, :action, :rule,
+      #   :custom_permission)
+      attr_reader :kind
+
+      # @return [String] the refused record's uuid
+      attr_reader :uuid
+
+      # @return [Array<String>] the model's messages (`:invalid`); empty otherwise
+      attr_reader :errors
+
+      # @param code [Symbol]
+      # @param message [String]
+      # @param kind [Symbol]
+      # @param uuid [String]
+      # @param errors [Array<String>]
+      def initialize(code, message, kind:, uuid:, errors: [])
+        @code = code
+        @kind = kind
+        @uuid = uuid
+        @errors = errors.freeze
+        super(message)
+      end
+
+      # The refusal of the plan entry's record: `detail` says what is wrong
+      # (a sentence), or is the model's messages (an Array, `:invalid`).
+      #
+      # @api private
+      # @param entry [Plan::Entry]
+      # @param code [Symbol]
+      # @param detail [String, Array<String>]
+      # @return [ImportRefused]
+      def self.about(entry, code, detail)
+        errors = detail.is_a?(Array) ? detail : []
+        text = errors.empty? ? detail : "cannot be saved: #{errors.join('; ')}"
+        name = entry.name.is_a?(String) ? " #{Format.shown(entry.name)}" : ''
+        new(code, "The #{entry.kind} #{Format.shown(entry.uuid)}#{name} #{text}", kind: entry.kind, uuid: entry.uuid, errors: errors)
       end
     end
 
@@ -113,6 +170,42 @@ module PermissionForge
         Planner.new(document).call
       end
 
+      # Writes a file's definitions into the current tenant, by uuid: the
+      # groups and sets of the file are created or brought to the file's
+      # values; under a set the file holds, Resources, fields, actions, rules
+      # and custom permissions are created, changed, and removed when the
+      # file does not hold them. A group or set the file does not hold is
+      # left as it is, none is ever deleted, and who holds a set or belongs
+      # to a group is never touched (docs/definitions.md).
+      #
+      # Every write goes through the models, in one transaction: validations
+      # and callbacks run, each row writes its own audit event, the holders'
+      # cached permissions are invalidated after the commit, and one
+      # `definitions.imported` event holds the counts and the checksum. An
+      # unchanged row is not saved. The authorization hooks are not asked:
+      # the caller decides who may import.
+      #
+      # @param document [Document, String] a Document, or a file (read by `parse` first)
+      # @param dry_run [Boolean] true: the plan only, nothing written
+      # @param actor [Object, nil] who imports: a person (an instance of the user model), an Audit::Actor, or a
+      #   label (a system actor); nil keeps the actor already in force
+      # @param reason [String, nil] why, for the audit events
+      # @return [ImportResult]
+      # @raise [ArgumentError] `document`, `dry_run`, `actor` or `reason` of another kind
+      # @raise [InvalidDocument] the file is refused (`parse`), before anything is read
+      # @raise [TenantRequired] tenancy is on and no tenant is current
+      # @raise [ImportRefused] a conflict, a locked record, or a record the model refuses; nothing was written
+      def import(document, dry_run: false, actor: nil, reason: nil)
+        check_import_arguments(dry_run, actor, reason)
+        document = parse(document) if document.is_a?(String)
+        raise ArgumentError, "import takes a #{Document.name} or a String, not #{document.class}" unless document.is_a?(Document)
+
+        tenant_required!
+        return ImportResult.new(plan: Planner.new(document).call, applied: false, cache: Cache::Report.none) if dry_run
+
+        Importer.new(document, actor: actor, reason: reason).call
+      end
+
       # A stored value as a file holds it, typed by the format's column (a
       # boolean column a database reports as an integer is still true or
       # false): a String as UTF-8.
@@ -142,6 +235,17 @@ module PermissionForge
         text.encoding == Encoding::BINARY ? text.dup.force_encoding(Encoding::UTF_8) : text.encode(Encoding::UTF_8)
       rescue EncodingError
         text
+      end
+
+      def check_import_arguments(dry_run, actor, reason)
+        raise ArgumentError, 'dry_run: takes true or false' unless [true, false].include?(dry_run)
+        raise ArgumentError, 'reason: takes a String or nil' unless reason.nil? || reason.is_a?(String)
+        raise ArgumentError, 'actor: takes a person, an Audit::Actor, a label or nil' unless import_actor?(actor)
+      end
+
+      # nil, a label, an Audit::Actor, or a person (an instance of the user model).
+      def import_actor?(actor)
+        [NilClass, String, Audit::Actor, PermissionForge.configuration.user_model].any? { |type| actor.is_a?(type) }
       end
 
       def tenant_required!
