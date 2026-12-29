@@ -22,7 +22,9 @@ module PermissionForge
     #
     # Everything shares one correlation id, with the actor and the reason
     # (Services::Concerns::AuditedOperation). The first refusal raises
-    # ImportRefused and rolls everything back.
+    # ImportRefused and rolls everything back; so does a row removed by
+    # another write after the plan read it, a deadlock or a lock wait that
+    # ran out (`:concurrent`).
     #
     # @api private
     class Importer
@@ -34,6 +36,8 @@ module PermissionForge
       WRITES = %i[added changed removed].freeze
       # What a refused change would have done to the record.
       LOCK_VERBS = { edit: 'changed', delete: 'removed', add: 'added' }.freeze
+      # The database errors of a write that ran at the same time.
+      CONCURRENT = [ActiveRecord::TransactionRollbackError, ActiveRecord::LockWaitTimeout].freeze
       # What each kind's lock walk reads (Admin::EditableLock::PARENTS),
       # loaded with the records.
       CHAINS = {
@@ -57,14 +61,19 @@ module PermissionForge
       def call
         @applied = false
         report = Cache::Report.measure do
-          audited(actor: @actor, reason: @reason) do
-            PermissionSet.transaction(requires_new: true) { apply }
-          end
+          audited(actor: @actor, reason: @reason) { in_transaction }
         end
         ImportResult.new(plan: @plan, applied: @applied, cache: @applied ? report.outcome : report.none)
       end
 
       private
+
+      def in_transaction
+        PermissionSet.transaction(requires_new: true) { apply }
+      rescue *CONCURRENT
+        @applied = false
+        raise ImportRefused.concurrent
+      end
 
       # Plans under the locks, refuses or writes; @applied says whether
       # anything was written.
@@ -144,6 +153,20 @@ module PermissionForge
           by_id = @stored.records(kind, uuids.uniq.filter_map { |uuid| ids[uuid] }, preload: CHAINS.fetch(name))
           [name, by_id.values.index_by(&:uuid)]
         end
+        refuse_vanished!
+      end
+
+      # A record the plan read that another write removed since (a save
+      # that takes no lock on its set).
+      def refuse_vanished!
+        wanted_uuids.each do |name, uuids|
+          uuid = vanished(name, uuids)
+          next unless uuid
+
+          entry = @plan.entries.find { |candidate| candidate.kind == name && candidate.uuid == uuid }
+          raise ImportRefused.about(entry, :concurrent, 'was removed by another write while the import ran: nothing was written; ' \
+                                                        'run the import again')
+        end
       end
 
       # The uuids of the stored records #load_records reads, by kind.
@@ -152,6 +175,13 @@ module PermissionForge
           kind, uuid = entry.status == :added ? [Format.parent_name(entry.kind), entry.parent_uuid] : [entry.kind, entry.uuid]
           wanted[kind] << uuid if kind && WRITES.include?(entry.status)
         end
+      end
+
+      # The first of `uuids` the plan read as stored that #load_records did not find.
+      def vanished(name, uuids)
+        stored = @stored.ids(Format.kind(name))
+        found = @records.fetch(name)
+        uuids.find { |uuid| stored.key?(uuid) && !found.key?(uuid) }
       end
 
       def record_of(entry) = @records.fetch(entry.kind).fetch(entry.uuid)

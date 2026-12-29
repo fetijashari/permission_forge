@@ -65,6 +65,41 @@ module PermissionForge
         assert_equal [false, false, true], free
       end
 
+      test 'an import beside the deletion of a set it changes is applied or refused as concurrent, never a raw database error' do
+        Definitions.import(@document)
+        set = PermissionSet.find_by!(uuid: SET)
+        hold = Queue.new
+        tenant = @tenant
+        deleting = Thread.new do
+          ActsAsTenant.test_tenant = tenant
+          first = Concurrent::AtomicBoolean.new(true)
+          subscriber = ->(*, payload) { hold.pop if Thread.current[:deleter] && payload[:sql].match?(/\A\s*DELETE/i) && first.make_false }
+          Thread.current[:deleter] = true
+          ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') { PermissionSet.find(set.id).destroy! }
+          :deleted
+        rescue StandardError => e
+          e.class.name
+        ensure
+          ActiveRecord::Base.connection_handler.clear_active_connections!
+        end
+        sleep 0.01 until hold.num_waiting.positive?
+        importing = Thread.new do
+          ActsAsTenant.test_tenant = tenant
+          Definitions.import(document_with(label: 'Changed')).applied? ? :applied : :nothing
+        rescue ImportRefused => e
+          e.code
+        rescue StandardError => e
+          "#{e.class.name}: #{e.message}"
+        ensure
+          ActiveRecord::Base.connection_handler.clear_active_connections!
+        end
+        importing.join(1.0)
+        hold << :go
+
+        assert_includes %i[applied concurrent], importing.value
+        deleting.value
+      end
+
       private
 
       def document_with(label:)

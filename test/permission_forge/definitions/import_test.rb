@@ -309,6 +309,43 @@ module PermissionForge
         assert_equal '10.0.0.0/8,192.168.1.0/24', entry.changes['allowed_ips'].last
       end
 
+      test 'a row removed by another change between the plan and the write refuses the import as concurrent' do
+        document = changed_document(@document) do |definitions|
+          resource_in(definitions, UUIDS[:customer])['fields'].find { |field| field['uuid'] == UUIDS[:name_field] }['label'] = 'X'
+        end
+        victim = ResourceField.find_by!(uuid: UUIDS[:name_field])
+        records = StoredRows.instance_method(:records)
+        replace_method(StoredRows, :records) do |kind, ids, **options|
+          victim.destroy! if kind.name == :field && !victim.destroyed?
+          records.bind_call(self, kind, ids, **options)
+        end
+
+        error = assert_raises(ImportRefused) { in_savepoint { Definitions.import(document) } }
+
+        assert_equal [:concurrent, :field, UUIDS[:name_field]], [error.code, error.kind, error.uuid]
+      ensure
+        replace_method(StoredRows, :records, records) if records
+      end
+
+      test 'a deadlock or a lock wait that runs out refuses the import as concurrent, and nothing is written' do
+        document = changed_document(@document) { |definitions| set_in(definitions, UUIDS[:sales])['description'] = 'Changed' }
+        call = ImportWriter.instance_method(:call)
+        [ActiveRecord::Deadlocked, ActiveRecord::LockWaitTimeout].each do |failure|
+          before = row_counts
+          replace_method(ImportWriter, :call) do
+            call.bind_call(self)
+            raise failure, 'from the database'
+          end
+
+          error = assert_raises(ImportRefused) { Definitions.import(document) }
+
+          assert_equal [:concurrent, nil, nil], [error.code, error.kind, error.uuid]
+          assert_equal before, row_counts
+        end
+      ensure
+        replace_method(ImportWriter, :call, call) if call
+      end
+
       test 'a field the import shows in the clear again is not acknowledged' do
         field = ResourceField.find_by!(uuid: UUIDS[:email_field])
         field.update!(sensitive_acknowledged_at: Time.current)

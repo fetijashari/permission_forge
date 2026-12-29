@@ -83,19 +83,22 @@ module PermissionForge
     #   moved into or out of a group that is not editable
     # - `:invalid` — the model refused the record (its validations, its callbacks, or a uniqueness the database
     #   holds); `errors` holds the model's messages
+    # - `:concurrent` — another write ran at the same time: a row the plan read was removed meanwhile, or the
+    #   database ended the transaction (a deadlock, a lock wait that ran out). Run the import again.
     #
-    # The message names the record of the file (its kind, uuid and name) and, for a lock, the locked record.
+    # The message names the record of the file (its kind, uuid and name) and, for a lock, the locked record. A
+    # deadlock or a lock wait names no record: `kind` and `uuid` are nil.
     #
     # @api public
     class ImportRefused < StandardError
-      # @return [Symbol] :conflict, :locked or :invalid
+      # @return [Symbol] :conflict, :locked, :invalid or :concurrent
       attr_reader :code
 
-      # @return [Symbol] the kind of the refused record (:group, :set, :resource, :field, :action, :rule,
-      #   :custom_permission)
+      # @return [Symbol, nil] the kind of the refused record (:group, :set, :resource, :field, :action, :rule,
+      #   :custom_permission); nil when no record is refused
       attr_reader :kind
 
-      # @return [String] the refused record's uuid
+      # @return [String, nil] the refused record's uuid
       attr_reader :uuid
 
       # @return [Array<String>] the model's messages (`:invalid`); empty otherwise
@@ -103,8 +106,8 @@ module PermissionForge
 
       # @param code [Symbol]
       # @param message [String]
-      # @param kind [Symbol]
-      # @param uuid [String]
+      # @param kind [Symbol, nil]
+      # @param uuid [String, nil]
       # @param errors [Array<String>]
       def initialize(code, message, kind:, uuid:, errors: [])
         @code = code
@@ -127,6 +130,16 @@ module PermissionForge
         text = errors.empty? ? detail : "cannot be saved: #{errors.join('; ')}"
         name = entry.name.is_a?(String) ? " #{Format.shown(entry.name)}" : ''
         new(code, "The #{entry.kind} #{Format.shown(entry.uuid)}#{name} #{text}", kind: entry.kind, uuid: entry.uuid, errors: errors)
+      end
+
+      # The refusal of an import the database stopped (a deadlock, a lock
+      # wait that ran out): no record of the file is wrong.
+      #
+      # @api private
+      # @return [ImportRefused]
+      def self.concurrent
+        new(:concurrent, 'Another write to the definitions ran at the same time and the database stopped the import: ' \
+                         'nothing was written. Run the import again.', kind: nil, uuid: nil)
       end
     end
 
@@ -195,7 +208,8 @@ module PermissionForge
       # @raise [ArgumentError] `document`, `dry_run`, `actor` or `reason` of another kind
       # @raise [InvalidDocument] the file is refused (`parse`), before anything is read
       # @raise [TenantRequired] tenancy is on and no tenant is current
-      # @raise [ImportRefused] a conflict, a locked record, or a record the model refuses; nothing was written
+      # @raise [ImportRefused] a conflict, a locked record, a record the model refuses, or a write that ran at the
+      #   same time; nothing was written
       def import(document, dry_run: false, actor: nil, reason: nil)
         check_import_arguments(dry_run, actor, reason)
         document = parse(document) if document.is_a?(String)
