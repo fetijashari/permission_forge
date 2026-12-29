@@ -291,10 +291,10 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   what a removal does are unchanged ([Admin UI](docs/admin-ui.md#changes-apply-immediately)).
   <!-- pin: test/permission_forge/html/remove_confirmation_lifted_rules_test.rb#removing a granting set with a rule in effect names the rule and its records -->
   <!-- pin: test/permission_forge/html/remove_confirmation_lifted_rules_test.rb#nothing extra without such a rule: no rule, an inactive rule, a rule on an inactive Resource, a Muting Permission Set, an inactive set -->
-  <!-- pin: test/permission_forge/html/lifted_rules_attack_test.rb#a Muting Permission Set that stores an active rule on an active Resource names nothing -->
-  <!-- pin: test/permission_forge/html/lifted_rules_attack_test.rb#an ended assignment of a locked set with a rule reaches the confirmation, which names no lifted rule -->
-  <!-- pin: test/permission_forge/html/lifted_rules_attack_test.rb#an ended assignment of an unlocked set with a rule names no lifted rule (it applies nothing now) -->
-  <!-- pin: test/permission_forge/html/lifted_rules_attack_test.rb#the list is the lock's own relation (a second reading, however spelled, is caught) -->
+  <!-- pin: test/permission_forge/html/lifted_rules_boundaries_test.rb#a Muting Permission Set that stores an active rule on an active Resource names nothing -->
+  <!-- pin: test/permission_forge/html/lifted_rules_boundaries_test.rb#an ended assignment of a locked set with a rule reaches the confirmation, which names no lifted rule -->
+  <!-- pin: test/permission_forge/html/lifted_rules_boundaries_test.rb#an ended assignment of an unlocked set with a rule names no lifted rule (it applies nothing now) -->
+  <!-- pin: test/permission_forge/html/lifted_rules_boundaries_test.rb#the list is the lock's own relation (a second reading, however spelled, is caught) -->
   <!-- pin: test/permission_forge/html/remove_confirmation_lifted_rules_test.rb#the bulk revoke confirmation names the same rules once, whatever the number of people -->
   <!-- pin: test/permission_forge/html/remove_confirmation_lifted_rules_test.rb#Remove all access says nothing about rules -->
   <!-- pin: test/support/decision_parity/lifted_rules.rb#the confirmation lists a rule exactly when the lock reads the set as restricting its holders -->

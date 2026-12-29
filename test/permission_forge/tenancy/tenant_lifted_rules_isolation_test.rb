@@ -7,7 +7,7 @@ module PermissionForge
   module Tenancy
     # The lifted-rules list on the Remove and bulk revoke confirmations across
     # tenants: a tenant's pages name that tenant's rules only.
-    class LiftedRulesTenantAttackTest < ActionDispatch::IntegrationTest
+    class TenantLiftedRulesIsolationTest < ActionDispatch::IntegrationTest
       include TenancyTestHelper
 
       ROOT = '/permission_forge'

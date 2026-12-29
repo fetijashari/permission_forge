@@ -178,7 +178,7 @@ module PermissionForge
       end
 
       # A locked set with such a rule reaches the confirmation only for an
-      # ended assignment (no change: no rule is named, lifted_rules_attack_test);
+      # ended assignment (no change: no rule is named, lifted_rules_boundaries_test);
       # for a running one the lock refuses the removal with its own message.
       test 'a locked set with a rule refuses the confirmation with the lock\'s message' do
         create_permission_set_rule(permission_set: @set, resource: @resource)

@@ -5,11 +5,11 @@ require_relative '../sti_models'
 
 module PermissionForge
   module Html
-    # The lifted-rules list on the Remove and bulk revoke confirmations, under
-    # attack: an ended assignment, a Muting Permission Set that stores a rule,
-    # hostile names, rule values, query cost, and a second reading of the rules
-    # however it is spelled.
-    class LiftedRulesAttackTest < AdminTestCase
+    # The boundaries of the lifted-rules list on the Remove and bulk revoke
+    # confirmations: an ended assignment, a Muting Permission Set that stores a
+    # rule, names and labels that hold markup, rule values, query cost, and the
+    # list read only through the lock's relation.
+    class LiftedRulesBoundariesTest < AdminTestCase
       LIFTED = '[data-pf-lifted-rules]'
 
       def remove_path(assignment = @assignment) = pf("/assignments/#{assignment.id}/remove")
