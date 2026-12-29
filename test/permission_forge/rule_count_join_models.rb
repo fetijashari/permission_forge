@@ -30,7 +30,7 @@ require_relative 'sti_models'
 #   joined side), and PfCountVersion's :pages, joined on two columns;
 # - default scopes of joined models with a clause an association join
 #   leaves out: a limit (PfCountLimitNote, :limit_notes), an offset, a group,
-#   a having, a FROM of their own; and two it may keep, `distinct` and
+#   a having (also alone), a FROM or a WITH of their own; and two it may keep, `distinct` and
 #   `select` (PfCountDistinctNote, PfCountSelectNote); and selects written
 #   in SQL that fold rows (PF_COUNT_SQL_SELECT_NOTES: `DISTINCT ...`, an
 #   aggregate, on PostgreSQL `DISTINCT ON`), joined and counted on their own;
@@ -170,10 +170,13 @@ PF_COUNT_SHAPED_NOTES = {
   'offset' => -> { offset(1) },
   'group' => -> { group(:id) },
   'having' => -> { group(:id).having('COUNT(*) > 5') },
+  'having_alone' => -> { having('1 = 1') },
   'from' => -> { from("(SELECT * FROM pf_count_notes WHERE status = 'closed') pf_count_notes") },
   'distinct' => -> { distinct },
   'select' => -> { select(:id, :pf_count_doc_id) }
-}.freeze
+}.merge(
+  ActiveRecord::Relation.method_defined?(:with) ? { 'with' => -> { with(pf_open_notes: PfCountListNote.unscoped.where(status: 'open')) } } : {}
+).freeze
 PF_COUNT_SHAPED_NOTES.each do |shape, body|
   Object.const_set("PfCount#{shape.camelize}Note", Class.new(ApplicationRecord) do
     self.table_name = 'pf_count_notes'

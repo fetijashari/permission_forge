@@ -148,10 +148,11 @@ module PermissionForge
       end
 
       # An association join takes a joined model's default scope's conditions
-      # and joins only: with a limit, an offset, a group, a having or a FROM
-      # of its own, the join would compare rows the joined model does not
-      # read. `distinct` and `select` choose no other rows.
-      test "a joined model's default scope with a limit, an offset, a group, a having or a FROM gives no number" do
+      # and joins only: with a limit, an offset, a group, a having (alone
+      # too), a FROM or a WITH of its own, the join would compare rows the
+      # joined model does not read. `distinct` and `select` choose no other
+      # rows.
+      test "a joined model's default scope with a limit, an offset, a group, a having, a FROM or a WITH gives no number" do
         doc = grant('PfCountDoc', clear: %w[id title])
         PF_COUNT_SHAPED_NOTES.each_key { |shape| grant("PfCount#{shape.camelize}Note", clear: %w[id pf_count_doc_id status]) }
         docs = Array.new(3) { |index| PfCountDoc.create!(title: "Doc #{index}") }
@@ -160,8 +161,9 @@ module PermissionForge
         PfCountListNote.unscoped.create!(pf_count_doc_id: docs[1].id, status: 'open')
 
         answers = PF_COUNT_SHAPED_NOTES.keys.to_h { |shape| [shape, numbers(count(joined(doc, "#{shape}_notes")))] }
-        assert_equal({ 'limit' => NOT_READ, 'offset' => NOT_READ, 'group' => NOT_READ, 'having' => NOT_READ, 'from' => NOT_READ,
-                       'distinct' => [:counted, 2, 3, nil], 'select' => [:counted, 2, 3, nil] }, answers)
+        refused = PF_COUNT_SHAPED_NOTES.keys - %w[distinct select]
+        assert_equal(refused.index_with { NOT_READ }.merge('distinct' => [:counted, 2, 3, nil], 'select' => [:counted, 2, 3, nil]), answers)
+        assert_includes refused, 'with' if ActiveRecord::Relation.method_defined?(:with)
       end
 
       # A select written in SQL (`DISTINCT ...`, an aggregate, `DISTINCT ON`)
