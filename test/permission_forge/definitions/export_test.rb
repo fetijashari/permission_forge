@@ -249,14 +249,7 @@ module PermissionForge
       end
 
       test 'an export larger than parse reads is refused, never written, and the message points to export(sets:)' do
-        skip 'this database limits the column itself' if SchemaRead.column(PermissionSetGroup, 'description').limit
-        tenant = PermissionSetGroup.find_by!(uuid: UUIDS[:group]).account_id
-        now = Time.current
-        rows = Array.new((Format::MAX_BYTES / Format::MAX_STRING) + 1) do |index|
-          { uuid: format('a1000000-0000-4000-8000-%012d', index), name: "Group #{index}", description: 'd' * Format::MAX_STRING,
-            is_active: true, is_editable: true, account_id: tenant, created_at: now, updated_at: now }
-        end
-        rows.each_slice(100) { |slice| PermissionSetGroup.unscoped.insert_all(slice) }
+        store_groups_past_the_cap
 
         error = assert_raises(InvalidDocument) { Definitions.export }
         assert_equal :too_large, error.code
@@ -264,6 +257,24 @@ module PermissionForge
         assert_includes error.message, Format::MAX_BYTES.to_s
         assert_includes error.message, 'export(sets:)'
         assert_equal([UUIDS[:lockdown]], Definitions.export(sets: [UUIDS[:lockdown]]).sets.map { |set| set['uuid'] })
+      end
+
+      # A host may set Regexp.timeout (Rails apps do). No regexp runs over a
+      # whole file, so the size cap answers, not a Regexp::TimeoutError.
+      test 'with a tiny Regexp.timeout, an export past the cap is still refused for its size' do
+        store_groups_past_the_cap
+        separators = "#{'d' * Format::MAX_BYTES}#{0x2028.chr(Encoding::UTF_8)}#{0x2029.chr(Encoding::UTF_8)}"
+        timeout = Regexp.timeout
+        Regexp.timeout = 0.000001
+
+        error = assert_raises(InvalidDocument) { Definitions.export }
+        canonical = Document.canonical([separators])
+        Regexp.timeout = timeout
+
+        assert_equal :too_large, error.code
+        assert canonical.end_with?('\\u2028\\u2029"]'), canonical[-20..]
+      ensure
+        Regexp.timeout = timeout
       end
 
       test 'a stored value that is not UTF-8, or NULL where a file never is, is refused by export, never written' do
@@ -294,6 +305,19 @@ module PermissionForge
       end
 
       private
+
+      # Groups whose file is past the size cap parse reads (skipped where
+      # the database limits the description column itself).
+      def store_groups_past_the_cap
+        skip 'this database limits the column itself' if SchemaRead.column(PermissionSetGroup, 'description').limit
+        tenant = PermissionSetGroup.find_by!(uuid: UUIDS[:group]).account_id
+        now = Time.current
+        rows = Array.new((Format::MAX_BYTES / Format::MAX_STRING) + 1) do |index|
+          { uuid: format('a1000000-0000-4000-8000-%012d', index), name: "Group #{index}", description: 'd' * Format::MAX_STRING,
+            is_active: true, is_editable: true, account_id: tenant, created_at: now, updated_at: now }
+        end
+        rows.each_slice(100) { |slice| PermissionSetGroup.unscoped.insert_all(slice) }
+      end
 
       def unplaced(kind, columns) = columns - kind.column_names - Format.left_out(kind)
 

@@ -34,8 +34,11 @@ module PermissionForge
     #
     # @api public
     class Document
-      # The two characters JSON generators write differently.
-      SEPARATORS = /[\u2028\u2029]/
+      # The two characters JSON generators write differently, and the escape
+      # a file always holds for each. Replaced as Strings, never through a
+      # regexp: no regexp runs over a whole file, so a host's Regexp.timeout
+      # never answers before the size cap.
+      SEPARATORS = { "\u2028" => '\u2028', "\u2029" => '\u2029' }.freeze
 
       # @return [Hash{String => Array<Hash>}] the definitions, frozen: `groups` and `sets`
       attr_reader :definitions
@@ -99,8 +102,8 @@ module PermissionForge
         # @param value [Object]
         # @return [String]
         def canonical(value)
-          JSON.generate(sorted(value), ascii_only: false, script_safe: false, allow_nan: false)
-              .gsub(SEPARATORS) { |char| format('\u%04X', char.ord) }
+          json = JSON.generate(sorted(value), ascii_only: false, script_safe: false, allow_nan: false)
+          SEPARATORS.reduce(json) { |text, (char, escape)| text.include?(char) ? text.gsub(char, escape) : text }
         end
 
         # The value with the records of every list (Hashes with a `uuid`)
