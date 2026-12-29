@@ -1,0 +1,10 @@
+<%# The record rules a removal lifts (Admin::LiftedRules), on the Remove and bulk revoke confirmations: nothing when there are none. %>
+<% if rules.any? %>
+  <div class="pf-stack" data-pf-lifted-rules>
+    <p class="pf-text-2"><%= lead %></p>
+    <ul class="pf-confirm__list">
+      <% rules.each do |rule| %><li><%= t('permission_forge.shared.lifted_rules.rule', rule: pf_record_name(rule), resource: pf_resource_label(rule.resource)) %></li><% end %>
+    </ul>
+    <p class="pf-text-2"><%= effect %></p>
+  </div>
+<% end %>

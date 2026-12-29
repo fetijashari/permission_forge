@@ -43,8 +43,11 @@ module PermissionForge
                                 count: result[:assigned], set: pf_record_name(@permission_set))
     end
 
+    # The people, and the record rules the removal lifts (Admin::LiftedRules:
+    # judged on the set, read once whatever the number of people).
     def confirm_revoke
       @people = selected_people
+      @lifted_rules = PermissionForge::Admin::LiftedRules.for(@permission_set)
     end
 
     def revoke

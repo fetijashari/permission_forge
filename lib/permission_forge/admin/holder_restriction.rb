@@ -59,6 +59,10 @@ module PermissionForge
     # engine skips them), and so do the set's own active flag and activation
     # conditions, and the Muting sets' flags, rows, conditions and holders.
     #
+    # .restricting_rules names the record rules of the first case: the ones
+    # leaving the set lifts (Admin::LiftedRules lists them on the Remove and
+    # bulk revoke confirmations), read with the same scopes as the lock.
+    #
     # Three statements at most, all tied to the set's Resources: an EXISTS
     # for the rules, the hiding or masking rows and (strategy not :block)
     # the Muting sets' names; then, only when it finds none, the set's
@@ -92,14 +96,35 @@ module PermissionForge
       # @param permission_set [PermissionForge::PermissionSet]
       # @return [ActiveRecord::Relation<PermissionForge::Resource>]
       def restricting_resources(permission_set)
-        resources = permission_set.resources.active
+        resources = active_resources(permission_set)
         restricting = resources.where(rules_exist).or(resources.where(of_the_resource(restricting_fields).arel.exists))
         reads_unconfigured_fields? ? restricting.or(resources.where(name: muting_resources.select(:name))) : restricting
       end
 
+      # The record rules the set applies to its holders: the active rules of
+      # its active Resources, whatever a Resource's View All (the rule case
+      # of .restricts?; the lock asks whether one exists through .rules_exist,
+      # over the same two scopes). Leaving the set lifts them.
+      #
+      # @param permission_set [PermissionForge::PermissionSet] a granting set
+      # @return [ActiveRecord::Relation<PermissionForge::PermissionSetRule>]
+      def restricting_rules(permission_set)
+        active_rules.where(resource_id: active_resources(permission_set).select(:id))
+      end
+
+      # The set's Resources the engine reads: the active ones.
+      def active_resources(permission_set)
+        permission_set.resources.active
+      end
+
+      # The rules the engine applies: the active ones.
+      def active_rules
+        PermissionForge::PermissionSetRule.active
+      end
+
       # An active rule of the Resource of the query it is a subselect of.
       def rules_exist
-        of_the_resource(PermissionForge::PermissionSetRule.active).arel.exists
+        of_the_resource(active_rules).arel.exists
       end
 
       # The active Resources of the Muting Permission Sets (their flags,
@@ -170,7 +195,7 @@ module PermissionForge
       #
       # @return [Hash{String => Array(Hash{Symbol => Boolean}, Array<String>)}]
       def resources_with_read_only_rows(permission_set)
-        rows = permission_set.resources.active.joins(read_only_join).pluck(*plucked_columns)
+        rows = active_resources(permission_set).joins(read_only_join).pluck(*plucked_columns)
         rows.group_by(&:first).transform_values { |of_resource| [flags_of(of_resource.first), of_resource.filter_map(&:last)] }
       end
 
@@ -257,7 +282,8 @@ module PermissionForge
         variants = PermissionForge::FieldVariants.new(resource_name).call(field)
         variants.any? && variants.intersect?(PermissionForge::VirtualFields.extra_names(model))
       end
-      private_class_method :rules_exist, :muting_resources, :reads_unconfigured_fields?, :muted_through?, :names_a_mute_acts_through,
+      private_class_method :active_resources, :active_rules, :rules_exist, :muting_resources, :reads_unconfigured_fields?, :muted_through?,
+                           :names_a_mute_acts_through,
                            :of_the_resource, :resources_with_read_only_rows, :plucked_columns, :read_only_join, :flags_of,
                            :restricted_by_model?, :narrows_through_table?, :subclass?, :shares_table?, :narrows_chain?,
                            :read_only_opens?, :open_without_row?
