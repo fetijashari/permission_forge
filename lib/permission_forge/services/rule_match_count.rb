@@ -59,9 +59,10 @@ module PermissionForge
     # it returns the relation to count in, or nil for none
     # (`not_counted_here`). A `scope:` with a limit, an offset, a group, a
     # having, a distinct, a lock, a FROM or a WITH of its own (or a model
-    # whose default scope has one) is `scope_not_plain`: its rows are not
-    # one set both counts can share. A rule whose path cannot be followed
-    # gives no number (`field_not_readable`: there is no column to compare).
+    # whose default scope has one, or a select written in SQL) is
+    # `scope_not_plain`: its rows are not one set both counts can share. A
+    # rule whose path cannot be followed gives no number
+    # (`field_not_readable`: there is no column to compare).
     # Any other rule the applier cannot read (an unknown join type, a value
     # the column cannot hold) matches nothing and counts 0, without an error.
     #
@@ -300,9 +301,12 @@ module PermissionForge
         rows
       end
 
-      # Rows that are not one plain set of the model's rows.
+      # Rows that are not one plain set of the model's rows, or a model whose
+      # default scope selects in SQL (it may fold the rows the model reads;
+      # a scope's own select only bounds, the count selects the key alone).
       def shaped?(rows)
-        rows.limit_value || rows.offset_value || rows.distinct_value || rows.lock_value || grouped?(rows) || own_source?(rows)
+        rows.limit_value || rows.offset_value || rows.distinct_value || rows.lock_value || grouped?(rows) || own_source?(rows) ||
+          !ViewerAccess.plain_select?(model, model.default_scoped)
       end
 
       def grouped?(rows) = rows.group_values.any? || !rows.having_clause.empty?

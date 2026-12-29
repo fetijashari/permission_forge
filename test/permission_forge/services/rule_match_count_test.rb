@@ -407,6 +407,26 @@ module PermissionForge
         assert_equal [:counted, 1, 2, nil], answer(RuleMatchCount.call(rule: probe, viewer: @viewer)), 'under rules of the viewer'
       end
 
+      # A select written in SQL can fold the rows the conditions let through:
+      # the rows counted would not be the rows the model reads.
+      test 'a default scope with a select written in SQL gives no number; a select of column names is counted' do
+        PermissionForge.configuration.tenant_model = nil
+        [%w[open 1], %w[closed 1], %w[open 2], %w[open 3]].each do |status, doc|
+          PfCountListNote.unscoped.create!(status: status, pf_count_doc_id: doc)
+        end
+        answers = PF_COUNT_SQL_SELECT_NOTES.keys.to_h do |shape|
+          note = grant("PfCount#{shape.camelize}Note", 'id', 'status', 'pf_count_doc_id')
+          [shape, answer(RuleMatchCount.call(rule: rule_on(note, field_name: 'status', field_value: 'open'), viewer: @viewer))]
+        end
+        assert_equal(PF_COUNT_SQL_SELECT_NOTES.keys.index_with { [:unavailable, nil, nil, :scope_not_plain] }, answers)
+
+        named = RuleMatchCount.call(rule: rule, viewer: @viewer, scope: PfStiTicket.select(:id, :status))
+        assert_equal [:counted, 2, 3, nil], answer(named), 'a scope that selects column names'
+        lean = grant('PfCountLeanNote', 'status', 'pf_count_doc_id')
+        lean_rule = rule_on(lean, field_name: 'status', field_value: 'open')
+        assert_equal [:counted, 3, 4, nil], answer(RuleMatchCount.call(rule: lean_rule, viewer: @viewer)), 'a default scope that selects column names'
+      end
+
       # The scope bounds the rule's model; the join reads the joined models'
       # rows wherever they are (another tenant's, for one).
       test 'a join rule gives no number in a scope, whatever the joined rows; a filter rule is counted in it' do

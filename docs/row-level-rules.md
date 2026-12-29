@@ -593,8 +593,9 @@ stricter than the read paths, whatever `nil_user_strategy` and `no_read_access_s
 - tenancy is on (`tenant_model`) and `scope:` is missing or no tenant is current (`tenant_missing`): the gem scopes its
   own tables by tenant, not your models. The service cannot tell whether `scope:` holds only the current tenant's rows:
   the relation you pass bounds the rule's model, and is yours to get right;
-- `scope:`, or the model's default scope, has a limit, an offset, a group, a having, a distinct, a lock, or a FROM or a
-  WITH of its own (`scope_not_plain`): its rows would not be one set that both numbers are of;
+- `scope:`, or the model's default scope, has a limit, an offset, a group, a having, a distinct, a lock, a FROM or a
+  WITH of its own, or the default scope has a select written in SQL (`DISTINCT ON (...)`, an aggregate; a select of
+  column names is counted) (`scope_not_plain`): its rows would not be one set that both numbers are of;
 - the viewer's entries along the model's Resource chain do not grant Read, on the model or on a loaded single-table
   subclass of it (`not_readable`);
 - the rule uses an operator that is not built in, or a built-in one whose strategy your application replaced in
@@ -614,8 +615,8 @@ stricter than the read paths, whatever `nil_user_strategy` and `no_read_access_s
   table of its own); an association with a scope of its own, or a `:through` whose source or through association has one
   (or a `source_type`); a default scope of a joined model that does more than match such columns to values
   (`where(column: value)` or a list of values; not a join, a condition written in SQL, `or` or `not`), that has a limit,
-  an offset, a group, a having or a FROM or WITH of its own (an association join leaves those out, so it would compare
-  rows the joined model does not read), or that raises when it is built; a `has_and_belongs_to_many` path, which Rails
+  an offset, a group, a having, a FROM or WITH of its own or a select written in SQL (an association join leaves those
+  out, so it would compare rows the joined model does not read), or that raises when it is built; a `has_and_belongs_to_many` path, which Rails
   joins through a class of its own making (`HABTM_<Association>`), not a model your Permission Sets give access to (a
   `has_many :through` with a join model of your own can be counted); or a link that cannot be judged (a composite or
   polymorphic key). A joined single-table subclass is found by its type column, which the join compares too: it is

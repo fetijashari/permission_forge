@@ -164,6 +164,21 @@ module PermissionForge
                        'distinct' => [:counted, 2, 3, nil], 'select' => [:counted, 2, 3, nil] }, answers)
       end
 
+      # A select written in SQL (`DISTINCT ...`, an aggregate, `DISTINCT ON`)
+      # can fold the joined model's rows; an association join leaves it out.
+      test "a joined model's default scope with a select written in SQL gives no number; a select of column names is counted" do
+        doc = grant('PfCountDoc', clear: %w[id title])
+        shapes = PF_COUNT_SQL_SELECT_NOTES.keys + ['select']
+        shapes.each { |shape| grant("PfCount#{shape.camelize}Note", clear: %w[id pf_count_doc_id status]) }
+        docs = Array.new(3) { |index| PfCountDoc.create!(title: "Doc #{index}") }
+        PfCountListNote.unscoped.create!(pf_count_doc_id: docs[0].id, status: 'open')
+        PfCountListNote.unscoped.create!(pf_count_doc_id: docs[1].id, status: 'closed')
+        PfCountListNote.unscoped.create!(pf_count_doc_id: docs[1].id, status: 'open')
+
+        answers = shapes.to_h { |shape| [shape, numbers(count(joined(doc, "#{shape}_notes")))] }
+        assert_equal(PF_COUNT_SQL_SELECT_NOTES.keys.index_with { NOT_READ }.merge('select' => [:counted, 2, 3, nil]), answers)
+      end
+
       test 'a mask strategy that hands back its input still gives no number' do
         PermissionForge.configuration.custom_mask_strategies = { 'digits' => ->(value) { value.match?(/\d/) ? value.gsub(/\d/, '#') : value } }
         ticket = grant('PfStiTicket', clear: %w[title status], masked: { 'email' => 'digits' })

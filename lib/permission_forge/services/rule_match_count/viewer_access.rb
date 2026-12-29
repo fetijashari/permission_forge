@@ -10,6 +10,20 @@ module PermissionForge
       #
       # @api private
       class ViewerAccess
+        # Whether the relation selects only columns of the model, by name
+        # (`select(:id, :status)`), or nothing of its own. A select written
+        # in SQL (`DISTINCT ON (...)`, `DISTINCT ...`, an aggregate) can fold
+        # rows the conditions let through, and cannot be judged.
+        #
+        # @param klass [Class]
+        # @param relation [ActiveRecord::Relation]
+        # @return [Boolean]
+        def self.plain_select?(klass, relation)
+          relation.select_values.all? do |value|
+            (value.is_a?(Symbol) || value.is_a?(String)) && PermissionForge::SchemaRead.column?(klass, value, ignored: false)
+          end
+        end
+
         # @param viewer [#permissions_hash]
         def initialize(viewer)
           @viewer = viewer
@@ -128,15 +142,15 @@ module PermissionForge
         # also has a condition on the joined table: the rows joined would
         # not be those the model reads). Anything else (a condition in SQL,
         # `or`, `not`, a condition on another table) cannot be judged, nor a
-        # limit, an offset, a group, a having or a FROM or WITH of its own:
-        # an association join leaves those out, so it would compare rows the
-        # model does not read. A single-table subclass's type condition
+        # limit, an offset, a group, a having, a FROM or WITH of its own, or
+        # a select written in SQL: an association join leaves those out, so
+        # it would compare rows the model does not read. A single-table subclass's type condition
         # (unscoped has it) is compared with the type column, which is read
         # as stored too.
         def default_scope_clear?(klass)
           scoped = klass.default_scoped
           return false unless scoped.joins_values.empty? && scoped.left_outer_joins_values.empty?
-          return false if reshaped?(scoped)
+          return false if reshaped?(scoped) || !self.class.plain_select?(klass, scoped)
 
           equalities = default_equalities(klass, scoped)
           !equalities.nil? && columns_clear?(klass, compared_columns(klass, equalities))

@@ -31,7 +31,9 @@ require_relative 'sti_models'
 # - default scopes of joined models with a clause an association join
 #   leaves out: a limit (PfCountLimitNote, :limit_notes), an offset, a group,
 #   a having, a FROM of their own; and two it may keep, `distinct` and
-#   `select` (PfCountDistinctNote, PfCountSelectNote);
+#   `select` (PfCountDistinctNote, PfCountSelectNote); and selects written
+#   in SQL that fold rows (PF_COUNT_SQL_SELECT_NOTES: `DISTINCT ...`, an
+#   aggregate, on PostgreSQL `DISTINCT ON`), joined and counted on their own;
 # - counted on their own: PfCountLockedNote, whose default scope locks;
 #   PfCountLegacyNote, which ignores its `status` column; on PostgreSQL,
 #   PfCountPublicNote, whose table is named with its schema (`public`);
@@ -179,6 +181,26 @@ PF_COUNT_SHAPED_NOTES.each do |shape, body|
   end)
 end
 
+# Selects written in SQL that fold the rows the conditions let through.
+PF_COUNT_SQL_SELECT_NOTES = {
+  'sql_distinct' => -> { select('DISTINCT pf_count_notes.pf_count_doc_id') },
+  'aggregate' => lambda {
+    select('MAX(pf_count_notes.id) AS id, MAX(pf_count_notes.pf_count_doc_id) AS pf_count_doc_id, MAX(pf_count_notes.status) AS status')
+  }
+}.merge(
+  if ActiveRecord::Base.connection_pool.with_connection(&:adapter_name) == 'PostgreSQL'
+    { 'distinct_on' => -> { select('DISTINCT ON (pf_count_notes.pf_count_doc_id) pf_count_notes.*').order(:pf_count_doc_id, :id) } }
+  else
+    {}
+  end
+).freeze
+PF_COUNT_SQL_SELECT_NOTES.each do |shape, body|
+  Object.const_set("PfCount#{shape.camelize}Note", Class.new(ApplicationRecord) do
+    self.table_name = 'pf_count_notes'
+    default_scope(&body)
+  end)
+end
+
 # PostgreSQL only: elsewhere `public` names no schema.
 if ActiveRecord::Base.connection_pool.with_connection(&:adapter_name) == 'PostgreSQL'
   class PfCountPublicNote < ApplicationRecord
@@ -216,7 +238,7 @@ class PfCountDoc < ApplicationRecord
   has_many :or_notes, class_name: 'PfCountOrNote', foreign_key: :pf_count_doc_id, inverse_of: false
   has_many :not_notes, class_name: 'PfCountNotNote', foreign_key: :pf_count_doc_id, inverse_of: false
   has_many :list_notes, class_name: 'PfCountListNote', foreign_key: :pf_count_doc_id, inverse_of: false
-  PF_COUNT_SHAPED_NOTES.each_key do |shape|
+  (PF_COUNT_SHAPED_NOTES.keys + PF_COUNT_SQL_SELECT_NOTES.keys).each do |shape|
     has_many :"#{shape}_notes", class_name: "PfCount#{shape.camelize}Note", foreign_key: :pf_count_doc_id, inverse_of: false
   end
 end
