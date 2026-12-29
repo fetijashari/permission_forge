@@ -313,7 +313,7 @@ module PermissionForge
       def count(rows)
         key = model.primary_key
         readable = viewer_rows(rows, key)
-        matching = readable.where(key => rule_rows.select(key))
+        matching = readable.where(key => rule_rows.reselect(key))
         counted(*statement_timeout.around { [bounded_count(matching, key), bounded_count(readable, key)] })
       rescue *TIMEOUT_ERRORS
         self.class.result(:timeout, limit: @limit)
@@ -329,7 +329,7 @@ module PermissionForge
         rules, = PermissionForge::ResourceChain.rules(@viewer, PermissionForge::ResourceChain.names(model))
         return base if rules.empty?
 
-        base.where(key => PermissionRuleApplier.scope(model_class: model, rules: rules, current_user: @viewer).select(key))
+        base.where(key => PermissionRuleApplier.scope(model_class: model, rules: rules, current_user: @viewer).reselect(key))
       end
 
       def rule_rows

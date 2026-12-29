@@ -392,6 +392,21 @@ module PermissionForge
         assert_equal(answers.keys.index_with { [:unavailable, nil, nil, :field_not_readable] }, answers)
       end
 
+      # A default scope that selects some columns still has one key to count:
+      # the count selects the key alone, in the rule's rows and the viewer's.
+      test 'a model whose default scope selects some of its columns is counted' do
+        PermissionForge.configuration.tenant_model = nil
+        lean = grant('PfCountLeanNote', 'status', 'pf_count_doc_id')
+        [%w[open 1], %w[closed 1], %w[open 2]].each { |status, doc| PfCountListNote.unscoped.create!(status: status, pf_count_doc_id: doc) }
+        probe = rule_on(lean, field_name: 'status', field_value: 'open')
+        assert_equal [:counted, 2, 3, nil], answer(RuleMatchCount.call(rule: probe, viewer: @viewer))
+
+        create_permission_set_rule(permission_set: @set, resource: lean, name: 'Doc one', field_name: 'pf_count_doc_id',
+                                   operator: 'equal', field_value: '1', include_nulls: false)
+        @viewer.regenerate_permissions
+        assert_equal [:counted, 1, 2, nil], answer(RuleMatchCount.call(rule: probe, viewer: @viewer)), 'under rules of the viewer'
+      end
+
       # The scope bounds the rule's model; the join reads the joined models'
       # rows wherever they are (another tenant's, for one).
       test 'a join rule gives no number in a scope, whatever the joined rows; a filter rule is counted in it' do
