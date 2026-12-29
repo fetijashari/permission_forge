@@ -101,7 +101,9 @@
       <span class="pf-label">3. <%= t('.condition') %></span>
       <div class="pf-condition">
         <label class="pf-sr-only" for="pf-rule-op"><%= t('.operator') %></label>
-        <select id="pf-rule-op" name="rule[operator]" class="pf-select pf-select--auto" data-pf-refresh>
+        <%# No operator offered (config.admin_rule_operators): the select stays, empty and described by the hint below. %>
+        <select id="pf-rule-op" name="rule[operator]" class="pf-select pf-select--auto" data-pf-refresh
+                <%= pf_attrs_when(builder.no_operator_offered?, aria: { describedby: 'pf-rule-op-hint' }) %>>
           <% form.operators.each do |op| %>
             <option value="<%= op %>" <%= 'selected' if builder.operator_selected?(op) %>><%= pf_operator_label(op) %></option>
           <% end %>
@@ -109,6 +111,9 @@
         <button type="submit" formaction="<%= refresh %>" class="pf-btn pf-btn--xs" data-pf-js-hide><%= t('.update_form') %></button>
         <%= render 'value_input', form: form, invalid: errors[:value] %>
       </div>
+      <% if builder.no_operator_offered? %>
+        <p id="pf-rule-op-hint" class="pf-hint"><%= t('.no_operators') %> <%= pf_setting_link('admin_rule_operators', t('permission_forge.ui.setting')) %></p>
+      <% end %>
       <% if form.nullable? %>
         <label class="pf-checkbox">
           <input type="checkbox" name="rule[include_nulls]" value="1" <%= 'checked' if form.include_nulls %>>

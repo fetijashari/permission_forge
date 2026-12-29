@@ -86,6 +86,41 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/definitions/tenancy_test.rb#another tenant's group, set, Resource, field, action, rule and custom permission are never absent -->
   <!-- pin: test/permission_forge/definitions/tenancy_test.rb#a caller's unscoped block does not widen an export or a plan -->
   <!-- pin: test/permission_forge/definitions/plan_test.rb#the definitions code never resolves a name: no const_get, constantize, send or eval -->
+- **`config.admin_rule_operators` chooses the operators the rule builder offers.** `nil` (the default) offers every
+  operator, as before; an Array names the operators to offer (Strings or Symbols); a callable receives the controller
+  and a read-only copy of the Resource, is asked once per request and answers `nil` or such an Array. The builder
+  offers the listed operators the field takes and refuses a posted operator outside them, on create, on update and in
+  the preview, with its own "Pick a condition from the list."; a request that posts no operator is read as `equal`, as
+  before, and is refused when `equal` is not listed. A name that is no operator raises
+  `PermissionForge::ConfigurationError` when the option is set, and a callable's answer of another kind raises it on
+  the request. The Settings page shows the option under Record rules as default or custom, without calling it, and the
+  install template names it ([Admin options](docs/admin-ui.md#admin-options)).
+  <!-- pin: test/permission_forge/admin/rule_form_operators_test.rb#without the option the form offers every operator, and a user column its six -->
+  <!-- pin: test/permission_forge/admin/rule_form_operators_test.rb#a list limits what is offered and what a save accepts -->
+  <!-- pin: test/permission_forge/admin/rule_form_operators_test.rb#a callable is asked once per request, with the controller and the Resource -->
+  <!-- pin: test/permission_forge/admin/rule_form_operators_test.rb#a user column offers the listed operators it takes, and none when the lists do not meet -->
+  <!-- pin: test/permission_forge/admin/rule_form_operators_test.rb#a static list with an unknown name raises when set; a callable's answer that is no list of known names raises on the request -->
+  <!-- pin: test/permission_forge/admin/rule_form_operators_test.rb#the Settings page shows the option as default or custom and never asks the callable -->
+  <!-- pin: test/permission_forge/admin/rule_form_operators_test.rb#the install template names the option and leaves it unset -->
+  <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#the select offers the listed operators on new, edit and refresh -->
+  <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#a posted operator outside the list answers 422, stores no row and writes no change event, on create and on update -->
+  <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#the preview fragment shows the operator error the save gives -->
+  <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#a request without an operator is refused when equal is not offered -->
+  <!-- pin: test/permission_forge/html/rule_preview_operators_property_test.rb#with a list configured, the preview says the first error the save would show, or none when the save goes through -->
+- **Under that list a stored rule keeps its own operator**: it stays offered and selected, and the rule can be saved
+  again with it (renamed, another value); a change to another operator outside the list is refused. A new rule starts
+  on the first operator offered, a field that does not take the operator shown moves the builder to the first one it
+  offers, and a field the list offers nothing for says so in the builder, whose save is then refused.
+  <!-- pin: test/permission_forge/admin/rule_form_operators_test.rb#a stored rule keeps its operator while it is unchanged -->
+  <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#a stored rule whose operator the list leaves out keeps it: offered, previewed and saved again -->
+  <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#a new rule starts on the first offered operator -->
+  <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#a refresh moves an operator the field does not offer to the first one it offers; a save and the preview refuse it -->
+  <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#when nothing is offered for the field, the builder says so and the save is refused -->
+- **The option shapes the rule builder only; it is not an authorization.** The JSON API, the on/off switch of a stored
+  rule and Ruby calls take any operator, and no model validation reads the option. To refuse an operator, refuse it in
+  `admin_change_authorization` and list the operators it allows in `admin_rule_operators`
+  ([configuration.md](docs/configuration.md#admin_rule_operators)).
+  <!-- pin: test/permission_forge/html/rule_builder_operators_test.rb#the API and the on/off switch take any operator: the option is the form's -->
 
 ## [0.16.0] - 2026-12-16
 
