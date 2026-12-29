@@ -164,6 +164,10 @@ detectors:
       - PermissionForge::Definitions::ImportWriter#changed_record
       - PermissionForge::Definitions::ImportWriter#in_rename_order
       - PermissionForge::Definitions::ImportWriter#record_of
+      # The tenant-pinned preload reads the records and the association it
+      # is given
+      - PermissionForge::Definitions::StoredRows#attach_one
+      - PermissionForge::Definitions::StoredRows#targets_of
 
   # Tuned: Service objects with private utility methods are fine
   # Helpers are modules included into views — they don't use instance state by design

@@ -23,6 +23,9 @@ module PermissionForge
       #   migration): read as no rows
       attr_reader :missing
 
+      # @return [Object, nil] the tenant read when the call began (nil without tenancy)
+      attr_reader :tenant_id
+
       # @param sets [:all, Array<String>] every set of the tenant, or the sets with these uuids
       def initialize(sets: :all)
         @sets = sets
@@ -78,20 +81,59 @@ module PermissionForge
       end
 
       # The stored records of `kind` with these ids, read in the tenant, the
-      # associations in `preload` loaded with them.
+      # belongs_to associations in `preload` loaded with them, each read in
+      # the tenant too (never through the models' default scope, which a
+      # tenant switched inside the call would change).
       #
       # @param kind [Format::Kind]
       # @param ids [Array]
-      # @param preload [Array, Hash, Symbol] associations to load with them
+      # @param preload [Array, Hash, Symbol] belongs_to associations to load with them
       # @return [Hash{Object => ActiveRecord::Base}] by id
       def records(kind, ids, preload: [])
-        model = kind.model.call
+        found = of_model(kind.model.call, ids)
+        attach(found.values, preload)
+        found
+      end
+
+      # The stored records of `model` with these ids, read in the tenant.
+      #
+      # @param model [Class]
+      # @param ids [Array]
+      # @return [Hash{Object => ActiveRecord::Base}] by id
+      def of_model(model, ids)
         ids.each_slice(SLICE).with_object({}) do |slice, found|
-          tenant_rows(model).where(model.primary_key => slice).preload(preload).each { |record| found[record.id] = record }
+          tenant_rows(model).where(model.primary_key => slice).each { |record| found[record.id] = record }
         end
       end
 
       private
+
+      # Sets each record's belongs_to targets named in `spec` (a Symbol, an
+      # Array, or a Hash of an association to what to load under it), read
+      # in the tenant: a target outside it is nil.
+      def attach(records, spec)
+        case spec
+        when Array then spec.each { |part| attach(records, part) }
+        when Hash then spec.each { |name, under| attach(attach_one(records, name), under) }
+        else attach_one(records, spec)
+        end
+      end
+
+      # @return [Array<ActiveRecord::Base>] the targets found
+      def attach_one(records, name)
+        return [] if records.empty?
+
+        reflection = records.first.class.reflect_on_association(name)
+        targets = targets_of(reflection, records)
+        records.each { |record| record.association(name).target = targets[record[reflection.foreign_key]] }
+        targets.values
+      end
+
+      # The records `reflection` points the records to, read in the tenant, by id.
+      def targets_of(reflection, records)
+        key = reflection.foreign_key
+        of_model(reflection.klass, records.filter_map { |record| record[key] }.uniq)
+      end
 
       def read(kind)
         scope = scope_of(kind)

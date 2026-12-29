@@ -4,7 +4,9 @@ module PermissionForge
   module Definitions
     # Writes a Document (`Definitions.import`): the plan of the document,
     # read in one transaction under a lock on every group and set of the
-    # tenant, then written through the models (ImportWriter).
+    # tenant, then written through the models (ImportWriter). Every read,
+    # the lock walk's included, and the summary event name the tenant read
+    # when the call began (StoredRows).
     #
     # - A conflict (a uuid stored under another parent) refuses the import.
     # - A change to, under, or removing a record the is_editable lock
@@ -113,8 +115,16 @@ module PermissionForge
 
         from = entry.status == :added ? nil : record_of(entry).permission_set_group_id
         to = @stored.ids(Format.kind(:group))[record['group_uuid']]
-        locked = Admin::EditableLock.locked_group_for_move(from: from, to: to)
+        locked = locked_group_for_move(from, to)
         raise ImportRefused.about(entry, :locked, "cannot move: #{described(locked)} is not editable") if locked
+      end
+
+      # Admin::EditableLock.locked_group_for_move, the groups read in the
+      # tenant read when the import began.
+      def locked_group_for_move(from, to)
+        return if from == to
+
+        @stored.of_model(PermissionSetGroup, [from, to].compact).values.detect { |group| Admin::EditableLock.flagged?(group) }
       end
 
       # A stored record as a message names it: its kind and uuid.
@@ -157,7 +167,8 @@ module PermissionForge
 
       def record_summary
         counts = ImportResult.new(plan: @plan, applied: true, cache: nil).counts
-        Audit.record(EVENT, data: {
+        tenant = @stored.tenant_id
+        Audit.record(EVENT, tenant_id: tenant, ambient_tenant_id: tenant, data: {
                        'operation' => 'definitions_import', 'checksum' => @document.checksum,
                        'format_version' => @document.format_version,
                        'counts' => counts.to_h { |kind, by_status| [kind.to_s, by_status.transform_keys(&:to_s)] }

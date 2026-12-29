@@ -184,6 +184,46 @@ module PermissionForge
         assert_empty Resource.unscoped.where(uuid: NEW[:resource]).where.not(account_id: DEFAULT_TEST_ACCOUNT.id)
       end
 
+      test 'a tenant switched inside an import receives none of its audit events' do
+        other = Account.create!(name: 'Other tenant')
+        document = changed_document(@document) { |definitions| set_in(definitions, UUIDS[:sales])['description'] = 'Changed' }
+        mark = AuditEvent.unscoped.maximum(:id).to_i
+
+        after_the_first_query(-> { ActsAsTenant.test_tenant = other }) { Definitions.import(document) }
+
+        events = AuditEvent.unscoped.where('id > ?', mark)
+        assert_includes events.pluck(:event), 'definitions.imported'
+        assert_equal [DEFAULT_TEST_ACCOUNT.id], events.distinct.pluck(:account_id)
+      end
+
+      test 'a tenant switched inside an import does not open the is_editable lock' do
+        other = Account.create!(name: 'Other tenant')
+        lock(PermissionSet, :sales)
+        document = changed_document(Definitions.export) do |definitions|
+          resource_in(definitions, UUIDS[:customer])['fields'].find { |field| field['uuid'] == UUIDS[:name_field] }['label'] = 'Unlocked?'
+        end
+
+        error = assert_raises(ImportRefused) do
+          after_the_first_query(-> { ActsAsTenant.test_tenant = other }) { Definitions.import(document) }
+        end
+
+        assert_equal :locked, error.code
+        assert_equal 'Name', ResourceField.unscoped.find_by!(uuid: UUIDS[:name_field]).label
+      end
+
+      test 'a tenant switched inside an import does not open the lock of a group a set moves out of' do
+        other = Account.create!(name: 'Other tenant')
+        lock(PermissionSetGroup, :group)
+        document = changed_document(Definitions.export) { |definitions| set_in(definitions, UUIDS[:sales])['group_uuid'] = nil }
+
+        error = assert_raises(ImportRefused) do
+          after_the_first_query(-> { ActsAsTenant.test_tenant = other }) { Definitions.import(document) }
+        end
+
+        assert_equal :locked, error.code
+        assert_equal UUIDS[:group], PermissionSet.unscoped.find_by!(uuid: UUIDS[:sales]).permission_set_group&.uuid
+      end
+
       test 'a set of another tenant is never changed or removed under, whatever the file says of its uuid' do
         other = Account.create!(name: 'Other tenant')
         theirs = within(other) { their_rows }
