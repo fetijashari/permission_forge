@@ -535,6 +535,7 @@ require_relative 'permission_forge/definitions/stored_form'
 require_relative 'permission_forge/definitions/planner'
 require_relative 'permission_forge/definitions/import_result'
 require_relative 'permission_forge/definitions/import_lock'
+require_relative 'permission_forge/definitions/rename_order'
 require_relative 'permission_forge/definitions/import_writer'
 require_relative 'permission_forge/definitions/importer'
 

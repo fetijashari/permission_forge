@@ -162,7 +162,6 @@ detectors:
       - PermissionForge::Definitions::Importer#stored_parent
       - PermissionForge::Definitions::Importer#wanted_uuids
       - PermissionForge::Definitions::ImportWriter#changed_record
-      - PermissionForge::Definitions::ImportWriter#in_rename_order
       - PermissionForge::Definitions::ImportWriter#record_of
       # The tenant-pinned preload reads the records and the association it
       # is given

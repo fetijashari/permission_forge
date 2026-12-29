@@ -38,7 +38,9 @@ module PermissionForge
       private
 
       def write_kind(kind)
-        in_rename_order(kind, @plan.of(kind.name, :changed)).each { |entry| save(entry, changed_record(entry)) }
+        column = RenameOrder.column(kind)
+        stored_name = ->(entry) { record_of(entry)[column] }
+        RenameOrder.new(kind, @plan.of(kind.name, :changed), stored_name).call.each { |entry| save(entry, changed_record(entry)) }
         @plan.of(kind.name, :added).each { |entry| save(entry, added_record(kind, entry)) }
       end
 
@@ -119,45 +121,8 @@ module PermissionForge
 
       # The id of the set a Resource of the file belongs to.
       def resource_set_id(resource_uuid)
-        resource = @plan.entries.find { |entry| entry.kind == :resource && entry.uuid == resource_uuid }
-        id_of(:set, resource.parent_uuid)
-      end
-
-      # Changed rows of one kind in an order where a name a row takes is no
-      # longer held by another changed row of the same parent: that one goes
-      # first. Names that go round in a circle stay as they are, and the
-      # models refuse the first.
-      def in_rename_order(kind, changed)
-        return changed unless unique_column(kind)
-
-        ordered = []
-        pending = changed.dup
-        until pending.empty?
-          ready = pending.reject { |entry| waits?(kind, entry, pending) }.presence || pending
-          ordered.concat(ready)
-          pending -= ready
-        end
-        ordered
-      end
-
-      # The column a name is unique by: a child's under its parent, a set's
-      # in the tenant; nil for a group or a rule.
-      def unique_column(kind) = kind.unique || (kind.name == :set ? 'name' : nil)
-
-      # Whether another pending row holds, as stored, the name `entry` takes.
-      def waits?(kind, entry, pending)
-        column = unique_column(kind)
-        wanted = entry.changes.dig(column, 1)
-        return false if wanted.nil?
-
-        key = name_key(kind, entry.parent_uuid, wanted)
-        pending.any? { |other| !other.equal?(entry) && name_key(kind, other.parent_uuid, record_of(other)[column]) == key }
-      end
-
-      # A set's name is unique in the tenant whatever its case; a child's
-      # under its parent.
-      def name_key(kind, parent_uuid, name)
-        kind.name == :set ? name.to_s.strip.downcase : [parent_uuid, name]
+        @resource_sets ||= @plan.entries.select { |entry| entry.kind == :resource }.to_h { |entry| [entry.uuid, entry.parent_uuid] }
+        id_of(:set, @resource_sets.fetch(resource_uuid))
       end
     end
   end

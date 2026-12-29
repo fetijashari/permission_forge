@@ -276,6 +276,35 @@ module PermissionForge
         assert_equal NEW[:action], ResourceAction.find_by!(name: 'export').uuid
       end
 
+      test 'a row that takes the name a later row of the file gives up is saved after it' do
+        document = changed_document(@document) do |definitions|
+          fields = resource_in(definitions, UUIDS[:customer])['fields']
+          fields.find { |field| field['uuid'] == UUIDS[:name_field] }['name'] = 'email'  # first by uuid: takes the name
+          fields.find { |field| field['uuid'] == UUIDS[:email_field] }['name'] = 'phone' # second by uuid: gives it up
+        end
+
+        Definitions.import(document)
+
+        assert_equal 'email', ResourceField.find_by!(uuid: UUIDS[:name_field]).name
+        assert_equal 'phone', ResourceField.find_by!(uuid: UUIDS[:email_field]).name
+      end
+
+      test 'a chain of renames is saved from its free end, whatever the order of the file' do
+        names = %w[a b c d e f]
+        actions = names.each_with_index.map { |name, index| file_action(format('e1000000-0000-4000-8000-%012d', index), name) }
+        document = Document.new('groups' => [],
+                                'sets' => [file_set(NEW[:set], 'Chain', resources: [file_resource(NEW[:resource], 'Supplier', actions: actions)])])
+        Definitions.import(document)
+        renamed = changed_document(document) do |definitions|
+          # each takes the next one's name, the last a free one: a <- b <- ... <- f <- g
+          resource_in(definitions, NEW[:resource])['actions'].each_with_index { |action, index| action['name'] = names[index + 1] || 'g' }
+        end
+
+        Definitions.import(renamed)
+
+        assert_equal names.drop(1) + ['g'], ResourceAction.where(resource: Resource.find_by!(uuid: NEW[:resource])).order(:uuid).pluck(:name)
+      end
+
       test 'a value the model stores in another form plans as unchanged once stored: the second import writes nothing' do
         file = changed_file(@document) do |hash|
           set = hash['definitions']['sets'].find { |row| row['uuid'] == UUIDS[:lockdown] }
