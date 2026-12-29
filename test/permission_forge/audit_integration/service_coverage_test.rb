@@ -62,6 +62,7 @@ module PermissionForge
         'resource_field_generator' => { events: %w[resource_field.created], drive: :field_generator },
         'resource_with_fields_builder' => { events: %w[resource.created resource_field.created], drive: :resource_builder },
         'rls_operator_sql' => { none: 'compiles a rule to SQL text' },
+        'rule_match_count' => { none: 'counts rows of a host model (the admin records admin.rule_match_counted)' },
         'rls_policy_generator' => { none: 'installs PostgreSQL row-level security policies (DDL); no permission data' },
         'rls_read_access_sql' => { none: 'compiles the read-access gate of a policy to SQL text' },
         'security_audit' => { none: 'read-only review (the rake task records report.generated)' },

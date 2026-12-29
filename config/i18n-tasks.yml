@@ -53,6 +53,8 @@ ignore_unused:
   # Codes the gem stores on an event itself (Audit::ActorCodes, Audit::ReasonCodes), read by key.
   - 'permission_forge.audit_log.actor_codes.*'
   - 'permission_forge.audit_log.reason_codes.*'
+  # The rule count's reasons (Services::RuleMatchCount::REASONS, Admin::RuleMatchCountOption::REASONS), read by key.
+  - 'permission_forge.permission_set_rules.builder.count.reasons.*'
   - 'permission_forge.audit_log.boolean.*'
   - 'permission_forge.audit_log.categories.*'
   - 'permission_forge.audit_log.sources.*'

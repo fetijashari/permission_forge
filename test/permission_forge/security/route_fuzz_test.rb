@@ -134,6 +134,8 @@ module PermissionForge
         'permission_forge/permission_set_rules#create' => -> { [{ 'rule' => ADMIN_RULE }] },
         'permission_forge/permission_set_rules#update' => -> { [{ 'rule' => ADMIN_RULE }] },
         'permission_forge/permission_set_rules#refresh' => -> { [{ 'rule' => ADMIN_RULE.merge('remove_step' => '1') }] },
+        'permission_forge/permission_set_rules#count' =>
+          -> { [{ 'rule' => ADMIN_RULE }, { 'rule' => ADMIN_RULE.except('path') }, { 'rule' => ADMIN_RULE.except('path'), 'rule_id' => @rule.id }] },
         'permission_forge/permission_set_rules#new' => -> { [{}, { 'rule_id' => '1' }] },
         'permission_forge/permission_set_groups#create' => -> { [{ 'name' => 'New team' }] },
         'permission_forge/permission_set_groups#update' => -> { [{ 'group' => { 'name' => 'Renamed', 'is_active' => '1' } }] },
@@ -218,6 +220,9 @@ module PermissionForge
         end
         @custom_permission = @set.custom_permissions.create!(key: 'reports.sales_dashboard.view')
         @event = PermissionForge::AuditEvent.order(:id).last
+        # The rule count is off by default (its route a missing page): on
+        # here, so the fuzz reaches the parameters it reads.
+        PermissionForge.configuration.admin_rule_match_count = ->(_controller, model) { model.all }
       end
 
       teardown do

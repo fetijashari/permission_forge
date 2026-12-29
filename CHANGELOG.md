@@ -8,6 +8,96 @@ defaults, and every such change is listed under **Changed** with its opt-out.
 
 ### Added
 
+- **`PermissionForge::Services::RuleMatchCount` counts the records a rule lets through, under the viewer's own
+  access: "N of M records you can read".** M is the rows of `scope:` the viewer's own rules let through, N those the
+  rule also lets through, both compiled by the rule applier. Stricter than the read paths, whatever
+  `nil_user_strategy` and `no_read_access_strategy` say: no number (`:unavailable`, with the reason) without a viewer,
+  without Read on the model, for a compared field the viewer does not read as stored (hidden, masked, unconfigured and
+  blocked, a column the model ignores, also on a loaded single-table subclass: the attribute guard's own decision,
+  whatever a mask strategy returns) or named with a schema its model's table is not named with, a secret column, an
+  operator that is not built in (or a built-in one whose strategy the application replaced), a join rule counted in a
+  `scope:` (`path_outside_scope`: a scope bounds the rule's model, not the rows the join reads on its path) or whose
+  path the viewer cannot read whole (a model on it, a `:through` model included, a key or type column the join
+  compares, judged on the model the path starts from, an association scope, a joined model's default scope on other
+  columns or with a limit, an offset, a group, a having, a FROM or WITH of its own or a select written in SQL, a
+  `has_and_belongs_to_many` join), a `scope:` or default scope with a limit, an offset, a group, a having, a distinct, a
+  lock, a FROM or WITH of its own, a default scope with a select written in SQL, or, with `tenant_model` set, without
+  a `scope:` and a current tenant.
+  `scope:` may be a callable, called once and only when a count follows. A rule that compares the current user is
+  counted only for the person passed as `as:` (`:per_person` otherwise). Each count stops at `limit + 1` counted rows
+  (`:over_limit`) and, on PostgreSQL and MySQL (not MariaDB), at a statement timeout (`:timeout`) never later than one
+  the database already holds; the previous PostgreSQL `statement_timeout` comes back, and a caller's open transaction
+  stays usable. An `as:` without an id, a limit or a timeout out of range raise `ArgumentError`
+  ([Row-Level Rules](docs/row-level-rules.md#counting-the-records-a-rule-lets-through)).
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a rule with matches, with none, with every readable record, and a refused rule -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#the count stops at the limit and says more than -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a rule that compares the current user is counted only for a named person -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a rule the applier cannot read counts nothing and runs no error -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#the statement timeout stops a slow count, leaves the connection usable and restores the previous timeout -->
+  <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#the answer equals what the viewer could count by reading -->
+  <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#rows and values the viewer cannot read do not change the answer -->
+  <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#no viewer, no Read, a masked or hidden field, a secret column: no number under the shipped defaults -->
+  <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#a field a loaded single-table subclass hides gives no number -->
+  <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#a join rule is counted only when every model on its path is readable and unrestricted for the viewer -->
+  <!-- pin: test/permission_forge/security/rule_match_count_access_test.rb#with a tenant model, a count needs a scope and a current tenant -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a join rule gives no number through a key the viewer cannot read, on either side of the join -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a has_many :through rule gives no number unless the viewer reads the join model whole -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#an association with a scope of its own gives no number -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a joined model's default scope is read like the join: on a column the viewer cannot read, no number -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a mask strategy that hands back its input still gives no number -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#an operator that is not built in gives no number -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a model that inherits an association from an abstract parent gives no number through a key it hides -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a model with a table of its own gives no number through an inherited key it hides, its parent reading it -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a single-table subclass is judged on its own entries for a key it inherits from its base -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a join to a single-table subclass is counted when its type column is read as stored, and refused when it is hidden -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a has_many as: link gives no number when its type column is hidden -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a :through whose source has a scope of its own gives no number -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a joined model whose default scope cannot be evaluated gives no number, and raises nothing -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a has_and_belongs_to_many path gives no number: its join model is no Resource a set holds -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a scope with a limit, an offset, a group, a having or a distinct gives no number -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a timeout inside the caller's transaction keeps that transaction, its rows and its own timeout -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#an association a parent declares is judged on the subclass's own key, for a subclass with a table of its own -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a join to a model gives no number while a loaded single-table subclass of it is read through rules of the viewer -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a joined model's default scope that joins, or uses or or not, gives no number; a list of values is counted -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#a link joined on more than one column gives no number -->
+  <!-- pin: test/permission_forge/security/rule_match_count_join_test.rb#an unconfigured field is counted under pass_through and warn, never under block or mask_all -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a column the model ignores gives no number, under every unconfigured-field strategy -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a name qualified with a schema its table is not named with gives no number, and runs nothing -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a built-in operator the host gave another strategy, and an operator the host added, give no number -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a join rule gives no number in a scope, whatever the joined rows; a filter rule is counted in it -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a scope with a lock, a FROM or a WITH of its own gives no number, nor a model whose default scope locks -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a scope of any other shape is counted as the rows it holds, or gives no number -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#a callable scope is called once, only when a count follows; nil from it is no count -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#the arguments are checked -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#on PostgreSQL a stricter statement_timeout of the session or of the caller's transaction still stops the count -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#inside a caller's transaction a count keeps its timeout and its rows, and the transaction commits -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#on MySQL a session max_execution_time shorter than the count timeout still stops the count -->
+  <!-- pin: test/permission_forge/services/rule_match_count_test.rb#MariaDB gets no timeout of the count; MySQL a hint never longer than its session limit -->
+- **The rule builder can count the records a rule lets through, when `config.admin_rule_match_count` is set** (off by
+  default: no button, and the count route answers as a missing page, on a locked Resource too). `true` counts among
+  every row of the model; a lambda `(controller, model_class)` returns the relation to count in, or nil to leave a
+  model out, and is asked only when a count follows (a join rule gives no number under it); with `tenant_model` set
+  only a lambda turns it on. The count runs when **Count records** is pressed, never while typing, without JavaScript
+  too; with it the panel shows a number only for the rule on screen (emptied when a value or the join choice changes,
+  "Counting…" while a count runs, a failed request said as such). Each count is recorded as the new admin event
+  `admin.rule_match_counted` with the Resource and the outcome, never the rule's value, the numbers or a reason
+  ([Admin UI](docs/admin-ui.md#counting-the-records-a-rule-lets-through)).
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#off by default: no control, and the route answers as a missing page -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#a count says N of M records you can read, with the hints for none and for every record -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#works as a page without JavaScript and as a fragment -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the count is recorded as one event without the rule value, and nothing else changes -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#with a tenant model, true is not enough and a request without a tenant gets no count -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the rows of another tenant are never counted -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the lambda's relation is the outer bound; nil from the lambda means no count for that model -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#a lambda that raises fails the request and counts nothing -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#a join rule through a key the acting admin cannot read gives no number -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#off: the count route is a missing page on a locked Resource too, before the lock is asked -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the documented tenant lambda is not asked on a request without a tenant: no tenant, no count -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the lambda is not asked for a count that is refused before any row is read -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#a join rule gives no number under the lambda: another tenant's rows on its path never tell -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#a join through a key hidden on a model with a table of its own gives no number, its parent reading it -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the count event keeps no reason typed in the builder: the count saves nothing -->
+  <!-- pin: test/permission_forge/html/rule_match_count_test.rb#the count panel carries what the page says while a count runs and when one fails, in the page language -->
 - **Definitions files: the access model as one canonical JSON file.** `PermissionForge::Definitions.export` (or
   `export(sets: [uuid, ...])`) returns a `Definitions::Document` of the groups, Permission Sets, Resources, fields,
   actions, rules and custom permissions, each matched by uuid. `#to_json` is the file. It has sorted keys, null for
