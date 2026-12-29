@@ -5,9 +5,10 @@ module PermissionForge
     # Builds the Plan of `Definitions.plan` and `Definitions.import`: every
     # record of the document matched by uuid with the current tenant's stored
     # rows (StoredRows, all sets: one query per kind), compared column by
-    # column, and every stored record the file does not hold, with what an
-    # import does to it (`:absent`: left as it is; `:removed`). Reads only.
-    # The dry run and the import read this one plan.
+    # column (a changed one again on what its model would store:
+    # StoredForm), and every stored record the file does not hold, with
+    # what an import does to it (`:absent`: left as it is; `:removed`).
+    # Reads only. The dry run and the import read this one plan.
     #
     # @api private
     class Planner
@@ -29,7 +30,7 @@ module PermissionForge
         walk(Format.kind(:group), @document.groups, nil)
         walk(Format.kind(:set), @document.sets, nil)
         Format::KINDS.each { |kind| add_absent(kind) unless skipped?(kind) }
-        Plan.new(entries: Format::KINDS.flat_map { |kind| @entries[kind.name] }, skipped: skipped_kinds)
+        Plan.new(entries: Format::KINDS.flat_map { |kind| StoredForm.new(@stored, kind).call(@entries[kind.name]) }, skipped: skipped_kinds)
       end
 
       private

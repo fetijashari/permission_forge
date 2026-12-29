@@ -181,9 +181,10 @@ module PermissionForge
       # Every write goes through the models, in one transaction: validations
       # and callbacks run, each row writes its own audit event, the holders'
       # cached permissions are invalidated after the commit, and one
-      # `definitions.imported` event holds the counts and the checksum. An
-      # unchanged row is not saved. The authorization hooks are not asked:
-      # the caller decides who may import.
+      # `definitions.imported` event holds the counts and the checksum. A
+      # row whose file values the model would store as they are stored
+      # (after its normalization) is unchanged and not saved. The
+      # authorization hooks are not asked: the caller decides who may import.
       #
       # @param document [Document, String] a Document, or a file (read by `parse` first)
       # @param dry_run [Boolean] true: the plan only, nothing written

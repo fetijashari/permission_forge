@@ -276,6 +276,39 @@ module PermissionForge
         assert_equal NEW[:action], ResourceAction.find_by!(name: 'export').uuid
       end
 
+      test 'a value the model stores in another form plans as unchanged once stored: the second import writes nothing' do
+        file = changed_file(@document) do |hash|
+          set = hash['definitions']['sets'].find { |row| row['uuid'] == UUIDS[:lockdown] }
+          set['allowed_ips'] = '10.0.0.0/8, 192.168.1.0/24'
+          resource = hash['definitions']['sets'].flat_map { |row| row['resources'] }.find { |row| row['uuid'] == UUIDS[:customer] }
+          resource['label'] = ''
+        end
+        create_permission_set_user(user: create_user, permission_set: PermissionSet.find_by!(uuid: UUIDS[:lockdown]))
+        assert Definitions.import(file).applied?
+        assert_equal '10.0.0.0/8,192.168.1.0/24', PermissionSet.find_by!(uuid: UUIDS[:lockdown]).allowed_ips
+        assert_nil Resource.find_by!(uuid: UUIDS[:customer]).label
+        mark = AuditEvent.unscoped.maximum(:id).to_i
+        writes = []
+
+        second = watching_cache_writes(writes) { Definitions.import(file) }
+
+        assert_not second.applied?
+        assert_not second.plan.changes?, second.plan.changed.map { |entry| [entry.kind, entry.changes] }.inspect
+        assert_not Definitions.import(file, dry_run: true).plan.changes?
+        assert_empty AuditEvent.unscoped.where('id > ?', mark)
+        assert_empty writes
+      end
+
+      test 'a changed value is planned as the model stores it' do
+        file = changed_file(@document) do |hash|
+          hash['definitions']['sets'].find { |row| row['uuid'] == UUIDS[:lockdown] }['allowed_ips'] = '10.0.0.0/8, 192.168.1.0/24'
+        end
+
+        entry = Definitions.import(file, dry_run: true).plan.changed.find { |candidate| candidate.uuid == UUIDS[:lockdown] }
+
+        assert_equal '10.0.0.0/8,192.168.1.0/24', entry.changes['allowed_ips'].last
+      end
+
       test 'a field the import shows in the clear again is not acknowledged' do
         field = ResourceField.find_by!(uuid: UUIDS[:email_field])
         field.update!(sensitive_acknowledged_at: Time.current)
