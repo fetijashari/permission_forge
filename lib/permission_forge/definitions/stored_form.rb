@@ -4,13 +4,18 @@ module PermissionForge
   module Definitions
     # The changed entries of a plan, compared on what the model would store:
     # the stored record with the file's values, its normalization run (the
-    # model's before_validation callbacks: a blank label, the spacing of an
-    # IP list, ...), then compared again with what is stored. A column the
+    # model's validation callbacks, before and after, not its validations: a
+    # blank label, the spacing of an IP list, ...), then compared again with
+    # what is stored. So a plan and a dry run run those callbacks, a host's
+    # included. A column the
     # model would store as it is stored drops out of the changes, and an
     # entry left with none is :unchanged, so a file whose values are in
     # another form than the stored one is imported once and then plans as
-    # unchanged. The records are read in the tenant (StoredRows), changed in
-    # memory only, and never saved.
+    # unchanged. Only the columns the file changes are compared again: a
+    # column a callback changes beside them (a rename relabels a row whose
+    # label was generated for the old name) is not listed. The records are
+    # read in the tenant (StoredRows), changed in memory only, and never
+    # saved.
     #
     # @api private
     class StoredForm
@@ -52,8 +57,8 @@ module PermissionForge
         entry.with(status: changes.empty? ? :unchanged : :changed, changes: changes.freeze)
       end
 
-      # Assigns the file's values and runs the model's before_validation
-      # callbacks (not its validations); false when one stopped.
+      # Assigns the file's values and runs the model's validation callbacks,
+      # before and after (not its validations); false when one stopped.
       def normalized?(record, entry, columns)
         record.assign_attributes(columns.to_h { |name| [name, entry.changes.fetch(name).last] })
         record.run_callbacks(:validation) { true }

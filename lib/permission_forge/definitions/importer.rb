@@ -61,18 +61,25 @@ module PermissionForge
       def call
         @applied = false
         report = Cache::Report.measure do
-          audited(actor: @actor, reason: @reason) { in_transaction }
+          audited(actor: @actor, reason: @reason) { PermissionSet.uncached { in_transaction } }
         end
         ImportResult.new(plan: @plan, applied: @applied, cache: @applied ? report.outcome : report.none)
       end
 
       private
 
+      # Uncached (#call): with the query cache on (a request, a job) a cached
+      # SELECT would feed the plan rows read before the locks, or answer the
+      # tenant lock without taking it. A database error inside the block is
+      # :concurrent; one raised after the commit (a host's after_commit
+      # callback) is raised as it is: the import was written.
       def in_transaction
-        PermissionSet.transaction(requires_new: true) { apply }
-      rescue *CONCURRENT
-        @applied = false
-        raise ImportRefused.concurrent
+        PermissionSet.transaction(requires_new: true) do
+          apply
+        rescue *CONCURRENT
+          @applied = false
+          raise ImportRefused.concurrent
+        end
       end
 
       # Plans under the locks, refuses or writes; @applied says whether

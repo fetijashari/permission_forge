@@ -356,6 +356,52 @@ module PermissionForge
         replace_method(StoredRows, :records, records) if records
       end
 
+      test 'with the query cache on, an import after an export in the same request plans from the rows under its locks' do
+        PermissionSet.cache do
+          Definitions.export
+          written_elsewhere("UPDATE #{ResourceField.quoted_table_name} SET label = 'Changed elsewhere' WHERE uuid = '#{UUIDS[:name_field]}'")
+          Definitions.import(@document)
+        end
+
+        assert_equal('Name', ResourceField.uncached { ResourceField.find_by!(uuid: UUIDS[:name_field]).label })
+      end
+
+      test 'with the query cache on, an import after a dry run in the same request plans from the rows under its locks' do
+        PermissionSet.cache do
+          Definitions.import(@document, dry_run: true)
+          written_elsewhere("UPDATE #{ResourceField.quoted_table_name} SET label = 'Changed elsewhere' WHERE uuid = '#{UUIDS[:name_field]}'")
+          Definitions.import(@document)
+        end
+
+        assert_equal('Name', ResourceField.uncached { ResourceField.find_by!(uuid: UUIDS[:name_field]).label })
+      end
+
+      test 'with the query cache on, every import sends its tenant lock' do
+        skip 'PostgreSQL takes an advisory lock' unless ActiveRecord::Base.connection.adapter_name == 'PostgreSQL'
+        seen = []
+        subscriber = ->(*, payload) { seen << (payload[:cached] ? :from_the_cache : :sent) if payload[:sql].include?('pg_advisory_xact_lock') }
+
+        PermissionSet.cache do
+          ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') { 2.times { Definitions.import(@document) } }
+        end
+
+        assert_equal %i[sent sent], seen
+      end
+
+      test 'an error raised after the commit is not answered as nothing written' do
+        document = changed_document(@document) { |definitions| set_in(definitions, UUIDS[:sales])['description'] = 'Changed' }
+        PermissionSet.define_method(:raise_after_commit) { raise ActiveRecord::Deadlocked, 'from a callback after the commit' }
+        PermissionSet.set_callback(:commit, :after, :raise_after_commit)
+
+        error = assert_raises(StandardError) { Definitions.import(document) }
+
+        assert_not_kind_of ImportRefused, error
+        assert_equal 'Changed', PermissionSet.find_by!(uuid: UUIDS[:sales]).description
+      ensure
+        PermissionSet.skip_callback(:commit, :after, :raise_after_commit)
+        PermissionSet.send(:remove_method, :raise_after_commit)
+      end
+
       test 'a deadlock or a lock wait that runs out refuses the import as concurrent, and nothing is written' do
         document = changed_document(@document) { |definitions| set_in(definitions, UUIDS[:sales])['description'] = 'Changed' }
         call = ImportWriter.instance_method(:call)
@@ -556,6 +602,13 @@ module PermissionForge
                        custom_permission: 'permission_set_custom_permission' }.freeze
 
       private
+
+      # A write the connection's query cache does not see, as one another
+      # connection committed.
+      def written_elsewhere(sql)
+        raw = ActiveRecord::Base.connection.raw_connection
+        raw.respond_to?(:exec) ? raw.exec(sql) : raw.execute(sql)
+      end
 
       # Every set and group of the tenant, removed through the models.
       def remove_every_definition

@@ -7,8 +7,9 @@ module PermissionForge
     # up is saved after that one. Each row waits for at most one other (the
     # one that holds, as stored, the name it takes), so the order follows
     # each chain from its free end, with one Hash lookup per row: linear in
-    # the number of rows. Names that go round in a circle stay in the
-    # file's order, and the models refuse the first.
+    # the number of rows. Names that go round in a circle are saved from
+    # wherever their chain was entered, and the models refuse the first of
+    # them that is saved.
     #
     # @api private
     class RenameOrder

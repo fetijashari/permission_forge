@@ -164,10 +164,16 @@ refused before any row is read. `dry_run: true` returns the plan and writes noth
 `false` only. The answer is a `PermissionForge::Definitions::ImportResult`: the `plan`, `applied?` (whether anything
 was written), `counts` per kind (added, changed, removed) and `cache` (see below).
 
-**Read the dry run first.** The import writes what its plan lists, and nothing else. It can still refuse what the
-plan lists, at the moment it writes: a record the is_editable lock does not let change, a record the models refuse
-(a validation, a name another row has, a uuid already taken), or a write that ran at the same time. The dry run reads
-the plan only: it judges neither the locks nor the models' validations, and it takes no lock.
+**Read the dry run first.** The import writes what its plan lists, plus what the models' own callbacks change when
+they save it: a renamed field or action whose label was generated for its old name is relabelled with the new name.
+It can still refuse what the plan lists, at the moment it writes: a record the is_editable lock does not let change,
+a record the models refuse (a validation, a name another row has, a uuid already taken), or a write that ran at the
+same time. The dry run judges neither the locks nor the models' validations, and it takes no lock. It writes
+nothing, but to compare a changed record it runs that model's validation callbacks, before and after, on a copy in
+memory, so a callback your application added to a permission model runs during a plan or a dry run too.
+
+A uuid is unique across the whole database, not per tenant. An import refuses a uuid that a record of any tenant
+already has, so the refusal shows that such a record exists somewhere, though nothing of it is read or named.
 
 ### What an import changes
 
@@ -207,7 +213,9 @@ Every record is matched by uuid.
 - Removals come first, then parents before their children. A row that takes a name another row of the file gives up
   is saved after that row. Two rows that swap names are refused by the models' uniqueness check: import in two steps.
 - A value a model normalizes is stored normalized, and the plan shows the change as the model would store it: a
-  second import of the same file writes nothing, no event and no cache work.
+  second import of the same file writes nothing, no event and no cache work. One exception: a rename that relabels
+  a row (above) stores a label the file does not have, so the next import of the same file writes the file's label
+  back. Put the new label in the file with the new name to avoid it.
 - A field the import shows in the clear where it was masked or hidden, or under a new name, loses its "This is
   intended" acknowledgement, so the privacy audit asks about it again. A new field arrives without one.
 

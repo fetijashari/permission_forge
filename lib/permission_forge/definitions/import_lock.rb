@@ -37,7 +37,7 @@ module PermissionForge
           adapter = connection.adapter_name
           name = name_for(tenant_id)
           if ADVISORY.include?(adapter)
-            connection.select_value("SELECT pg_advisory_xact_lock(#{key_of(name)})")
+            connection.select_value("SELECT 1 FROM pg_advisory_xact_lock(#{key_of(name)})")
           elsif NAMED.include?(adapter)
             take_named(connection, name)
           end
