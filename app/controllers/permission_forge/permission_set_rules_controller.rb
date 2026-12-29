@@ -10,7 +10,7 @@ module PermissionForge
     helper_method :rule_builder
 
     def new
-      @form = PermissionForge::Admin::RuleForm.new(resource: @resource)
+      @form = build_rule_form
     end
 
     def create
@@ -20,7 +20,7 @@ module PermissionForge
     end
 
     def edit
-      @form = PermissionForge::Admin::RuleForm.new(resource: @resource, rule: @rule)
+      @form = build_rule_form(rule: @rule)
     end
 
     def update
@@ -28,10 +28,13 @@ module PermissionForge
       save_rule(:edit, 'updated')
     end
 
-    # Re-renders the builder after a relationship/field/operator change.
+    # Re-renders the builder after a relationship/field/operator change; for
+    # a stored rule, offering its own operator as the edit page does. Under
+    # config.admin_rule_operators an operator the field does not offer shows
+    # as the first one it offers (the save still takes the posted one).
     def refresh
-      @form = PermissionForge::Admin::RuleForm.new(resource: @resource, params: rule_params)
       @rule = @resource.permission_set_rules.find_by(id: params[:rule_id])
+      @form = build_rule_form(params: rule_params, rule: @rule).move_to_an_offered_operator
       render(@rule ? :edit : :new)
     end
 
@@ -41,7 +44,7 @@ module PermissionForge
     # without JS a page of its own. Changes nothing.
     def preview
       stored = @resource.permission_set_rules.find_by(id: params[:rule_id]) if params[:rule_id].present?
-      @form = PermissionForge::Admin::RuleForm.new(resource: @resource, params: rule_params, rule: stored)
+      @form = build_rule_form(params: rule_params, rule: stored)
       @preview = PermissionForge::Admin::RulePreview.new(form: @form, resource: @resource, stored: stored)
     end
 
@@ -94,7 +97,32 @@ module PermissionForge
 
     # The posted form, read once for the change hook and the save.
     def rule_form
-      @rule_form ||= PermissionForge::Admin::RuleForm.new(resource: @resource, params: rule_params, rule: @rule)
+      @rule_form ||= build_rule_form(params: rule_params, rule: @rule)
+    end
+
+    # The builder's form, offering the operators the host allows (#rule_operators).
+    def build_rule_form(**)
+      PermissionForge::Admin::RuleForm.new(resource: @resource, operators: rule_operators, **)
+    end
+
+    # config.admin_rule_operators for this request: nil (every operator) or
+    # the operator names the builder may offer. A callable is asked once per
+    # request, here: the answer lives as long as this controller.
+    def rule_operators
+      return @rule_operators if defined?(@rule_operators)
+
+      option = PermissionForge.configuration.admin_rule_operators
+      @rule_operators = option.respond_to?(:call) ? asked_rule_operators(option) : option
+    end
+
+    # A callable's answer, checked as a list set in the initializer is. It
+    # receives a read-only copy of the Resource: the request saves through
+    # @resource, which the callable never holds.
+    def asked_rule_operators(option)
+      resource = @resource.class.find(@resource.id).tap(&:readonly!).freeze
+      PermissionForge::Configuration::AdminUiSettings.rule_operators(
+        option.call(self, resource), 'the callable of admin_rule_operators must answer nil or an Array of operator names'
+      )
     end
 
     # The rule the form creates, built once with what the save writes: the

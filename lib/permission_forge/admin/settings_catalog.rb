@@ -87,6 +87,8 @@ module PermissionForge
         d(:database_row_level_security, 'record_rules', :bool, ladder: 'database'),
         d(:rls_session_variable, 'record_rules', :str),
         d(:rule_secret_column_patterns, 'record_rules', :list),
+        # A list or a callable: shown only as default or custom (SettingsValues#hook_state), never called here.
+        d(:admin_rule_operators, 'record_rules', :hook, nil_label: :default, example: '%w[equal not_equal in not_in is_null is_not_null]'),
 
         d(:controller_action_discovery, 'controller_actions', :bool),
         d(:controller_action_resolver, 'controller_actions', :hook,
