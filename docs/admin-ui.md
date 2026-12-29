@@ -182,6 +182,22 @@ config.admin_change_authorization = lambda { |_controller, action, _record|
 The editable lock is checked first: a locked record is refused as locked whatever the hook would answer. Until the
 hook is set, `bin/rails permission_forge:audit` reports `set_changes_unrestricted`.
 
+Either hook may say why it refuses: it returns `PermissionForge.refusal(code, message: "…")` in place of `false`.
+The alert then shows the message, as plain text on one line, in place of the generic sentence, and the event records
+the code as `refusal_code`; the message is not written to the audit log.
+A refusal of several sets at once shows the reason of the first set refused. What a code and a message may hold: [configuration.md](configuration.md#option-values-and-hooks).
+
+```ruby fragment
+config.admin_change_authorization = lambda { |_controller, action, _record|
+  admin = PermissionForge.current_user
+  next false unless admin&.admin?
+  next true unless action == :switch_mode
+
+  admin.security_officer? ||
+    PermissionForge.refusal(:security_officer_only, message: 'Only the security officer switches a set between granting and muting.')
+}
+```
+
 `admin_rule_operators` is neither of them. It decides which operators the rule builder offers, so an administrator is
 not offered a condition your `admin_change_authorization` would refuse; the JSON API, a rule's on/off switch and Ruby
 calls still take any operator. To refuse an operator, refuse it in `admin_change_authorization` (the record each action

@@ -182,6 +182,28 @@ module PermissionForge
       CustomPermissions.reset!
     end
 
+    # A refusal with a reason, for an authorization hook to return in place
+    # of `false`. `admin_change_authorization` and
+    # `admin_assignment_authorization` show the message (the screen's alert,
+    # the API's 403) and record the code in the refusal's audit event; every
+    # other option that answers yes or no reads it as no. Without a usable
+    # message the generic sentence is shown. See {AuthorizationRefusal} for
+    # what is kept of each.
+    #
+    # @example
+    #   config.admin_assignment_authorization = lambda { |_controller, _target, user_ids, _action|
+    #     next true unless user_ids.include?(PermissionForge.current_user&.id)
+    #
+    #     PermissionForge.refusal(:self_assignment, message: 'Ask another administrator to change your own access.')
+    #   }
+    #
+    # @param code [String, Symbol, nil] a short lower-case identifier, for the audit log
+    # @param message [String, nil] the sentence the person refused reads: plain text, one line
+    # @return [AuthorizationRefusal] frozen
+    def refusal(code = nil, message: nil)
+      AuthorizationRefusal.new(code, message: message)
+    end
+
     # Replaces the configuration with a fresh default one (tests and console).
     # @return [void]
     def reset!
@@ -323,6 +345,8 @@ require_relative 'permission_forge/execution_state/restore'
 require_relative 'permission_forge/web_request'
 require_relative 'permission_forge/inspection_filters'
 require_relative 'permission_forge/model_bindings'
+require_relative 'permission_forge/authorization_refusal'
+require_relative 'permission_forge/hook_answer'
 require_relative 'permission_forge/cache/base'
 require_relative 'permission_forge/cache/memory_cache'
 require_relative 'permission_forge/cache/null_cache'
@@ -500,6 +524,17 @@ require_relative 'permission_forge/services/rls_operator_sql'
 require_relative 'permission_forge/services/rls_read_access_sql'
 require_relative 'permission_forge/services/rls_policy_generator'
 require_relative 'permission_forge/rls'
+
+# Definitions files: export, parse, dry run
+require_relative 'permission_forge/definitions'
+require_relative 'permission_forge/definitions/format'
+require_relative 'permission_forge/definitions/document'
+require_relative 'permission_forge/definitions/stored_rows'
+require_relative 'permission_forge/definitions/exporter'
+require_relative 'permission_forge/definitions/scanner'
+require_relative 'permission_forge/definitions/parser'
+require_relative 'permission_forge/definitions/plan'
+require_relative 'permission_forge/definitions/planner'
 
 # Admin UI support (read models + batched edits for the built-in admin screens)
 require_relative 'permission_forge/admin/field_level'

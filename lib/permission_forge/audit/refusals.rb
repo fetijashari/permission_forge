@@ -22,13 +22,14 @@ module PermissionForge
       # @param user_ids [Object] as the client sent them: a scalar, an Array, anything
       # @param action [Symbol, String, nil] e.g. :grant, :revoke, :add_member
       # @param hook [String] the option that refused (data 'hook')
+      # @param code [String, nil] the code of the hook's refusal (data 'refusal_code', only when there is one)
       # @return [Hash] subject_user_id: (one person only), permission_set: or record:, data:
-      def assignment(target, user_ids, hook:, action: nil)
+      def assignment(target, user_ids, hook:, action: nil, code: nil)
         ids = user_ids_of(user_ids)
         data = { 'reason' => 'assignment_not_authorized', 'hook' => hook,
                  'user_ids' => ids.first(USER_IDS_LIMIT), 'user_count' => ids.size }
         data['action'] = action.to_s if action
-        { subject_user_id: (ids.first if ids.one?), data: data, **target_reference(target) }
+        { subject_user_id: (ids.first if ids.one?), data: with_code(data, code), **target_reference(target) }
       end
 
       # The payload of a change admin_change_authorization refused. A record
@@ -36,10 +37,20 @@ module PermissionForge
       #
       # @param record [ActiveRecord::Base, nil] the record changed, or the new one
       # @param action [Symbol, String] e.g. :update, :switch_mode
+      # @param code [String, nil] the code of the hook's refusal (data 'refusal_code', only when there is one)
       # @return [Hash] record: or record_type:, data:
-      def change(record, action:)
+      def change(record, action:, code: nil)
         data = { 'reason' => 'change_not_authorized', 'hook' => 'admin_change_authorization', 'action' => action.to_s }
-        { data: data, **record_reference(record) }
+        { data: with_code(data, code), **record_reference(record) }
+      end
+
+      # `data` with the code of a hook's refusal (PermissionForge.refusal: a
+      # short identifier, never the message, which may name people), capped
+      # like every value here; without one, `data` as it is.
+      #
+      # @return [Hash]
+      def with_code(data, code)
+        code ? data.merge('refusal_code' => code.to_s[0, VALUE_LIMIT]) : data
       end
 
       # A saved record is the event's record; an unsaved one is its class.
