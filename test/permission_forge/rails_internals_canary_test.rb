@@ -687,9 +687,16 @@ module PermissionForge
 
       readers = Module.new { def email = 'parent reader' }
       parent.prepend(readers)
-      late_child = canary_model('PfCanaryLateChild', parent: parent)
+      # A method pattern of its own, so that from Rails 8.2 too it generates
+      # its column methods itself: only the rule asked about here keeps the
+      # reader its parent defines from being generated again.
+      late_child = canary_model('PfCanaryLateChild', parent: parent) { attribute_method_suffix '_seen' }
       late_child.define_attribute_methods
 
+      assert late_child.send(:generated_attribute_methods).method_defined?(:email_seen, false), canary(
+        :subclass_attribute_methods, 'a subclass with a method pattern of its own no longer generates its column methods',
+        'give the late subclass of this canary another shape that makes Rails generate its column methods'
+      )
       assert_not late_child.send(:generated_attribute_methods).method_defined?(:email, false), canary(
         :subclass_attribute_methods, 'a subclass generates its own reader although its parent defines one outside a generated module',
         'a subclass loaded after MaskedAttributes would skip the masked reader: drop its generated methods as for an early one'
