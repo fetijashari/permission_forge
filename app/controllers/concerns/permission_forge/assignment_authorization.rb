@@ -16,12 +16,16 @@ module PermissionForge
   #   user_ids   — Array of the people concerned, cast to the user model's
   #                primary-key type (Integers for bigint keys)
   #   action     — one of ACTIONS
-  # A truthy answer allows; nil (no lambda) allows everything. A refused
-  # request changes nothing, so it writes no change event; a raising lambda
-  # raises (the request fails, nothing changes).
+  # False, nil and a PermissionForge.refusal refuse (HookAnswer), a refusal
+  # with its message (HookRefusal); any other answer allows, and no lambda
+  # (nil) allows everything. A refused request changes nothing, so it writes
+  # no change event; a raising lambda raises (the request fails, nothing
+  # changes).
   #
   # @api private
   module AssignmentAuthorization
+    include PermissionForge::HookRefusal
+
     # :grant / :revoke a Permission Set, :change_expiry of an assignment,
     # :review (access review "Keep"), :add_member / :remove_member of a group.
     ACTIONS = %i[grant revoke change_expiry review add_member remove_member].freeze
@@ -38,18 +42,19 @@ module PermissionForge
       hook = PermissionForge.configuration.admin_assignment_authorization
       return true unless hook
 
-      hook.call(self, target, pf_cast_user_ids(user_ids), action) ? true : false
+      !pf_refused_by?(hook.call(self, target, pf_cast_user_ids(user_ids), action))
     end
 
     # HTML admin: true (after redirecting with an alert) when any of the
-    # targets is refused, so the caller returns before changing anything.
-    # The refusal is recorded (admin.auth_failed).
+    # targets is refused, so the caller returns before changing anything:
+    # the first target refused is recorded (admin.auth_failed) and its
+    # refusal's message shown. Nobody is asked about the targets after it.
     def pf_assignment_refused?(targets, user_ids, action, path)
       refused = Array(targets).find { |target| !pf_assignment_allowed?(target, user_ids, action) }
       return false unless refused
 
       pf_audit_assignment_refusal('admin.auth_failed', refused, user_ids, action)
-      redirect_to path, alert: t('permission_forge.flash.assignment_not_authorized')
+      pf_redirect_refused(path, 'permission_forge.flash.assignment_not_authorized')
       true
     end
 
@@ -59,7 +64,7 @@ module PermissionForge
       return false if pf_assignment_allowed?(target, user_ids, action)
 
       pf_audit_assignment_refusal('api.auth_failed', target, user_ids, action)
-      render_not_authorized(I18n.t('permission_forge.api.errors.assignment_not_authorized'))
+      pf_render_refused('permission_forge.api.errors.assignment_not_authorized')
       true
     end
 
@@ -85,7 +90,7 @@ module PermissionForge
 
     # pf_audit_refused: the including base controller's (HTML or API).
     def pf_audit_assignment_refusal(event, target, user_ids, action)
-      payload = PermissionForge::Audit::Refusals.assignment(target, user_ids, action: action,
+      payload = PermissionForge::Audit::Refusals.assignment(target, user_ids, action: action, code: pf_refusal_code,
                                                                               hook: 'admin_assignment_authorization')
       pf_audit_refused(event, **payload)
     end
