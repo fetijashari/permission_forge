@@ -9,6 +9,7 @@
   <% else %>
     <p class="pf-text-2"><%= t('.body') %></p>
     <ul class="pf-confirm__list"><% @people.each do |u| %><li><%= pf_person_name(u) %></li><% end %></ul>
+    <%= render 'permission_forge/shared/lifted_rules', rules: @lifted_rules, lead: t('.lifted_lead'), effect: t('.lifted_effect') %>
     <%= form_with url: permission_forge.revoke_permission_set_bulk_assignment_path(set), method: :delete, class: 'pf-confirm-form' do %>
       <%= render 'permission_forge/shared/reason_field' %>
       <div class="pf-actions pf-row--right">

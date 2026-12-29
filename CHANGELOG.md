@@ -301,6 +301,24 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#a rule switched off meanwhile: the hook is shown, and the save stores, the switch of the stored value -->
   <!-- pin: test/permission_forge/html/change_authorization_pending_test.rb#the documented one-active-rule hook refuses a second active rule, created or switched on -->
   <!-- pin: test/permission_forge/api/change_authorization_pending_api_test.rb#~a hook with four parameters is asked inside the save, after the API's own checks -->
+- **The Remove confirmation and the bulk revoke confirmation name the record rules a removal lifts.** The rules of
+  all a person's granting sets apply together, so removing a set that carries a record rule lifts that rule for them.
+  For a granting set with an active rule on an active Resource (the rules the editable lock reads when it decides
+  that a set restricts its holders, whatever the Resource's View All), both confirmations list those rules, each with
+  its Resource and once whatever the number of people, and say that a person another Permission Set still lets read
+  those records will see the records the rules kept from them. Judged on the set, not per person. Nothing is listed
+  for a Muting Permission Set, a set that is not active or a set without such a rule, nor on Remove for an assignment
+  whose end date has passed (it applies nothing, and the lock reads its removal as no change); "Remove all access" and
+  what a removal does are unchanged ([Admin UI](docs/admin-ui.md#changes-apply-immediately)).
+  <!-- pin: test/permission_forge/html/remove_confirmation_lifted_rules_test.rb#removing a granting set with a rule in effect names the rule and its records -->
+  <!-- pin: test/permission_forge/html/remove_confirmation_lifted_rules_test.rb#nothing extra without such a rule: no rule, an inactive rule, a rule on an inactive Resource, a Muting Permission Set, an inactive set -->
+  <!-- pin: test/permission_forge/html/lifted_rules_boundaries_test.rb#a Muting Permission Set that stores an active rule on an active Resource names nothing -->
+  <!-- pin: test/permission_forge/html/lifted_rules_boundaries_test.rb#an ended assignment of a locked set with a rule reaches the confirmation, which names no lifted rule -->
+  <!-- pin: test/permission_forge/html/lifted_rules_boundaries_test.rb#an ended assignment of an unlocked set with a rule names no lifted rule (it applies nothing now) -->
+  <!-- pin: test/permission_forge/html/lifted_rules_boundaries_test.rb#the list is the lock's own relation (a second reading, however spelled, is caught) -->
+  <!-- pin: test/permission_forge/html/remove_confirmation_lifted_rules_test.rb#the bulk revoke confirmation names the same rules once, whatever the number of people -->
+  <!-- pin: test/permission_forge/html/remove_confirmation_lifted_rules_test.rb#Remove all access says nothing about rules -->
+  <!-- pin: test/support/decision_parity/lifted_rules.rb#the confirmation lists a rule exactly when the lock reads the set as restricting its holders -->
 
 ### Changed
 
