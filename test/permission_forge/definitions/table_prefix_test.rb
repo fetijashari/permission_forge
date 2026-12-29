@@ -76,6 +76,8 @@ module PermissionForge
         columns = connection.columns(from).reject { |column| column.name == 'id' }
         connection.create_table(to) { |t| columns.each { |column| t.column(column.name, column.sql_type, null: column.null) } }
         copy_rows(connection, from, to, ['id', *columns.map(&:name)])
+        # the copied ids are taken: a new row's id comes after them
+        connection.reset_pk_sequence!(to) if connection.respond_to?(:reset_pk_sequence!)
       end
 
       def copy_rows(connection, from, to, names)
