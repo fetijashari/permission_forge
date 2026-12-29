@@ -76,20 +76,30 @@ module PermissionForge
       # (the set editor's batched save), and the import's plan is read from
       # rows those writes do not change meanwhile.
       #
-      # The rows are locked by their ids, read first: a locking read
-      # filtered by the tenant column alone would, on MySQL without an
-      # index on that column, lock every row it scans, every tenant's. (A
-      # group or set created after the ids are read is not locked; the
-      # tenant lock still keeps a second import out.)
+      # The rows are locked by their ids (#parent_ids, read before the
+      # transaction): a locking read filtered by the tenant column alone
+      # would, on MySQL without an index on that column, lock every row it
+      # scans, every tenant's. (A group or set created after the ids are
+      # read is not locked.)
       #
+      # @param parents [Hash{Class=>Array}] #parent_ids
       # @return [void]
-      def lock_parents!
+      def lock_parents!(parents)
         ImportLock.take(@tenant_id)
-        [PermissionSetGroup, PermissionSet].each do |model|
-          tenant_rows(model).order(:id).ids.each_slice(SLICE) do |slice|
-            model.unscoped.where(model.primary_key => slice).order(:id).lock.ids
-          end
+        parents.each do |model, ids|
+          ids.each_slice(SLICE) { |slice| model.unscoped.where(model.primary_key => slice).order(:id).lock.ids }
         end
+      end
+
+      # The ids of the tenant's groups, then its sets, ascending: the rows
+      # #lock_parents! locks. Read before the import's transaction opens:
+      # on MySQL the snapshot of a transaction starts at its first plain
+      # read, which must come after the locks, or the plan is read from
+      # rows as they were before a save the import waited for.
+      #
+      # @return [Hash{Class=>Array}]
+      def parent_ids
+        [PermissionSetGroup, PermissionSet].to_h { |model| [model, tenant_rows(model).order(:id).ids] }
       end
 
       # The stored records of `kind` with these ids, read in the tenant, the

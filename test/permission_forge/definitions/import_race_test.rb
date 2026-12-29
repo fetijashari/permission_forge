@@ -100,6 +100,49 @@ module PermissionForge
         deleting.value
       end
 
+      test 'an import that waited for a save holding the row lock of its set plans from what that save committed' do
+        Definitions.import(@document)
+        field = ResourceField.quoted_table_name
+        outcome = import_after_a_save_that_holds_the_set(@document) do
+          ResourceField.connection.update("UPDATE #{field} SET label = 'Changed by the admin' WHERE uuid = '#{FIELD}'")
+        end
+
+        assert @waited, 'the import did not wait for the save'
+        assert_equal :applied, outcome
+        assert_equal 'Name', ResourceField.unscoped.find_by!(uuid: FIELD).label
+      end
+
+      test 'an import that waited for a save which locked its set is refused, and writes nothing under the set' do
+        Definitions.import(@document)
+        sets = PermissionSet.quoted_table_name
+        off = PermissionSet.connection.quoted_false
+        outcome = import_after_a_save_that_holds_the_set(document_with(label: 'Changed by the file')) do
+          PermissionSet.connection.update("UPDATE #{sets} SET is_editable = #{off} WHERE uuid = '#{SET}'")
+        end
+
+        assert @waited, 'the import did not wait for the save'
+        assert_equal :locked, outcome
+        assert_equal 'Name', ResourceField.unscoped.find_by!(uuid: FIELD).label
+      end
+
+      test "while an import changes stored rows, another tenant's set and group are free to lock" do
+        Definitions.import(@document)
+        ActsAsTenant.test_tenant = Account.create!(name: "Elsewhere #{SecureRandom.hex(4)}")
+        theirs = [create_permission_set(name: 'Other tenant'), create_permission_set_group(name: 'Other tenant')]
+        ActsAsTenant.test_tenant = @tenant
+        free = nil
+        seen = Concurrent::AtomicBoolean.new(false)
+        subscriber = lambda do |*, payload|
+          next unless payload[:sql].match?(/\A\s*(INSERT|UPDATE)/i) && seen.make_true
+
+          free = theirs.map { |record| Thread.new { free_to_lock?(record) }.value }
+        end
+
+        ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') { Definitions.import(document_with(label: 'Changed')) }
+
+        assert_equal [true, true], free
+      end
+
       private
 
       def document_with(label:)
@@ -142,6 +185,64 @@ module PermissionForge
           arrived.count_down
           arrived.wait(1.5)
         end
+      end
+
+      # Another connection takes the set's row lock (as the set editor's
+      # batched save does), runs the block's write and holds on; the import
+      # starts and waits on that row; then the other commits. Returns the
+      # import's outcome: :applied, :nothing or the refusal's code.
+      def import_after_a_save_that_holds_the_set(document, &)
+        holds = Queue.new
+        go = Queue.new
+        saving = save_holding_the_set(holds, go, &)
+        holds.pop(timeout: 30)
+        importing = in_tenant_thread { Definitions.import(document).applied? ? :applied : :nothing }
+        @waited = a_lock_waiter? || importing.alive?
+        go << true
+        saving.value
+        importing.value
+      end
+
+      def save_holding_the_set(holds, release)
+        set_id = PermissionSet.unscoped.find_by!(uuid: SET).id
+        in_tenant_thread do
+          PermissionSet.transaction do
+            PermissionSet.unscoped.where(id: set_id).lock.ids
+            yield
+            holds << true
+            release.pop(timeout: 30)
+          end
+        end
+      end
+
+      def in_tenant_thread(&)
+        tenant = @tenant
+        Thread.new do
+          ActsAsTenant.test_tenant = tenant
+          yield
+        rescue ImportRefused => e
+          e.code
+        rescue StandardError => e
+          "#{e.class.name}: #{e.message}"
+        ensure
+          ActiveRecord::Base.connection_handler.clear_active_connections!
+        end
+      end
+
+      def a_lock_waiter?
+        postgres = PermissionSet.connection.adapter_name == 'PostgreSQL'
+        sql = if postgres
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+              else
+                "SELECT count(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'"
+              end
+        300.times do
+          PermissionSet.connection.select_value('SELECT pg_stat_clear_snapshot()') if postgres
+          return true if PermissionSet.connection.select_value(sql).to_i.positive?
+
+          sleep 0.01
+        end
+        false
       end
 
       def free_to_lock?(record)

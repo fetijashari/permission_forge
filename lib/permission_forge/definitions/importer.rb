@@ -61,7 +61,7 @@ module PermissionForge
       def call
         @applied = false
         report = Cache::Report.measure do
-          audited(actor: @actor, reason: @reason) { PermissionSet.uncached { in_transaction } }
+          audited(actor: @actor, reason: @reason) { PermissionSet.uncached { in_transaction(@stored.parent_ids) } }
         end
         ImportResult.new(plan: @plan, applied: @applied, cache: @applied ? report.outcome : report.none)
       end
@@ -72,10 +72,13 @@ module PermissionForge
       # SELECT would feed the plan rows read before the locks, or answer the
       # tenant lock without taking it. A database error inside the block is
       # :concurrent; one raised after the commit (a host's after_commit
-      # callback) is raised as it is: the import was written.
-      def in_transaction
+      # callback) is raised as it is: the import was written. `parents`
+      # (StoredRows#parent_ids) is read before the transaction opens: on
+      # MySQL a plain read inside it would fix its snapshot before the
+      # row locks.
+      def in_transaction(parents)
         PermissionSet.transaction(requires_new: true) do
-          apply
+          apply(parents)
         rescue *CONCURRENT
           @applied = false
           raise ImportRefused.concurrent
@@ -84,8 +87,8 @@ module PermissionForge
 
       # Plans under the locks, refuses or writes; @applied says whether
       # anything was written.
-      def apply
-        @stored.lock_parents!
+      def apply(parents)
+        @stored.lock_parents!(parents)
         planner = Planner.new(@document, stored: @stored)
         @plan = planner.call
         refuse_conflicts!

@@ -182,6 +182,8 @@ detectors:
       # is given
       - PermissionForge::Definitions::StoredRows#attach_one
       - PermissionForge::Definitions::StoredRows#targets_of
+      # The import locks the rows of each model it is given, by id
+      - PermissionForge::Definitions::StoredRows#lock_parents!
 
   # Tuned: Service objects with private utility methods are fine
   # Helpers are modules included into views — they don't use instance state by design
