@@ -18,7 +18,8 @@ module PermissionForge
     # deny every one until it expired. An invalidation removes the keys of
     # the previous namespaces as well (PREVIOUS_ENTRY_NAMESPACES), so a
     # change made through this version reaches the entries of both — for
-    # one minor version after a bump (0.15 dropped the bare keys of 0.13).
+    # at least one minor version after a bump (0.15 dropped the bare keys
+    # of 0.13).
     # A change made through the previous version removes only its own
     # entries: an entry of this namespace stays until cache_ttl (run
     # cache:clear once the last old process is gone). The stamp
@@ -38,8 +39,8 @@ module PermissionForge
     module UserKeys
       ENTRY_NAMESPACE = 'v3'
       # The namespaces of the previous entry format, removed by every
-      # invalidation for one minor version after a bump ('' would be a bare
-      # key): v2, the entries of 0.14 and 0.15, until 0.17.
+      # invalidation for at least one minor version after a bump ('' would be
+      # a bare key): v2, the entries of 0.14 and 0.15, still removed in 0.17.
       PREVIOUS_ENTRY_NAMESPACES = ['v2'].freeze
 
       module_function
