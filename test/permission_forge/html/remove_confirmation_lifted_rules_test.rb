@@ -42,6 +42,14 @@ module PermissionForge
         count
       end
 
+      # Every statement the block runs (the schema's own aside), cached ones included.
+      def all_statements(&)
+        count = 0
+        counter = ->(*, payload) { count += 1 unless payload[:name] == 'SCHEMA' }
+        ActiveSupport::Notifications.subscribed(counter, 'sql.active_record', &)
+        count
+      end
+
       test 'removing a granting set with a rule in effect names the rule and its records' do
         rule = create_permission_set_rule(permission_set: @set, resource: @resource, name: 'Own suppliers')
 
@@ -76,7 +84,8 @@ module PermissionForge
           },
           'a Muting Permission Set' => lambda {
             set = create_permission_set(name: 'Muted', is_muting: true)
-            create_resource(permission_set: set, delete_access: true)
+            # The model accepts an active rule on a Muting set's Resource; it is never read.
+            create_permission_set_rule(permission_set: set, resource: create_resource(permission_set: set, delete_access: true))
             set
           },
           'an inactive set' => lambda {
@@ -134,9 +143,10 @@ module PermissionForge
         create_permission_set_rule(permission_set: @set, resource: other, field_name: 'name', field_value: 'x')
         set = PermissionForge::PermissionSet.find(@set.id)
 
-        rules = nil
-        assert_equal(1, rule_statements { rules = Admin::LiftedRules.for(set) })
-        assert_equal %w[Customer Supplier], rules.map { |rule| rule.resource.name }, 'ordered by Resource, the Resource loaded'
+        names = nil
+        count = all_statements { names = Admin::LiftedRules.for(set).map { |rule| rule.resource.name } }
+        assert_equal 1, count, 'one statement in all: the Resources come with the rules'
+        assert_equal %w[Customer Supplier], names, 'ordered by Resource, the Resource loaded'
       end
 
       # A rule on the base Resource row of a single-table family is the
@@ -167,8 +177,9 @@ module PermissionForge
         assert_no_missing_translations
       end
 
-      # A locked set with such a rule never reaches the confirmation: the
-      # lock refuses the removal with its own message (as Remove does).
+      # A locked set with such a rule reaches the confirmation only for an
+      # ended assignment (no change: no rule is named, lifted_rules_attack_test);
+      # for a running one the lock refuses the removal with its own message.
       test 'a locked set with a rule refuses the confirmation with the lock\'s message' do
         create_permission_set_rule(permission_set: @set, resource: @resource)
         @set.update!(is_editable: false)

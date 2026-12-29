@@ -55,10 +55,12 @@ module PermissionForge
     end
 
     # What the person stops seeing, and the record rules the removal lifts
-    # (Admin::LiftedRules: the rules the lock reads, judged on the set).
+    # (Admin::LiftedRules: the rules the lock reads, judged on the set). An
+    # ended assignment applies nothing, so its removal lifts no rule (the
+    # lock reads it as no change too).
     def confirm_destroy
       @lost = lost_labels
-      @lifted_rules = PermissionForge::Admin::LiftedRules.for(@assignment.permission_set)
+      @lifted_rules = @assignment.expired? ? [] : PermissionForge::Admin::LiftedRules.for(@assignment.permission_set)
     end
 
     # Removing a holder of a granting set narrows access, also on a locked

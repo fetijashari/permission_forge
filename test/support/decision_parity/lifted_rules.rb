@@ -58,7 +58,8 @@ module PermissionForge
 
       test 'a Muting Permission Set and a set that is not active list no rule' do
         muting = parity_set('Muting', muting: true)
-        create_resource(permission_set: muting, delete_access: true)
+        stored = create_permission_set_rule(permission_set: muting, resource: create_resource(permission_set: muting, delete_access: true))
+        assert stored.is_active, 'a Muting set can store an active rule on an active Resource'
         assert_empty Admin::LiftedRules.for(muting)
 
         set, = lifted_rule_set(rule_active: true, resource_active: true, view_all: false)
