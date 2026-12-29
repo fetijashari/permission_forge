@@ -662,6 +662,56 @@ module PermissionForge
         assert_response :forbidden
         assert_equal sentences.first, response.parsed_body.dig('error', 'messages'), 'the API says why too'
       end
+
+      test 'the API refuses an assignment to a locked granting set with the granting sentence' do
+        set = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Locked granting'))
+        set.update!(is_editable: false)
+        person = create_user(name: 'Pat Person')
+        url = "#{ROOT}/api/permission_sets/#{set.uuid}/users"
+        requests = [[url, { user_id: person.id }], ["#{url}/bulk", { user_ids: [person.id], bulk_action: 'assign' }]]
+
+        requests.each do |path, params|
+          post path, params: params
+
+          assert_response :forbidden, path
+          assert_equal I18n.t('permission_forge.flash.locked_widening'), response.parsed_body.dig('error', 'messages'), path
+        end
+        assert_not set.permission_set_users.exists?
+        assert_equal requests.size, lock_refusals(set)
+      end
+
+      test 'the API refuses a removal from a locked Muting Permission Set with the muting sentence' do
+        set = create_permission_set(name: PermissionForge::PermissionSet.unique_name('Locked muting'), is_muting: true)
+        set.update!(is_editable: false)
+        assignment = create_permission_set_user(user: create_user(name: 'Pat Person'), permission_set: set)
+        url = "#{ROOT}/api/permission_sets/#{set.uuid}/users"
+        requests = [
+          -> { delete "#{url}/#{assignment.uuid}" },
+          -> { post "#{url}/bulk", params: { user_ids: [assignment.user_id], bulk_action: 'revoke' } }
+        ]
+
+        requests.each do |request|
+          request.call
+
+          assert_response :forbidden
+          assert_equal I18n.t('permission_forge.flash.locked_widening_muting'), response.parsed_body.dig('error', 'messages')
+        end
+        assert PermissionForge::PermissionSetUser.exists?(assignment.id)
+        assert_equal requests.size, lock_refusals(set)
+      end
+
+      test 'bulk revoke refuses an ended assignment of a locked rule set, in the admin and the API' do
+        ['bulk revoke', 'API bulk revoke'].each do |way|
+          set = rule_set
+          _person, assignment = holder_of(set, nil)
+          assignment.update_columns(expires_at: 2.days.ago)
+
+          perform(way, assignment, set)
+
+          assert_refused(way, set)
+          assert PermissionForge::PermissionSetUser.exists?(assignment.id), way
+        end
+      end
     end
   end
 end

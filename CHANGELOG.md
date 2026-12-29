@@ -96,6 +96,9 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#under a strategy that reads a field with no row, a locked set keeps its holders while a Muting set names its model -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#an ended assignment of a locked rule set can be removed, and the person reads the same rows -->
   <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#the refusal names the frozen holders in en, sq and mk, and the flash and the API show it -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#the API refuses an assignment to a locked granting set with the granting sentence -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#the API refuses a removal from a locked Muting Permission Set with the muting sentence -->
+  <!-- pin: test/permission_forge/security/locked_rule_set_holders_test.rb#bulk revoke refuses an ended assignment of a locked rule set, in the admin and the API -->
 - **"Remove all access" is all or nothing.** It still removes every granting assignment of the person, a locked set
   that restricts its holders included, and keeps locked Muting Permission Sets, but now in one transaction: a failure
   half-way removed some sets and left others, which could give a person back what such a set kept from them while a
