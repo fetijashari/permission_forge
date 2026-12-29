@@ -34,7 +34,9 @@ require_relative 'sti_models'
 #   `select` (PfCountDistinctNote, PfCountSelectNote);
 # - counted on their own: PfCountLockedNote, whose default scope locks;
 #   PfCountLegacyNote, which ignores its `status` column; on PostgreSQL,
-#   PfCountPublicNote, whose table is named with its schema (`public`).
+#   PfCountPublicNote, whose table is named with its schema (`public`);
+#   PfCountOnlyNote, which reads only some columns (`only_columns`, Rails
+#   8.1 and later).
 ActiveRecord::Schema.define do
   create_table :pf_count_docs, force: true do |t|
     t.string :title
@@ -145,6 +147,12 @@ end
 class PfCountLegacyNote < ApplicationRecord
   self.table_name = 'pf_count_notes'
   self.ignored_columns += %w[status]
+end
+
+# Rails 8.1 and later: a model that reads only the columns it lists.
+class PfCountOnlyNote < ApplicationRecord
+  self.table_name = 'pf_count_notes'
+  self.only_columns = %w[id pf_count_doc_id] if respond_to?(:only_columns=)
 end
 
 # Default scopes an association join does not carry whole, and two it does.

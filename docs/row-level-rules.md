@@ -603,7 +603,8 @@ stricter than the read paths, whatever `nil_user_strategy` and `no_read_access_s
   rows the join reads on the models along its path (another tenant's, for one), and those would tell the numbers
   apart. A join rule is counted without a `scope:` only, so with tenancy off;
 - the compared field is one the gem's own read would not hand the viewer as stored: hidden, masked, unconfigured under a
-  blocking `unconfigured_field_strategy`, or a column the model ignores (`ignored_columns`: no read hands it over), on its model or a loaded single-table subclass; or its name is
+  blocking `unconfigured_field_strategy`, or a column the model does not read (`ignored_columns`, or a column left out
+  of `only_columns` on Rails 8.1: no read hands it over), on its model or a loaded single-table subclass; or its name is
   qualified with a schema (or a database) its model's table is not named with (`table_name`), since the database
   compares the name as written (`field_not_readable`);
 - a join rule compares something the viewer cannot read whole (`path_not_readable`): a model on the path, a `:through`

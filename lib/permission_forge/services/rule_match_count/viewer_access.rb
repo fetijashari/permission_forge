@@ -170,11 +170,13 @@ module PermissionForge
         # the attribute guard's own decision: :passed is; an unconfigured
         # field is when the unconfigured strategy gives back the very object
         # it was handed; :masked, :hidden and :bypassed never are, whatever
-        # value a mask strategy gives back. A column the model ignores
-        # (ignored_columns) is no attribute: no read hands it over. The
-        # guard is asked quietly: a probe is no read, so :warn logs nothing.
+        # value a mask strategy gives back. A column the model does not read
+        # (ignored_columns, or one left out of only_columns on Rails 8.1) is
+        # not in its columns_hash and is no attribute: no read hands it
+        # over. The guard is asked quietly: a probe is no read, so :warn
+        # logs nothing.
         def clear?(klass, attribute)
-          return false if klass.ignored_columns.include?(attribute.to_s)
+          return false unless klass.columns_hash.key?(attribute.to_s)
 
           probe = +'probe'
           decision = Decision.new

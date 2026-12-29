@@ -371,6 +371,27 @@ module PermissionForge
         assert_equal(answers.keys.index_with { [:unavailable, nil, nil, :field_not_readable] }, answers)
       end
 
+      # A column left out of only_columns is no attribute either.
+      test 'a column outside only_columns gives no number, under every unconfigured-field strategy' do
+        skip 'only_columns: Rails 8.1 and later' unless PfCountOnlyNote.respond_to?(:only_columns=)
+
+        PermissionForge.configuration.tenant_model = nil
+        PermissionForge.configuration.rule_secret_column_patterns = []
+        only = grant('PfCountOnlyNote', 'pf_count_doc_id')
+        %w[open open closed].each { |status| PfCountListNote.unscoped.create!(status: status, pf_count_doc_id: 1) }
+        probe = rule_on(only, field_name: 'status', field_value: 'open')
+        assert_not_includes PfCountOnlyNote.column_names, 'status'
+
+        answers = %i[block warn pass_through mask_all].index_with do |strategy|
+          PermissionForge.configuration.unconfigured_field_strategy = strategy
+          answer(RuleMatchCount.call(rule: probe, viewer: @viewer))
+        end
+        create_resource_field(resource: only, name: 'status', label: 'status', read_access: true)
+        @viewer.regenerate_permissions
+        answers[:read] = answer(RuleMatchCount.call(rule: probe, viewer: @viewer))
+        assert_equal(answers.keys.index_with { [:unavailable, nil, nil, :field_not_readable] }, answers)
+      end
+
       # The scope bounds the rule's model; the join reads the joined models'
       # rows wherever they are (another tenant's, for one).
       test 'a join rule gives no number in a scope, whatever the joined rows; a filter rule is counted in it' do
