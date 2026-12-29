@@ -277,6 +277,27 @@ module PermissionForge
         assert_raises(PermissionForge::ConfigurationError) { post rules_path('/count'), params: domain_rule }
       end
 
+      # The builder a count draws again (without JavaScript) is the builder of
+      # the other screens: it offers the operators config.admin_rule_operators
+      # lists, and an operator outside them is refused as the save refuses it.
+      test 'under admin_rule_operators a count offers the listed operators and gives no number for one outside them' do
+        listed = %w[equal in not_in]
+        PermissionForge.configuration.admin_rule_match_count = tenant_rows
+        PermissionForge.configuration.admin_rule_operators = listed
+        offered = ->(doc) { doc.css('#pf-rule-op option').map { |option| option['value'] } }
+
+        get rules_path('/new')
+        assert_equal listed, offered.call(Nokogiri::HTML(response.body))
+        page = count(domain_rule, fragment: false)
+        assert_equal 'counted', status_of(page)
+        assert_equal listed, offered.call(page), 'the builder the count draws offers the listed operators only'
+
+        outside = domain_rule('a', operator: 'starts_with')
+        post rules_path, params: outside
+        assert_response :unprocessable_content
+        assert_equal %w[unavailable incomplete], [status_of(count(outside)), reason_of(count(outside))]
+      end
+
       test 'a lambda that raises fails the request and counts nothing' do
         PermissionForge.configuration.admin_rule_match_count = ->(_controller, _model) { raise ArgumentError, 'host failure' }
         assert_no_difference -> { AuditEvent.unscoped.where(event: 'admin.rule_match_counted').count } do

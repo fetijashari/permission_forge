@@ -61,7 +61,7 @@ module PermissionForge
     # admin.rule_match_counted (Audit::AuditedViews). Changes nothing.
     def count
       @rule = @resource.permission_set_rules.find_by(id: params[:rule_id]) if params[:rule_id].present?
-      @form = PermissionForge::Admin::RuleForm.new(resource: @resource, params: rule_params, rule: @rule)
+      @form = build_rule_form(params: rule_params, rule: @rule)
       @rule_count = count_rule
       return render(partial: 'count', locals: { count: @rule_count }) if pf_fragment?
 
