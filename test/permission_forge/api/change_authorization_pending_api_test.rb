@@ -102,6 +102,23 @@ module PermissionForge
         end
       end
 
+      test 'a refusal with a reason from a hook asked inside the save: the 403 carries it and the event its code' do
+        asked_in = []
+        PermissionForge.configuration.admin_change_authorization = lambda { |_controller, _action, _record, change|
+          asked_in << change.locked?
+          PermissionForge.refusal(:frozen_week, message: 'No changes this week.')
+        }
+
+        patch "#{ROOT}#{instance_exec(&SET)}", params: { permission_set: { name: 'Never stored' } }, as: :json
+
+        assert_response :forbidden
+        assert_equal 'No changes this week.', response.parsed_body.dig('error', 'messages')
+        assert_equal [true], asked_in
+        assert_equal 'Sales rep', @set.reload.name
+        refusal = PermissionForge::AuditEvent.unscoped.where(event: 'api.auth_failed').sole
+        assert_equal 'frozen_week', refusal.data['refusal_code']
+      end
+
       test 'a row the hook wrote stays when the save answers 422' do
         create_permission_set(name: 'Taken')
         written = []

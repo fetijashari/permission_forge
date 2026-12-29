@@ -147,6 +147,24 @@ module PermissionForge
         assert_equal [true], events, 'one event, written once the save’s transaction had ended'
       end
 
+      test 'a refusal with a reason from a hook asked inside the save: its message is shown and its code recorded' do
+        asked_in = []
+        PermissionForge.configuration.admin_change_authorization = lambda { |_controller, _action, _record, change|
+          asked_in << change.locked?
+          PermissionForge.refusal(:frozen_week, message: 'No changes this week.')
+        }
+        before = rows
+
+        patch pf("#{instance_exec(&SET)}/switch_mode")
+
+        assert_redirected_to pf(instance_exec(&SET))
+        assert_equal ['No changes this week.', nil], [flash[:pf_host_alert], flash[:alert]]
+        assert_equal [true], asked_in
+        assert_equal before, rows
+        refusal = PermissionForge::AuditEvent.unscoped.where(event: 'admin.auth_failed').sole
+        assert_equal 'frozen_week', refusal.data['refusal_code']
+      end
+
       test 'a row the hook wrote goes when Review and save then fails validation' do
         create_permission_set(name: 'Taken')
         written = []
