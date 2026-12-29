@@ -124,16 +124,8 @@ module PermissionForge
 
         from = entry.status == :added ? nil : record_of(entry).permission_set_group_id
         to = @stored.ids(Format.kind(:group))[record['group_uuid']]
-        locked = locked_group_for_move(from, to)
+        locked = Admin::EditableLock.locked_group_for_move(from: from, to: to, groups: @stored.scope(PermissionSetGroup))
         raise ImportRefused.about(entry, :locked, "cannot move: #{described(locked)} is not editable") if locked
-      end
-
-      # Admin::EditableLock.locked_group_for_move, the groups read in the
-      # tenant read when the import began.
-      def locked_group_for_move(from, to)
-        return if from == to
-
-        @stored.of_model(PermissionSetGroup, [from, to].compact).values.detect { |group| Admin::EditableLock.flagged?(group) }
       end
 
       # A stored record as a message names it: its kind and uuid.

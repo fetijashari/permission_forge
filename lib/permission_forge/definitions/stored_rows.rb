@@ -97,6 +97,13 @@ module PermissionForge
         found
       end
 
+      # The model's rows of the tenant read when the call began (every row
+      # without tenancy), never through the models' default scope.
+      #
+      # @param model [Class]
+      # @return [ActiveRecord::Relation]
+      def scope(model) = tenant_rows(model)
+
       # The stored records of `model` with these ids, read in the tenant.
       #
       # @param model [Class]

@@ -45,7 +45,7 @@ module PermissionForge
       # without a record (not changed, or gone), or when the model's
       # normalization stops (a NUL byte: the import refuses it).
       def restated(entry, record)
-        columns = entry.changes.keys & @kind.column_names
+        columns = entry.changes.keys.reject { |key| @kind.references.key?(key) }
         return entry unless record && columns.any? && normalized?(record, entry, columns)
 
         changes = restated_changes(entry, record, columns)
