@@ -94,13 +94,16 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   custom permissions are created, changed, and removed when the file does not hold them. A set or group the file does
   not hold is left as it is and never deleted; who holds a set or belongs to a group is never touched; a uuid stored
   under another parent refuses the import. `dry_run: true` is the plan, which names every removal. The write runs in
-  one transaction, under a lock on the tenant's groups and sets, through the models: validations and callbacks run, an
-  unchanged record is not saved, and a change to, under, or removing a record that is not editable refuses the whole
-  import (a file cannot unlock a record). A refusal raises `Definitions::ImportRefused` naming the record, and nothing
-  is written. Each row writes its own audit event under one correlation id, with the actor and the reason, plus one
+  one transaction, under a lock on the tenant (a second import waits, also into a tenant with no set yet) and on the
+  tenant's groups and sets, through the models: validations and callbacks run, a record whose file values the model
+  would store as they are stored is not saved (a second import of the same file writes nothing), and a change to,
+  under, or removing a record that is not editable refuses the whole import (a file cannot unlock a record). A refusal
+  raises `Definitions::ImportRefused` naming the record, and nothing is written; a write that ran at the same time (a
+  row removed meanwhile, a deadlock) is refused as `:concurrent`. Each row writes its own audit event under one correlation id, with the actor and the reason, plus one
   `definitions.imported` event with the counts and the checksum and no value; the holders of the changed sets lose
   their cached permissions once, after the commit, and the result carries the cache outcome. With a tenant model it
-  writes the current tenant only and is refused without one. The authorization hooks are not asked: the caller
+  writes the current tenant only, reads the tenant once (its lock walk and its summary event included), and is refused
+  without one. The authorization hooks are not asked: the caller
   decides who may import ([Definitions Files](docs/definitions.md#importing-a-file)).
   <!-- pin: test/permission_forge/definitions/import_test.rb#export, import into an empty tenant, export again gives the same bytes -->
   <!-- pin: test/permission_forge/definitions/import_test.rb#an import applies exactly its dry run -->
@@ -119,8 +122,12 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   <!-- pin: test/permission_forge/security/definitions_import_test.rb#a file cannot unlock a record -->
   <!-- pin: test/permission_forge/security/definitions_import_test.rb#refused without a current tenant -->
   <!-- pin: test/permission_forge/security/definitions_import_test.rb#an import writes the current tenant only -->
-  <!-- pin: test/permission_forge/security/definitions_import_test.rb#a uuid held by another tenant is never read, changed or named, and the other tenant's rows are the same afterwards -->
+  <!-- pin: test/permission_forge/security/definitions_import_test.rb#a uuid held by another tenant is refused as any taken uuid is: nothing of its row is named, changed or removed -->
   <!-- pin: test/permission_forge/definitions/table_prefix_test.rb#with a table prefix, an import writes the prefixed tables -->
+  <!-- pin: test/permission_forge/definitions/import_race_test.rb#two imports of one file into a tenant with no group or set store every record once -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#a value the model stores in another form plans as unchanged once stored: the second import writes nothing -->
+  <!-- pin: test/permission_forge/definitions/import_test.rb#a row removed by another change between the plan and the write refuses the import as concurrent -->
+  <!-- pin: test/permission_forge/security/definitions_import_test.rb#a tenant switched inside an import does not open the is_editable lock -->
 - **`config.admin_rule_operators` chooses the operators the rule builder offers.** `nil` (the default) offers every
   operator, as before; an Array names the operators to offer (Strings or Symbols); a callable receives the controller
   and a read-only copy of the Resource, is asked once per request and answers `nil` or such an Array. The builder

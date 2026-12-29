@@ -146,7 +146,7 @@ module PermissionForge
         assert_equal [other.id], AuditEvent.unscoped.where(event: 'definitions.imported').pluck(:account_id)
       end
 
-      test "a uuid held by another tenant is never read, changed or named, and the other tenant's rows are the same afterwards" do
+      test 'a uuid held by another tenant is refused as any taken uuid is: nothing of its row is named, changed or removed' do
         other = Account.create!(name: 'Other tenant')
         third = Account.create!(name: 'Third tenant')
         theirs = within(other) { their_rows('Their secret name') }

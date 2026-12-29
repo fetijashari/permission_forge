@@ -134,8 +134,8 @@ entry has a `kind`, `uuid`, `status`, `parent_uuid`, `name`, `changes` and `reas
 | Status | Meaning |
 | --- | --- |
 | `:added` | In the file, not stored |
-| `:changed` | Stored under the same parent with other values. `changes` names each column as `[stored, in the file]` |
-| `:unchanged` | Stored as the file has it |
+| `:changed` | Stored under the same parent with other values. `changes` names each column as `[stored, in the file]`, the file's value as the model would store it (a blank label, the spacing of an IP list) |
+| `:unchanged` | Stored as the file has it, or as the model would store the file's value |
 | `:absent` | A group or set of the tenant the file does not hold. An import leaves it as it is |
 | `:removed` | Stored, not in the file, under a set or Resource the file holds, or under a Resource the import removes. An import removes it |
 | `:conflict` | The uuid is stored under another set or Resource (`reason` `:other_parent`). A record never moves |
@@ -164,7 +164,10 @@ refused before any row is read. `dry_run: true` returns the plan and writes noth
 `false` only. The answer is a `PermissionForge::Definitions::ImportResult`: the `plan`, `applied?` (whether anything
 was written), `counts` per kind (added, changed, removed) and `cache` (see below).
 
-**Read the dry run first.** The import writes exactly what its plan says.
+**Read the dry run first.** The import writes what its plan lists, and nothing else. It can still refuse what the
+plan lists, at the moment it writes: a record the is_editable lock does not let change, a record the models refuse
+(a validation, a name another row has, a uuid already taken), or a write that ran at the same time. The dry run reads
+the plan only: it judges neither the locks nor the models' validations, and it takes no lock.
 
 ### What an import changes
 
@@ -183,24 +186,35 @@ Every record is matched by uuid.
 
 ### How it writes
 
-- In one transaction, all or nothing. It first locks every group and set of the tenant (a row lock; SQLite takes
-  none), then reads its plan, so an admin save under one of those sets waits for the import to finish. The
-  transaction holds the lock for the whole write: import a large file when few people edit access.
+- In one transaction, all or nothing. It first takes a lock for the tenant (on PostgreSQL an advisory lock, on MySQL
+  a named lock), so a second import into the same tenant waits for the first to end, also in a tenant with no group or
+  set yet. Then it locks every group and set of the tenant (a row lock; SQLite takes neither lock and runs one write at
+  a time), and only then reads its plan. What waits for the import: another import, the set editor's batched save (the
+  set page, a Resource's page and a field's form, which lock their set's row), and on PostgreSQL with the install
+  migration's foreign keys every new row that names one of those sets or groups (a holder added to a set, a member
+  added to a group). Other saves do not wait: a rule, field, action or Resource saved on its own page or through the
+  JSON API, a deletion, a group's page. Such a save can land between the plan and the write; when the row the plan read
+  was removed meanwhile, or the database stops one of the two (a deadlock, a lock wait that ran out), the import is
+  refused with `:concurrent` and writes nothing: run it again. The transaction holds the locks for the whole write:
+  import a large file when few people edit access.
 - Through the models: every save and destroy runs their validations and callbacks, so an import stores nothing the
   admin screens could not store. `parse` checks the shape of a file; the models check its values. An unknown
   operator, a rule on a secret column or one whose value its column cannot hold, a set name another set has, a custom
   permission key nobody declares, an hour of 99: each refuses the import.
-- An unchanged record is not saved.
+- An unchanged record is not saved. A record is compared on what its model would store: the file's values with the
+  model's normalization run (a blank label, the spacing of an IP list), so a value the model stores in another form
+  than the file's plans as unchanged once it is stored.
 - Removals come first, then parents before their children. A row that takes a name another row of the file gives up
   is saved after that row. Two rows that swap names are refused by the models' uniqueness check: import in two steps.
-- A value a model normalizes (a blank label, the spacing of an IP list) is stored normalized: the next plan shows the
-  difference.
+- A value a model normalizes is stored normalized, and the plan shows the change as the model would store it: a
+  second import of the same file writes nothing, no event and no cache work.
 - A field the import shows in the clear where it was masked or hidden, or under a new name, loses its "This is
   intended" acknowledgement, so the privacy audit asks about it again. A new field arrives without one.
 
 A refusal raises `PermissionForge::Definitions::ImportRefused`, and nothing is written. Its `code` is `:conflict`,
-`:locked` or `:invalid`; `kind` and `uuid` name the record of the file, `errors` holds the model's messages, and the
-message names the record (and, for a lock, the locked record).
+`:locked`, `:invalid` or `:concurrent`; `kind` and `uuid` name the record of the file, `errors` holds the model's
+messages, and the message names the record (and, for a lock, the locked record). A deadlock or a lock wait that ran
+out names no record: `kind` and `uuid` are nil.
 
 ### Locks
 
@@ -224,6 +238,9 @@ yours, whose commit runs the invalidations.
 
 ### Who may import
 
+`actor:` takes what the other services take: a user record (decorated or not), an `Audit::Actor`, a Hash
+(`type:`, `id:`, `label:`), a label (a system actor), or nil, which keeps the actor already in force.
+
 `import` is a Ruby call: the authorization hooks of the admin screens and the API are not asked, and there is no
 route, screen or rake task. Decide in your own code who may run it. Import only files you trust: the checksum proves
 integrity, not origin, and anybody who can edit a file can compute its new checksum.
@@ -235,7 +252,9 @@ rows only. Every one of their reads names the tenant itself, so they read the sa
 block of the models, and they read every row of the tenant, whatever default scope the application added to the
 gem's models (without a tenant model, the reads go through those default scopes). The tenant is read once, when
 the call begins: a tenant switched or cleared while the call runs (by a SQL subscriber, say) changes none of its
-reads. A row without a tenant (stored before tenancy was switched on) is in no export.
+reads. A row without a tenant (stored before tenancy was switched on) is in no export. `import` reads the tenant
+once in the same way: its plan, its lock walk, the rows it adds and its `definitions.imported` event all keep the
+tenant of the moment the call began.
 Without a current tenant, both raise `PermissionForge::Definitions::TenantRequired`. `parse` reads no rows, so it
 needs no tenant.
 
