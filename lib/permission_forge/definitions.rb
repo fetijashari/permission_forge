@@ -201,8 +201,9 @@ module PermissionForge
       #
       # @param document [Document, String] a Document, or a file (read by `parse` first)
       # @param dry_run [Boolean] true: the plan only, nothing written
-      # @param actor [Object, nil] who imports: a person (an instance of the user model), an Audit::Actor, or a
-      #   label (a system actor); nil keeps the actor already in force
+      # @param actor [Object, nil] who imports, as the other services take it: a person (a user record, decorated
+      #   or not), an Audit::Actor, a Hash (type:, id:, label:), or a label (a system actor); nil keeps the actor
+      #   already in force
       # @param reason [String, nil] why, for the audit events
       # @return [ImportResult]
       # @raise [ArgumentError] `document`, `dry_run`, `actor` or `reason` of another kind
@@ -255,12 +256,14 @@ module PermissionForge
       def check_import_arguments(dry_run, actor, reason)
         raise ArgumentError, 'dry_run: takes true or false' unless [true, false].include?(dry_run)
         raise ArgumentError, 'reason: takes a String or nil' unless reason.nil? || reason.is_a?(String)
-        raise ArgumentError, 'actor: takes a person, an Audit::Actor, a label or nil' unless import_actor?(actor)
+        raise ArgumentError, 'actor: takes a person, an Audit::Actor, a Hash, a label or nil' unless import_actor?(actor)
       end
 
-      # nil, a label, an Audit::Actor, or a person (an instance of the user model).
+      # What Audit::Actor.coerce and a label take: nil, a label, an
+      # Audit::Actor, a Hash, or a record (anything with an id: a user of
+      # any class, decorated or not).
       def import_actor?(actor)
-        [NilClass, String, Audit::Actor, PermissionForge.configuration.user_model].any? { |type| actor.is_a?(type) }
+        [NilClass, String, Audit::Actor, Hash].any? { |type| actor.is_a?(type) } || actor.respond_to?(:id)
       end
 
       def tenant_required!

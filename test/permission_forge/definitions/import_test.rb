@@ -520,11 +520,21 @@ module PermissionForge
         assert_raises(ArgumentError) { Definitions.import(nil) }
       end
 
-      test 'a reason is a String, and an actor a person, an Audit::Actor or a label' do
+      test 'a reason is a String, and an actor what the other services take: a person, decorated too, an Audit::Actor, a ' \
+           'Hash or a label' do
         document = changed_document(@document) { |definitions| set_in(definitions, UUIDS[:sales])['description'] = 'Changed' }
+        person = create_user
 
         assert_raises(ArgumentError) { Definitions.import(document, reason: 7) }
         assert_raises(ArgumentError) { Definitions.import(document, actor: 7) }
+        actors = [SimpleDelegator.new(person), { type: 'system', label: 'nightly job' }].map do |actor|
+          in_savepoint do
+            Definitions.import(document, actor: actor)
+            event = AuditEvent.unscoped.where(event: 'definitions.imported').order(:id).last
+            [event.actor_type, event.actor_id&.to_s]
+          end
+        end
+        assert_equal [['user', person.id.to_s], ['system', nil]], actors
       end
 
       test 'on a database without the custom permissions table, the other kinds are imported and the plan says so' do
