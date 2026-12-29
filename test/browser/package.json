@@ -1,7 +1,7 @@
 {
   "name": "permission_forge-browser",
   "private": true,
-  "description": "The browser checks of the `browser` CI job: layout_probe.js (the admin at phone width), docs_flows.spec.js (the documentation's denial flows, with Turbo) and rule_count_panel.spec.js (the rule builder's count panel). playwright-core drives the system Chrome, no browser is downloaded; @hotwired/turbo is served by test/support/docs_app.rb.",
+  "description": "The browser checks of the `browser` CI job: layout_probe.js (the admin at phone width), docs_flows.spec.js (the documentation's denial flows, with Turbo) and rule_count_panel.spec.js (the count panels of the rule builder and the Rules tab). playwright-core drives the system Chrome, no browser is downloaded; @hotwired/turbo is served by test/support/docs_app.rb.",
   "license": "MIT",
   "devDependencies": {
     "@hotwired/turbo": "8.0.23",

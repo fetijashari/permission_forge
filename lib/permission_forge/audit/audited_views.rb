@@ -169,10 +169,12 @@ module PermissionForge
         # The Resource and the outcome of a rule count, never the rule's
         # value nor the numbers (they tell the rule's value apart), nor the
         # reason typed in the builder (the count saves nothing).
+        # The Resource and the outcome; the person a count was made for
+        # (the Rules tab's holder) as the subject. Never the rule's value.
         def rule_count(controller)
-          resource, result = controller.request.env.fetch(RULE_COUNT).values_at(:resource, :result)
-          { record: resource, permission_set: resource.permission_set, reason: false,
-            data: { 'model' => resource.name, 'status' => result.status.to_s, 'reason' => result.reason&.to_s }.compact }
+          resource, result, person = controller.request.env.fetch(RULE_COUNT).values_at(:resource, :result, :person)
+          { record: resource, permission_set: resource.permission_set, reason: false, subject_user_id: person&.id,
+            data: { 'model' => resource.name, 'status' => result.status.to_s, 'reason' => result.reason&.to_s }.compact }.compact
         end
       end
 
@@ -230,6 +232,10 @@ module PermissionForge
 
       # The rule builder's count of the records a rule lets through (config.admin_rule_match_count).
       register('permission_forge/permission_set_rules#count', 'admin.rule_match_counted',
+               only_if: ->(controller) { controller.request.env.key?(Requests::RULE_COUNT) },
+               payload: requests.method(:rule_count))
+      # The Rules tab's count of a stored rule, for a chosen holder when the rule compares the current user.
+      register('permission_forge/permission_set_rule_counts#create', 'admin.rule_match_counted',
                only_if: ->(controller) { controller.request.env.key?(Requests::RULE_COUNT) },
                payload: requests.method(:rule_count))
 

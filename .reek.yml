@@ -155,6 +155,8 @@ detectors:
       - PermissionForge::Audit::Subscribers::LegacyHooks::RuleBypass
       # Checks what the host's count lambda returned against the model it was asked for
       - PermissionForge::Admin::RuleMatchCountOption#scope_for
+      # Asks the builder's preview whether it holds a rule the save would accept, then counts that rule
+      - PermissionForge::Admin::RuleMatchCountOption#count
       # Asks the rule's resolved column for its model and name, and the name for its qualifier
       - PermissionForge::Services::RuleMatchCount#field_clear?
       - PermissionForge::Services::RuleMatchCount#named_as_stored?
@@ -279,6 +281,8 @@ detectors:
       # The public keywords of the rule count: rule, viewer, as:, scope:, limit:, timeout:
       - PermissionForge::Services::RuleMatchCount#self.call
       - PermissionForge::Services::RuleMatchCount#initialize
+      # The count of a stored rule: the controller the lambda is handed, the rule, the viewer and as:
+      - PermissionForge::Admin::RuleMatchCountOption#count_rule
       # The attribute guard's observer contract: add(resource_name, attribute, action, user)
       - PermissionForge::Services::RuleMatchCount::Decision#add
       # Public view-helper signatures called from the views: keyword options

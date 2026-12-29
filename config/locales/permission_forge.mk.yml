@@ -1051,6 +1051,15 @@ mk:
         remove_set: Отстрани од групата
         save: Зачувај
         sets: Сетови на дозволи во оваа група
+    permission_set_rule_counts:
+      create:
+        title: Записи што ги пропушта „%{rule}“
+      panel:
+        choose: Изберете лице што го има овој сет на дозволи за да броите за него.
+        count_for: Изброј за ова лице
+        for_person: Изброено за %{person}.
+        turned_off: Ова правило е исклучено, па сега не важи за никого. Броењето покажува
+          што би пропуштило.
     permission_set_rules:
       builder:
         active: Правилото е активно

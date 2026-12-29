@@ -16,7 +16,9 @@
 # --rule-count also turns the rule builder's count on (admin_rule_match_count
 # = true), with Cora as the acting admin: she reads every Customer and its
 # name, and three customers are there (Acme, Acme, Globex). The line then has
-# rule_count.edit, the edit form of an inactive rule `name equal 'Acme'`, for
+# rule_count.edit, the edit form of an inactive rule `name equal 'Acme'`, and
+# rule_count.tab, the Rules tab of its set (that rule, and a rule that
+# compares the current user, held by Ana), for
 # test/browser/rule_count_panel.spec.js.
 require 'json'
 require 'fileutils'
@@ -134,7 +136,9 @@ Seeds.assignment(long, set)
 if rule_count
   cora = Seeds.user('Cora Counter', 'cora@example.com')
   counting = Seeds.permission_set('Counting')
-  Seeds.field(Seeds.resource(counting), name: 'name', label: 'Name', read_access: true)
+  counting_resource = Seeds.resource(counting)
+  Seeds.field(counting_resource, name: 'name', label: 'Name', read_access: true)
+  Seeds.field(counting_resource, name: 'supplier_id', label: 'Supplier', read_access: true)
   Seeds.assignment(cora, counting)
   %w[Acme Acme Globex].each { |name| Customer.create!(name: name) }
   probe = Seeds.rule(set, resource, name: 'Count probe', field_name: 'name', field_value: 'Acme', include_nulls: false, is_active: false)
@@ -143,7 +147,8 @@ if rule_count
     config.current_user_resolver = -> { User.find(cora.id) }
   end
   cora.regenerate_permissions
-  counted = { edit: "/permission_sets/#{set.id}/resources/Customer/rules/#{probe.id}/edit" }
+  counted = { edit: "/permission_sets/#{set.id}/resources/Customer/rules/#{probe.id}/edit",
+              tab: "/permission_sets/#{set.id}/resources/Customer?tab=rules" }
 end
 
 screens = PermissionForge::Html::AdminPaths.new(ana: ana.id, assignment: assignment.id, set: set.id, resource: resource.id,

@@ -59,7 +59,7 @@ module PermissionForge
                   allowed_hours_start allowed_hours_end hours_enabled grant_all is_editable views open why who days
                   permission_set_group_id model_name op rule_id cleanup privacy new v focus changed level
                   requires_session_flag_custom sync actor_id actor_type category correlation_id subject_user_id
-                  record_id record_uuid views view only permission_set_custom_permission].freeze
+                  record_id record_uuid views view only permission_set_custom_permission as_user_id].freeze
       # Parameters that are path segments (a query value of the same name is
       # overridden by the path).
       PATH_PARAMS = %w[id permission_set_id resource_model model key group_id file identifier permission_set_identifier
@@ -137,6 +137,8 @@ module PermissionForge
         'permission_forge/permission_set_rules#count' =>
           -> { [{ 'rule' => ADMIN_RULE }, { 'rule' => ADMIN_RULE.except('path') }, { 'rule' => ADMIN_RULE.except('path'), 'rule_id' => @rule.id }] },
         'permission_forge/permission_set_rules#new' => -> { [{}, { 'rule_id' => '1' }] },
+        # The Rules tab's count of a stored rule (a rule that compares the current user), for a holder of its set.
+        'permission_forge/permission_set_rule_counts#create' => -> { [{}, { 'as_user_id' => @user.id }, { 'q' => 'an', 'search' => '1' }] },
         'permission_forge/permission_set_groups#create' => -> { [{ 'name' => 'New team' }] },
         'permission_forge/permission_set_groups#update' => -> { [{ 'group' => { 'name' => 'Renamed', 'is_active' => '1' } }] },
         'permission_forge/permission_set_groups#add_set' => -> { [{ 'permission_set_id' => @set.id }] },
@@ -620,7 +622,7 @@ module PermissionForge
         {
           ':permission_set_identifier' => @set.uuid, ':resource_identifier' => @resource.uuid,
           ':permission_set_group_identifier' => @group.uuid, ':permission_set_id' => @set.id,
-          ':resource_model' => 'Customer', ':model' => 'Customer', ':key' => 'email', ':group_id' => @group.id,
+          ':resource_model' => 'Customer', ':model' => 'Customer', ':key' => 'email', ':group_id' => @group.id, ':rule_id' => @rule.id,
           ':file' => 'pf_admin.css', ':identifier' => identifier_for(controller), ':id' => id_for(controller),
           '(/*path)' => '/no/such/endpoint'
         }.reduce(ROOT + spec) { |path, (name, value)| path.gsub(name, value.to_s) }

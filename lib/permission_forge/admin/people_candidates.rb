@@ -34,6 +34,11 @@ module PermissionForge
           Relation.new(@relation.where.not(id: ids))
         end
 
+        # The people the assignments (a PermissionSetUser relation) name: one subquery.
+        def holding(assignments)
+          Relation.new(@relation.where(id: assignments.select(:user_id)))
+        end
+
         def search(query)
           model = @relation.klass
           columns = PermissionForge::SchemaRead.columns_among(model, SEARCH_COLUMNS)
@@ -94,6 +99,12 @@ module PermissionForge
 
         def excluding(ids)
           List.new(@people.reject { |u| ids.include?(u.id) }, @configuration)
+        end
+
+        # The people the assignments (a PermissionSetUser relation) name.
+        def holding(assignments)
+          ids = assignments.distinct.pluck(:user_id).to_set
+          List.new(@people.select { |u| ids.include?(u.id) }, @configuration)
         end
 
         def search(query)

@@ -1034,6 +1034,15 @@ en:
         remove_set: Remove from group
         save: Save
         sets: Permission Sets in this group
+    permission_set_rule_counts:
+      create:
+        title: Records “%{rule}” lets through
+      panel:
+        choose: Choose a person who holds this Permission Set to count for them.
+        count_for: Count for this person
+        for_person: Counted for %{person}.
+        turned_off: This rule is turned off, so it applies to nobody now. The count
+          shows what it would let through.
     permission_set_rules:
       builder:
         active: Rule is active

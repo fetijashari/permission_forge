@@ -98,6 +98,10 @@ module PermissionForge
         # event keeps no reason (no_reason:).
         'permission_forge/permission_set_rules#count' => { verbs: %w[POST], drive: :rule_count, events: %w[admin.rule_match_counted],
                                                            no_reason: 'the count saves nothing: a reason typed is for a save' },
+        # The Rules tab's count of a stored rule: a read, recorded as the builder's count is.
+        'permission_forge/permission_set_rule_counts#create' => { verbs: %w[POST], drive: :stored_rule_count,
+                                                                  events: %w[admin.rule_match_counted],
+                                                                  no_reason: 'the count saves nothing: a reason typed is for a save' },
         'permission_forge/permission_set_rules#toggle' => { verbs: %w[PATCH], drive: :rule_toggle, events: %w[permission_set_rule.updated] },
         'permission_forge/permission_set_rules#create' => { verbs: %w[POST], drive: :rule_create, events: %w[permission_set_rule.created] },
         'permission_forge/permission_set_rules#update' => { verbs: %w[PATCH PUT], drive: :rule_update,
@@ -559,6 +563,12 @@ module PermissionForge
       def drive_rule_count
         PermissionForge.configuration.admin_rule_match_count = ->(_controller, model) { model.all }
         admin_request(:post, "#{resource_path}/rules/count", rule: { name: 'Draft', field_name: 'name', operator: 'equal', value: 'x' })
+        assert_equal 1, @resource.permission_set_rules.count
+      end
+
+      def drive_stored_rule_count
+        PermissionForge.configuration.admin_rule_match_count = ->(_controller, model) { model.all }
+        admin_request(:post, "#{resource_path}/rules/#{@rule.id}/count")
         assert_equal 1, @resource.permission_set_rules.count
       end
 
