@@ -641,7 +641,7 @@ module PermissionForge
       # connection committed.
       def written_elsewhere(sql)
         raw = ActiveRecord::Base.connection.raw_connection
-        raw.respond_to?(:exec) ? raw.exec(sql) : raw.execute(sql)
+        raw.public_send(%i[exec execute query].find { |name| raw.respond_to?(name) }, sql) # pg, sqlite3, trilogy and mysql2
       end
 
       # Every set and group of the tenant, removed through the models.

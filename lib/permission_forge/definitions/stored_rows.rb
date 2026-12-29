@@ -76,10 +76,20 @@ module PermissionForge
       # (the set editor's batched save), and the import's plan is read from
       # rows those writes do not change meanwhile.
       #
+      # The rows are locked by their ids, read first: a locking read
+      # filtered by the tenant column alone would, on MySQL without an
+      # index on that column, lock every row it scans, every tenant's. (A
+      # group or set created after the ids are read is not locked; the
+      # tenant lock still keeps a second import out.)
+      #
       # @return [void]
       def lock_parents!
         ImportLock.take(@tenant_id)
-        [PermissionSetGroup, PermissionSet].each { |model| tenant_rows(model).order(:id).lock.ids }
+        [PermissionSetGroup, PermissionSet].each do |model|
+          tenant_rows(model).order(:id).ids.each_slice(SLICE) do |slice|
+            model.unscoped.where(model.primary_key => slice).order(:id).lock.ids
+          end
+        end
       end
 
       # The stored records of `kind` with these ids, read in the tenant, the
