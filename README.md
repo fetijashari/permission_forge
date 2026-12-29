@@ -355,6 +355,7 @@ retention. See [Audit Log](https://github.com/fetijashari/permission_forge/blob/
 | [Audit Log](https://github.com/fetijashari/permission_forge/blob/main/docs/audit-log.md) | What is recorded and what is not, exports, retention, protecting the table |
 | [Multi-Tenancy](https://github.com/fetijashari/permission_forge/blob/main/docs/multi-tenancy.md) | `acts_as_tenant` integration |
 | [Security Audit](https://github.com/fetijashari/permission_forge/blob/main/docs/security-audit.md) | `rake permission_forge:audit` and its findings |
+| [Definitions Files](https://github.com/fetijashari/permission_forge/blob/main/docs/definitions.md) | Exporting the access model to a file, reading one, the dry run |
 | [GDPR Data Handling](https://github.com/fetijashari/permission_forge/blob/main/docs/gdpr-data-handling.md) | What the gem evidences and what the host must add |
 | [HIPAA](https://github.com/fetijashari/permission_forge/blob/main/docs/hipaa-compliance.md) | Technical safeguards: what the gem evidences and what the host must add |
 | [Masking Disclaimer](https://github.com/fetijashari/permission_forge/blob/main/docs/gdpr_masking_disclaimer.md) | Masking is not anonymization |

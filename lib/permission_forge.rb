@@ -522,6 +522,17 @@ require_relative 'permission_forge/services/rls_read_access_sql'
 require_relative 'permission_forge/services/rls_policy_generator'
 require_relative 'permission_forge/rls'
 
+# Definitions files: export, parse, dry run
+require_relative 'permission_forge/definitions'
+require_relative 'permission_forge/definitions/format'
+require_relative 'permission_forge/definitions/document'
+require_relative 'permission_forge/definitions/stored_rows'
+require_relative 'permission_forge/definitions/exporter'
+require_relative 'permission_forge/definitions/scanner'
+require_relative 'permission_forge/definitions/parser'
+require_relative 'permission_forge/definitions/plan'
+require_relative 'permission_forge/definitions/planner'
+
 # Admin UI support (read models + batched edits for the built-in admin screens)
 require_relative 'permission_forge/admin/field_level'
 require_relative 'permission_forge/admin/model_catalog'
