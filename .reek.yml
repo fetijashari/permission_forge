@@ -229,6 +229,8 @@ detectors:
       - PermissionForge::Services::RuleMatchCount
       # The rule builder's form: one small reader per builder input and choice (path, field, operator, value shape)
       - PermissionForge::Admin::RuleForm
+      # The rule builder's screen: one action per builder step (new, edit, refresh, preview, count) and their small helpers
+      - PermissionForge::PermissionSetRulesController
 
   # Tuned: a clump is reported once more than 4 methods share it (Reek's
   # default is 2). Keep max_copies low: Reek tries every combination of
