@@ -76,8 +76,8 @@ defaults, and every such change is listed under **Changed** with its opt-out.
   every row of the model; a lambda `(controller, model_class)` returns the relation to count in, or nil to leave a
   model out, and is asked only when a count follows (a join rule gives no number under it); with `tenant_model` set
   only a lambda turns it on. The count runs when **Count records** is pressed, never while typing, without JavaScript
-  too; with it the panel shows a number only for the rule on screen (emptied when a value changes, "Counting…" while
-  a count runs, a failed request said as such). Each count is recorded as the new admin event
+  too; with it the panel shows a number only for the rule on screen (emptied when a value or the join choice changes,
+  "Counting…" while a count runs, a failed request said as such). Each count is recorded as the new admin event
   `admin.rule_match_counted` with the Resource and the outcome, never the rule's value, the numbers or a reason
   ([Admin UI](docs/admin-ui.md#counting-the-records-a-rule-lets-through)).
   <!-- pin: test/permission_forge/html/rule_match_count_test.rb#off by default: no control, and the route answers as a missing page -->

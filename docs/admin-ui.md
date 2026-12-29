@@ -383,14 +383,15 @@ gives no number.
 The count runs only when **Count records** is pressed, never while the rule is typed: without JavaScript the form is
 posted and the builder comes back with the count; with it, the count panel is filled in place. It answers "N of M
 records you can read", says when the rule lets none or every one of them through, says "Depends on the person" for a
-rule that compares the current user, and says why when there is no number. With JavaScript the panel only ever shows
-the number of the rule on screen: it says "Counting…" while a count runs, is emptied when a value of the rule changes,
-and says the count failed when its request does (an error, a redirect such as a locked Resource or an expired session,
-no answer). Each count is two bounded queries on your table and is recorded as `admin.rule_match_counted`, with the
-Resource and the outcome, never the rule's value, the numbers or a reason typed in the builder (the count saves
-nothing) ([Audit log](audit-log.md)). A lambda that raises fails the request; one that returns anything but a relation
-of the model or nil raises `PermissionForge::ConfigurationError`. On a locked Resource the count is refused like the
-builder's other routes (`admin.lock_refused`); with the option off the count route is a missing page there too.
+rule that compares the current user, and says why when there is no number. With JavaScript the panel only ever shows the
+number of the rule on screen: it says "Counting…" while a count runs, is emptied when a value of the rule or the join
+choice changes, and says the count failed when its request does (an error, a redirect such as a locked Resource or an
+expired session, no answer). Each count is two bounded queries on your table and is recorded as
+`admin.rule_match_counted`, with the Resource and the outcome, never the rule's value, the numbers or a reason typed in
+the builder (the count saves nothing) ([Audit log](audit-log.md)). A lambda that raises fails the request; one that
+returns anything but a relation of the model or nil raises `PermissionForge::ConfigurationError`. On a locked Resource
+the count is refused like the builder's other routes (`admin.lock_refused`); with the option off the count route is a
+missing page there too.
 
 ### People in lists and pickers
 

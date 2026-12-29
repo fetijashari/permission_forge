@@ -6,7 +6,8 @@
 // the panel under the system Chrome (playwright-core, channel: 'chrome',
 // nothing downloaded) and fails when:
 //   - pressing Count records does not say "2 of 3 records you can read";
-//   - a changed value leaves a number in the panel (it was the rule's before);
+//   - a changed value or join choice leaves a number in the panel (it was
+//     the rule's before);
 //   - a count in flight shows the number of the count before it;
 //   - a count that fails (an error, a redirect, no answer, an answer that is
 //     not the count fragment) leaves a number in the panel, or does not say
@@ -123,6 +124,20 @@ const flows = {
     // value, the panel is still empty.
     await page.locator('[data-pf-rule-preview]').filter({ hasText: 'nobody' }).waitFor({ timeout: 10000 });
     assert((await shown(page)) === 'empty', `the panel stays empty (shows ${await shown(page)}: "${await text(page)}")`);
+  },
+
+  // A changed join choice (Advanced) empties the panel at once: the join is
+  // part of what is counted.
+  async joinChoiceClears(page) {
+    await counted(page);
+    await page.locator('details.pf-panel > summary').filter({ has: page.locator('xpath=..//input[@name="rule[join]"]') }).click();
+    const choice = await page.locator('input[name="rule[join]"]:not(:checked)').first().getAttribute('value');
+    const other = page.locator(`input[name="rule[join]"][value="${choice}"]`);
+    await other.check();
+    assert(await other.isChecked(), `the join ${choice} is chosen`);
+    const now = await text(page);
+    assert(!NUMBER.test(now), `after the join choice changed the panel still says "${now}"`);
+    assert((await shown(page)) === 'empty', `the panel is empty (shows ${await shown(page)}: "${now}")`);
   },
 
   // While a count runs, the number of the count before is not shown.
