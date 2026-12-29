@@ -1128,6 +1128,8 @@ sq:
         model_missing: Ky model ose lidhje nuk ekziston më në aplikacion.
         name: Emri i rregullit
         name_placeholder: p.sh. Klientët e mi
+        no_operators: Për këtë fushë nuk ofrohet asnjë kusht, ndaj rregulli nuk mund
+          të ruhet.
         notes:
           secret_column:
             body_html: "%{column} mban një sekret, ndaj një rregull i ri mbi të refuzohet.
@@ -1856,6 +1858,13 @@ sq:
           desc: Nëse ndërtuesi i rregullave mund të numërojë regjistrat që lë të kalojë
             një rregull, ndër ata që administratori mund të lexojë.
           name: Numërimi i rregullit
+        admin_rule_operators:
+          desc: 'Cilat kushte ofrojnë dhe pranojnë ekranet që shtojnë dhe ndryshojnë
+            rregullat e regjistrimeve. E pavendosur do të thotë të gjitha. Një rregull
+            i ruajtur e mban kushtin e vet derisa kushti të ndryshohet. Ndikon vetëm
+            në këto ekrane: API dhe kodi pranojnë çdo kusht. Për të refuzuar një ndryshim,
+            përdorni “Kush mund të ndryshojë Grupet e lejeve”.'
+          name: Kushtet që ofrohen për rregullat e regjistrimeve
         admin_session_flags:
           desc: Emra të lexueshëm për flamujt e sesionit që ofrohen në skedën Kushtet.
           name: Emrat e flamujve të sesionit

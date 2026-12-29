@@ -116,8 +116,8 @@ PermissionForge.configure do |config|
   # config.admin_change_authorization = ->(controller, action, record) { PermissionForge.current_user&.admin? }
   # Who may read the audit log pages, exports and API (nil: anyone with admin access).
   # config.audit_log_authorization = ->(controller) { PermissionForge.current_user&.auditor? }
-  # The rule builder's count of what a rule lets through (off; true: every row; with tenant_model only a lambda):
-  # config.admin_rule_match_count = ->(controller, model_class) { model_class.where(account_id: Current.account.id) }
+  # config.admin_rule_match_count = ->(controller, model_class) { model_class.where(account_id: Current.account.id) }  # rule count (off; with tenant_model only a lambda)
+  # config.admin_rule_operators = %w[equal not_equal in not_in]  # what the rule builder offers (nil: all); not an access check
 
   # ---------------------------------------------------------------------------
   # Audit log (docs/audit-log.md)

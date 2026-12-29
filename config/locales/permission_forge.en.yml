@@ -1109,6 +1109,8 @@ en:
         model_missing: This model or relationship no longer exists in the app.
         name: Rule name
         name_placeholder: e.g. Own customers
+        no_operators: No condition is offered for this field, so the rule cannot be
+          saved.
         notes:
           secret_column:
             body_html: "%{column} holds a secret, so a new rule on it is refused.
@@ -1814,6 +1816,13 @@ en:
           desc: Whether the rule builder can count the records a rule lets through,
             among those the acting admin can read.
           name: Rule match count
+        admin_rule_operators:
+          desc: 'Which conditions the screens that add and edit a record rule offer
+            and accept. Not set means all of them. A saved rule keeps its own condition
+            until the condition is changed. It shapes those screens only: the API
+            and code take any condition. To refuse a change, use “Who may change Permission
+            Sets”.'
+          name: Conditions offered for record rules
         admin_session_flags:
           desc: Friendly names for session flags offered on the Conditions tab.
           name: Session flag names

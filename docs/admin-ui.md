@@ -12,7 +12,7 @@ PermissionForge ships with an optional, built-in admin for the business owner: *
 | **Permission Sets** | List with filters and a search that also finds a set by the name of one of its Resources. Each row counts the set's Resources, what they allow (Read, Create, Edit, Delete, View All, Modify All) and what narrows them (row rules, masked fields), and opens its Resources in place, by model group (namespace) or one by one; create a granting or **muting** set (or start from a copy); one-page editor with a Resources matrix (Read/Create/Edit/Delete/Records), Assignments (bulk assign / revoke), activation Conditions (IP ranges, hours, session flag) and Audit (a change timeline of the set's events, and its CSV). Edits are batched and confirmed in **Review and save**, which lists every change and who it affects. |
 | **Resource** | **Add a resource** starts from a preset (Full access / Read-only / Nothing; in a muting set Hide sensitive fields / Block all changes / Leave everything unchanged). Under `gdpr_defaults` columns that look like personal data start Masked when they are added Read-only (**Nothing** leaves them Hidden, with their recommended mask strategy on the row); **Full access** (and Sync's "Add all new with full access") masks nothing: they keep the **Sensitive** badge and appear in Home's Privacy audit, for you to mask or confirm. CRUD + record scope (View All / Modify All), **Sync fields with model**, Fields (4-level control: Hidden / Masked / Read-only / Editable, or Unchanged / Force mask / Hide in muting sets; bulk edit), Actions (custom actions; optionally your app's controller actions with their routes, guard status and current effect — see [The Actions tab](#the-actions-tab)), Rules. The Fields tab's bulk add and the field drawer write the same rows as the presets and Sync (one row builder): a sensitive column added Read-only starts Masked, Rails' timestamps added Editable are Read-only, and the review page shows the level the row gets. Sync and the Fields tab compare the model's columns with the database when they open, so a column a migration added while the server was running is offered without a restart (a removed one is flagged as missing). Column, model, association and action names are shown as your application translated them (`activerecord.attributes.<model>.<name>`, `activerecord.models.<model>` with `one`/`other`), else as the label stored on the row, else as the stored name itself in code (`full_address`) — never an English "Full address" made up from the name; [Your Models and Columns in the Admin](i18n.md#your-models-and-columns-in-the-admin) has the locale keys to add. |
 | **Field drawer** | Access level, mask strategy with a live preview (the real `MaskValue`), privacy recommendation, linked variants, virtual fields, rules that use it, the field **across all Permission Sets** (a setting that does not count right now, because it, its resource or its Permission Set is switched off, is marked **○ Off**), and *Explain for a person*. For a single-table-inheritance subclass "In other sets" and "Explain for" include the base Resources the subclass answers to. |
-| **Rule builder** | Record rules as sentences: field and relationship pickers from model reflection (never free text), 15 operators in plain words, "the current user", include-empty, blocked message, join type under Advanced, and a preview that is the sentence the saved rule will show (rendered by the server as you type; without JavaScript it changes when the form refreshes). A rule that matches nothing says why and what to change: the field, the relationship, the condition, the join type (under Advanced) or the value. The field list offers every column of the table along the path — `id` included, flagged "no field row (ignored_fields)" — except the columns that hold a secret (`config.rule_secret_column_patterns`), and never a virtual field. The relationship list only offers associations a rule's path can follow: one with a scope that takes the record, a broken `:through` or `inverse_of`, a polymorphic one, or one whose class cannot be loaded is left out (a rule through it could never match a record). |
+| **Rule builder** | Record rules as sentences: field and relationship pickers from model reflection (never free text), 15 operators in plain words (or the ones `config.admin_rule_operators` lists: [Admin options](#admin-options)), "the current user", include-empty, blocked message, join type under Advanced, and a preview that is the sentence the saved rule will show (rendered by the server as you type; without JavaScript it changes when the form refreshes). A rule that matches nothing says why and what to change: the field, the relationship, the condition, the join type (under Advanced) or the value. The field list offers every column of the table along the path — `id` included, flagged "no field row (ignored_fields)" — except the columns that hold a secret (`config.rule_secret_column_patterns`), and never a virtual field. The relationship list only offers associations a rule's path can follow: one with a scope that takes the record, a broken `:through` or `inverse_of`, a polymorphic one, or one whose class cannot be loaded is left out (a rule through it could never match a record). |
 | **Permission Set Groups** | Organise sets; members (shown clearly as *not* granting access); deep duplicate (the copy, its sets and their rows are editable). A locked group's membership is an organisational snapshot: members can be neither added nor removed (membership grants no access, so there is nothing to narrow). |
 | **Audit log** | Every recorded event, newest first, with filters, an event page showing who, where, why and the before and after, CSV/JSON exports and a "Who holds what" export. See [The Audit log](#the-audit-log). |
 | **Settings** | Read-only view of every configuration option with a health summary, current vs default, and a copy-paste "How to change" snippet. Secrets are only shown as set/not set; lambdas only as default/custom. |
@@ -181,6 +181,12 @@ config.admin_change_authorization = lambda { |_controller, action, _record|
 
 The editable lock is checked first: a locked record is refused as locked whatever the hook would answer. Until the
 hook is set, `bin/rails permission_forge:audit` reports `set_changes_unrestricted`.
+
+`admin_rule_operators` is neither of them. It decides which operators the rule builder offers, so an administrator is
+not offered a condition your `admin_change_authorization` would refuse; the JSON API, a rule's on/off switch and Ruby
+calls still take any operator. To refuse an operator, refuse it in `admin_change_authorization` (the record each action
+gets is in [configuration.md](configuration.md#admin_change_authorization)), and list the operators it allows in
+`admin_rule_operators`, so the builder offers only those.
 
 ### API-only applications
 
@@ -351,8 +357,21 @@ PermissionForge.configure do |config|
 
   # Where Settings → "Configuration docs" links point
   config.admin_docs_url = 'https://github.com/fetijashari/permission_forge/blob/main/docs/configuration.md'
+
+  # The operators the rule builder offers and accepts (default: every operator the field takes): a list,
+  # or a callable asked once per request with the controller and a read-only copy of the Resource
+  config.admin_rule_operators = %w[equal not_equal in not_in is_null is_not_null]
+  # config.admin_rule_operators = ->(_controller, resource) { %w[equal in] if resource.name == 'Invoice' }
 end
 ```
+
+The rule builder then offers the listed operators the field takes, in its own order, and a new rule starts on the
+first of them; when the field changes to one that does not take the operator shown, the builder shows the first
+operator that field offers. A posted operator outside them is refused with the builder's own error, on create, on update and in
+the preview; a request that posts no operator is read as `equal`, as always, so it is refused when `equal` is not
+listed. A stored rule keeps its own operator: it stays offered, and the rule can be saved again with it, but not
+changed to another operator outside the list. When nothing is offered for a field, the builder says so. The option
+shapes the builder only and is not an authorization (see [Who may change what](#who-may-change-what)).
 
 ### Counting the records a rule lets through
 

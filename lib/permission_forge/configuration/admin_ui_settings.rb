@@ -82,6 +82,76 @@ module PermissionForge
       # uses only the JSON API and never opens the admin screens.
       attr_accessor :api_only_admin_warning
 
+      # The operators the rule builder (the New rule and Edit rule screens)
+      # offers and accepts:
+      #
+      #   nil (default) — every operator the field takes, as before
+      #   an Array      — the operator names to offer (Strings or Symbols),
+      #                   e.g. %w[equal not_equal in not_in is_null is_not_null]
+      #   a callable    — (controller, resource) answering nil or such an
+      #                   Array: asked once per request of the builder, with a
+      #                   read-only copy of the Resource the rule is for
+      #
+      # The builder offers the listed operators the field takes, in its own
+      # order (a column that refers to the user model takes equal, not_equal,
+      # in, not_in, is_null and is_not_null), refuses a posted operator
+      # outside them, and keeps a stored rule's own operator while it is
+      # unchanged. A name that is no operator raises ConfigurationError: in a
+      # list, when it is set; in a callable's answer, on the request. An
+      # empty list is taken and offers nothing.
+      #
+      # It shapes the builder only and is not an authorization: the JSON API,
+      # the on/off switch of a stored rule and Ruby calls take any operator.
+      # To refuse a change, use admin_change_authorization.
+      #
+      # @return [Array<String>, #call, nil] a list as frozen Strings, each once
+      attr_reader :admin_rule_operators
+
+      # @param value [Array<String, Symbol>, #call, nil] see #admin_rule_operators
+      # @return [void]
+      # @raise [PermissionForge::ConfigurationError] for a name that is no
+      #   operator, or a value that is neither nil, a callable nor an Array of names
+      def admin_rule_operators=(value)
+        expected = 'admin_rule_operators takes nil, a callable or an Array of operator names'
+        @admin_rule_operators = value.respond_to?(:call) ? value : AdminUiSettings.rule_operators(value, expected)
+      end
+
+      # `names` as config.admin_rule_operators keeps them: Strings, each once,
+      # frozen (nil stays nil). The one check of a list, when the option is
+      # set and when its callable answers.
+      #
+      # @param names [Array<String, Symbol>, nil]
+      # @param expected [String] the error message's first part: what was expected
+      # @return [Array<String>, nil]
+      # @raise [PermissionForge::ConfigurationError] for anything but nil or an
+      #   Array of operator names
+      # @api private
+      def self.rule_operators(names, expected)
+        return if names.nil?
+        raise PermissionForge::ConfigurationError, "#{expected}; got #{names.inspect}" unless operator_names?(names)
+
+        list = names.map { |name| -name.to_s }.uniq.freeze
+        unknown = list - PermissionForge::Operators::Constants::OPERATORS
+        return list if unknown.empty?
+
+        raise PermissionForge::ConfigurationError, "#{expected}; #{not_operators(unknown)}"
+      end
+
+      # @param unknown [Array<String>] the names that are no operator
+      # @return [String] the error message's second part
+      # @api private
+      def self.not_operators(unknown)
+        "#{unknown.map(&:inspect).join(', ')} #{unknown.one? ? 'is' : 'are'} not an operator " \
+          "(the operators: #{PermissionForge::Operators::Constants::OPERATORS.join(', ')})"
+      end
+
+      # @param names [Object]
+      # @return [Boolean] whether names is an Array of Strings and Symbols
+      # @api private
+      def self.operator_names?(names)
+        names.is_a?(Array) && names.all? { |name| name.is_a?(String) || name.is_a?(Symbol) }
+      end
+
       # Sets this group's defaults; called from Configuration#initialize.
       # @return [void]
       # @api private
@@ -95,6 +165,7 @@ module PermissionForge
         @admin_tenantless_access = :deny
         @api_only_admin_warning = true
         @admin_rule_match_count = false
+        @admin_rule_operators = nil
       end
 
       # @param value [Boolean, #call, nil] nil is false
