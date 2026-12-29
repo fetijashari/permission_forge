@@ -271,7 +271,9 @@ module PermissionForge
             end
             assert_empty seen
             @resource.update!(create_access: true)
-            @email.update!(label: 'E-mail')
+            # Read again: from Rails 8.2 the record keeps the rolled-back value
+            # as a pending change, which its next save would write.
+            @email.reload.update!(label: 'E-mail')
           end
         end
 
