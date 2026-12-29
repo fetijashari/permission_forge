@@ -1,0 +1,10 @@
+<%# The count of a stored rule without JS: the rule, its count control and the answer, and the way back. %>
+<% back = permission_forge.permission_set_resource_path(@permission_set, @resource.name, tab: 'rules') %>
+<% content_for :pf_title, t('.title', rule: pf_record_name(@rule)) %>
+<%= pf_dialog_frame({ title: t('.title', rule: pf_record_name(@rule)), role: 'dialog' }) do %>
+  <%= pf_rule_sentence(@rule, @resource.name) %>
+  <%= render 'form', url: panel_locals[:url], panel: panel_locals %>
+  <div class="pf-actions pf-row--right">
+    <%= link_to t('permission_forge.ui.close'), back, class: 'pf-btn', data: { pf_close: true } %>
+  </div>
+<% end %>

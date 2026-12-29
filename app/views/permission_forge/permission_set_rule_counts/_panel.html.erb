@@ -1,0 +1,27 @@
+<%# The answer of a stored rule's count: the person it was counted for, the count (the rule builder's partial),
+    a note when the rule is switched off, and for a rule that compares the current user the people who hold the
+    set to count for. The fragment pf_admin.js puts in the panel, and the panel of the count page.
+    Locals: url, rule, count (Services::RuleMatchCount::Result), holder, people (PeopleDirectory::Page or nil), query. %>
+<% if holder && count.counted? %>
+  <p class="pf-fs-13 pf-text-2" data-pf-rule-count-person><%= t('permission_forge.permission_set_rule_counts.panel.for_person', person: pf_person(holder).name) %></p>
+<% end %>
+<%= render 'permission_forge/permission_set_rules/count', count: count %>
+<% unless rule.is_active %>
+  <p class="pf-fs-13 pf-text-2" data-pf-rule-count-hint="off"><%= t('permission_forge.permission_set_rule_counts.panel.turned_off') %></p>
+<% end %>
+<% if people %>
+  <div class="pf-stack" data-pf-rule-count-picker>
+    <p class="pf-fs-13 pf-text-2"><%= t('permission_forge.permission_set_rule_counts.panel.choose') %></p>
+    <div class="pf-row">
+      <label class="pf-sr-only" for="pf-rule-count-q-<%= rule.id %>"><%= t('permission_forge.ui.search_people') %></label>
+      <input id="pf-rule-count-q-<%= rule.id %>" class="pf-input pf-input--sm" type="search" name="q" value="<%= query %>" autocomplete="off"
+             placeholder="<%= t('permission_forge.ui.search_people') %>">
+      <button type="submit" class="pf-btn pf-btn--sm" formaction="<%= url %>" formmethod="post" name="search" value="1"
+              data-pf-rule-count-button><%= t('permission_forge.ui.search') %></button>
+    </div>
+    <%= render 'permission_forge/assignments/person_options', page: people, query: query, field: 'as_user_id', type: 'radio',
+                                                             selected: [holder&.id].compact %>
+    <div><button type="submit" class="pf-btn pf-btn--sm" formaction="<%= url %>" formmethod="post" name="count" value="1"
+                 data-pf-rule-count-button><%= t('permission_forge.permission_set_rule_counts.panel.count_for') %></button></div>
+  </div>
+<% end %>

@@ -32,6 +32,11 @@ module PermissionForge
         # the current user ("depends on the person").
         %w[rule_count post /permission_sets/:set/resources/Customer/rules/count?rule%5Bfield_name%5D=email&rule%5Bvalue%5D=ana%40example.com 200],
         %w[rule_count post /permission_sets/:set/resources/Customer/rules/count?rule%5Bfield_name%5D=supplier_id&rule%5Bcurrent_user%5D=1 200],
+        # The Rules tab's count of a stored rule: the tab with its controls, and a rule that compares the current user
+        # pressed (the holders to choose from) and counted for one of them.
+        %w[rule_count get /permission_sets/:set/resources/Customer?tab=rules 200],
+        %w[rule_count post /permission_sets/:set/resources/Customer/rules/:rule/count 200],
+        %w[rule_count post /permission_sets/:set/resources/Customer/rules/:rule/count?as_user_id=:ana 200],
         # The rule builder under admin_rule_operators: a list it offers, and nothing offered (the hint).
         %w[rule_operators get /permission_sets/:set/resources/Customer/rules/new 200],
         %w[no_rule_operators get /permission_sets/:set/resources/Customer/rules/new 200]
@@ -98,7 +103,7 @@ module PermissionForge
       private
 
       def state_screen(setting, verb, path, status, params) # rubocop:disable Metrics/AbcSize -- set, request, restore
-        path = path.sub(':ana', @ana.id.to_s).sub(':set', @set.id.to_s)
+        path = path.sub(':ana', @ana.id.to_s).sub(':set', @set.id.to_s).sub(':rule', @rule.id.to_s)
         config = PermissionForge.configuration
         previous = [config.audit_events, config.audit_log_authorization, config.audit_trail_enabled, config.admin_rule_match_count,
                     config.current_user_resolver, config.admin_rule_operators]

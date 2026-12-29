@@ -1064,6 +1064,15 @@ sq:
         remove_set: Hiq nga grupimi
         save: Ruaj
         sets: Grupet e lejeve në këtë grupim
+    permission_set_rule_counts:
+      create:
+        title: Regjistrat që lë të kalojnë “%{rule}”
+      panel:
+        choose: Zgjidh një person që e ka këtë Grup lejesh për të numëruar për të.
+        count_for: Numëro për këtë person
+        for_person: U numërua për %{person}.
+        turned_off: Ky rregull është i çaktivizuar, prandaj tani nuk vlen për askënd.
+          Numërimi tregon çfarë do të linte të kalonte.
     permission_set_rules:
       builder:
         active: Rregulli është aktiv

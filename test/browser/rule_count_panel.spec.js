@@ -12,7 +12,11 @@
 //   - a count that fails (an error, a redirect, no answer, an answer that is
 //     not the count fragment) leaves a number in the panel, or does not say
 //     it failed, in the words the panel carries;
-//   - the answer to a count asked before the value changed fills the panel.
+//   - the answer to a count asked before the value changed fills the panel;
+//   - on the Rules tab (rule_count.tab), a count of one rule leaves another
+//     rule's panel waiting, or the holder picker of a rule that compares the
+//     current user does not count for the person chosen, or a press inside
+//     a panel drops the keyboard focus out of it.
 //
 //   node test/browser/rule_count_panel.spec.js --log tmp/browser/rule-count.log [--shots tmp/browser]
 //
@@ -52,30 +56,44 @@ const text = async (page) => (await panel(page).innerText()).replace(/\s+/g, ' '
 const value = (page) => page.locator('input[name="rule[value]"]');
 const press = (page) => page.click('button[data-pf-rule-count-button]');
 
-// What the panel shows: the server's status (counted, unavailable, ...),
-// the script's own state (pending, failed), or empty. Runs in the page.
-const shownIn = (box) => {
-  const status = box.querySelector('[data-pf-rule-count-status]');
-  if (status) return status.getAttribute('data-pf-rule-count-status');
-  const state = box.querySelector('[data-pf-rule-count-state]');
-  if (state) return state.getAttribute('data-pf-rule-count-state');
-  return box.textContent.trim() === '' ? 'empty' : `other: ${box.textContent.trim()}`;
+// What a panel shows: the server's status (counted, unavailable, ...), the
+// script's own state (pending, failed), or empty. Runs in the page, as one
+// function with its arguments (never a source string): `name` picks the
+// panel of the Rules tab's card of that rule, no name the page's first
+// panel. With `wanted` it answers whether the panel shows it, for
+// page.waitForFunction; without, what the panel shows.
+const panelState = ({ name, wanted }) => {
+  const box = name == null
+    ? document.querySelector('[data-pf-rule-count]')
+    : Array.from(document.querySelectorAll('.pf-rule'))
+      .filter((c) => (c.querySelector('b') || {}).textContent === name)
+      .map((c) => c.querySelector('[data-pf-rule-count]'))[0];
+  let state = 'none';
+  if (box) {
+    const status = box.querySelector('[data-pf-rule-count-status]');
+    const own = box.querySelector('[data-pf-rule-count-state]');
+    if (status) state = status.getAttribute('data-pf-rule-count-status');
+    else if (own) state = own.getAttribute('data-pf-rule-count-state');
+    else state = box.textContent.trim() === '' ? 'empty' : `other: ${box.textContent.trim()}`;
+  }
+  return wanted === undefined ? state : state === wanted;
 };
-const shown = (page) => panel(page).evaluate(shownIn);
+const shown = (page) => page.evaluate(panelState, { name: null });
 
 // Waits until the panel shows `wanted`: the page is asked on every frame it
 // renders (requestAnimationFrame), not after a fixed time.
 const until = async (page, wanted, what) => {
   try {
-    const box = "document.querySelector('[data-pf-rule-count]')";
-    await page.waitForFunction(`${box} !== null && (${shownIn})(${box}) === ${JSON.stringify(wanted)}`, null, { timeout: 10000 });
+    await page.waitForFunction(panelState, { name: null, wanted }, { timeout: 10000, polling: 'raf' });
   } catch (error) {
     throw new Error(`${what}: the panel shows ${await shown(page)}, not ${wanted} ("${await text(page)}") [${error.message.split('\n')[0]}]`);
   }
 };
 
-// Whether a request is a count request.
-const isCount = (request) => new URL(request.url()).pathname.endsWith('/rules/count');
+// Whether a path is a count action: the builder's (/rules/count) or a stored
+// rule's on the Rules tab (/rules/:id/count).
+const COUNT_PATH = /\/rules\/(\d+\/)?count$/;
+const isCount = (request) => COUNT_PATH.test(new URL(request.url()).pathname);
 
 // Waits for a promise for at most `ms`, then fails with what was awaited.
 const within = (promise, what, ms = 10000) => {
@@ -110,7 +128,7 @@ const counted = async (page) => {
 };
 
 // Every count request is answered by `answer` from now on.
-const answerCounts = (page, answer) => page.route((url) => url.pathname.endsWith('/rules/count'), answer);
+const answerCounts = (page, answer) => page.route((url) => COUNT_PATH.test(url.pathname), answer);
 
 const flows = {
   // The count as loaded, and again after the value changed.
@@ -207,17 +225,104 @@ const flows = {
   }
 };
 
+// The Rules tab: one card per stored rule, each with its count control and panel.
+const card = (page, name) => page.locator('.pf-rule').filter({ has: page.locator('b', { hasText: name }) });
+const cardPanel = (page, name) => card(page, name).locator('[data-pf-rule-count]');
+const cardText = async (page, name) => (await cardPanel(page, name).innerText()).replace(/\s+/g, ' ').trim();
+const cardShown = (page, name) => page.evaluate(panelState, { name });
+// Waits until the panel of the rule card `name` shows `wanted`, asked on
+// every frame the page renders, as #until.
+const untilCard = async (page, name, wanted, what) => {
+  try {
+    await page.waitForFunction(panelState, { name, wanted }, { timeout: 10000, polling: 'raf' });
+  } catch (error) {
+    throw new Error(`${what}: the panel of ${name} shows ${await cardShown(page, name)}, not ${wanted} [${error.message.split('\n')[0]}]`);
+  }
+};
+
+const tabFlows = {
+  // Each stored rule has its own control and panel: a count of one rule in
+  // flight never leaves another rule's panel waiting, and a turned-off rule
+  // is counted and says it applies to nobody now.
+  async tabPanelsAreTheirOwn(page) {
+    assert((await page.locator('button[data-pf-rule-count-button]').count()) >= 2, 'a control per stored rule');
+    assert((await cardShown(page, 'Count probe')) === 'empty', 'no count before a press');
+    const { release, reached } = await holdCounts(page);
+    await card(page, 'Count probe').locator('button[data-pf-rule-count-button]').click();
+    await within(reached, 'the count request of Count probe reaches the route');
+    await untilCard(page, 'Count probe', 'pending', 'while Count probe is counted');
+    await card(page, 'Test Rule').locator('button[data-pf-rule-count-button]').click();
+    await untilCard(page, 'Test Rule', 'pending', 'Test Rule pressed while Count probe is counted');
+    release();
+    await untilCard(page, 'Test Rule', 'per_person', 'Test Rule, pressed second');
+    await untilCard(page, 'Count probe', 'counted', 'Count probe, pressed first');
+    const probe = await cardText(page, 'Count probe');
+    assert(probe.includes('2 of 3 records you can read'), `Count probe says 2 of 3 (got "${probe}")`);
+    assert(await card(page, 'Count probe').locator('[data-pf-rule-count-hint="off"]').count() === 1, 'the turned-off rule says so');
+  },
+
+  // A rule that compares the current user: pressed, it offers the people
+  // who hold the set; the chosen one is counted for.
+  async tabCountsForAHolder(page) {
+    await card(page, 'Test Rule').locator('button[data-pf-rule-count-button]').click();
+    await untilCard(page, 'Test Rule', 'per_person', 'Test Rule pressed');
+    const ana = card(page, 'Test Rule').locator('label.pf-option', { hasText: 'Ana Krasniqi' }).locator('input[name="as_user_id"]');
+    await ana.check();
+    await card(page, 'Test Rule').locator('[data-pf-rule-count-picker] button[data-pf-rule-count-button][name="count"]').click();
+    await untilCard(page, 'Test Rule', 'counted', 'counted for Ana');
+    const now = await cardText(page, 'Test Rule');
+    assert(/Ana Krasniqi/.test(now) && NUMBER.test(now), `the count for Ana names her and says a number (got "${now}")`);
+  },
+
+  // A press inside the panel, from the keyboard, keeps the focus in the
+  // panel: the pressed control is replaced by the answer, the focus never
+  // drops to the top of the page.
+  async tabKeepsFocusInThePanel(page) {
+    const rule = card(page, 'Test Rule');
+    const focusInside = async (what) => {
+      try {
+        await rule.locator('[data-pf-rule-count]').evaluate((box) => new Promise((resolve, reject) => {
+          const started = performance.now();
+          const check = () => {
+            if (box.contains(document.activeElement)) return resolve();
+            if (performance.now() - started > 10000) return reject(new Error('timeout'));
+            return requestAnimationFrame(check);
+          };
+          check();
+        }));
+      } catch (error) {
+        const active = await page.evaluate(() => `${document.activeElement.tagName} ${document.activeElement.getAttribute('name') || ''}`);
+        throw new Error(`${what}: the focus is on ${active}, not in the panel`);
+      }
+    };
+    await rule.locator('button[data-pf-rule-count-button]').first().click();
+    await untilCard(page, 'Test Rule', 'per_person', 'Test Rule pressed');
+    await rule.locator('input[name="q"]').fill('Ana');
+    await rule.locator('[data-pf-rule-count-picker] button[name="search"]').focus();
+    await page.keyboard.press('Enter');
+    await untilCard(page, 'Test Rule', 'per_person', 'a search from the keyboard');
+    await focusInside('after Search');
+    await rule.locator('label.pf-option', { hasText: 'Ana Krasniqi' }).locator('input[name="as_user_id"]').check();
+    await rule.locator('[data-pf-rule-count-picker] button[data-pf-rule-count-button][name="count"]').focus();
+    await page.keyboard.press('Enter');
+    await untilCard(page, 'Test Rule', 'counted', 'Count for this person from the keyboard');
+    await focusInside('after Count for this person');
+  }
+};
+
 (async () => {
   const preview = await readPreview(args.log);
-  assert(preview.rule_count && preview.rule_count.edit, 'the preview app runs with --rule-count');
+  assert(preview.rule_count && preview.rule_count.edit && preview.rule_count.tab, 'the preview app runs with --rule-count');
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   const failures = [];
-  for (const [name, flow] of Object.entries(flows)) {
+  const runs = [...Object.entries(flows).map(([name, flow]) => [name, flow, preview.rule_count.edit]),
+    ...Object.entries(tabFlows).map(([name, flow]) => [name, flow, preview.rule_count.tab])];
+  for (const [name, flow, start] of runs) {
     const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
     const page = await context.newPage();
     try {
-      await page.goto(`${preview.base}${preview.rule_count.edit}`);
-      await page.locator('button[data-pf-rule-count-button]').waitFor({ timeout: 10000 });
+      await page.goto(`${preview.base}${start}`);
+      await page.locator('button[data-pf-rule-count-button]').first().waitFor({ timeout: 10000 });
       await flow(page, preview);
       console.log(`ok   ${name}`);
     } catch (error) {

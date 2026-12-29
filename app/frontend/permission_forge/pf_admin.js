@@ -473,8 +473,15 @@
   // number; only the latest may fill the panel, and a change of either
   // makes every request in flight an old one. Without JS the button submits
   // the form and the builder comes back with the count.
-  let countSeq = 0;
-  let countRequest = null;
+  // Each panel keeps its own request and number (the Rules tab has one per
+  // stored rule): a press on one rule never leaves another rule's panel
+  // waiting.
+  const countStates = new WeakMap();
+  function countStateOf(panel) {
+    let state = countStates.get(panel);
+    if (!state) { state = { seq: 0, request: null }; countStates.set(panel, state); }
+    return state;
+  }
   function countState(panel, state) {
     const line = document.createElement('p');
     line.className = 'pf-sentence';
@@ -487,11 +494,23 @@
     line.append(mark, ' ', text);
     panel.replaceChildren(line);
   }
+  // A press inside the panel (the Rules tab's Search and Count for this
+  // person) loses its button when the panel is filled: the keyboard focus
+  // goes back into the panel, to the control of the same name, else to the
+  // panel itself, never to the top of the page.
+  function keepFocus(panel, name) {
+    if (panel.contains(document.activeElement)) return;
+    const control = $$('button[data-pf-rule-count-button]', panel).find(function (b) { return b.name === name; });
+    if (control) { control.focus(); return; }
+    panel.setAttribute('tabindex', '-1');
+    panel.focus();
+  }
   function clearCount(form) {
     const panel = form && $('[data-pf-rule-count]', form);
     if (!panel) return;
-    countSeq += 1;
-    if (countRequest) { countRequest.abort(); countRequest = null; }
+    const state = countStateOf(panel);
+    state.seq += 1;
+    if (state.request) { state.request.abort(); state.request = null; }
     panel.replaceChildren();
   }
   on('click', 'button[data-pf-rule-count-button]', function (e, btn) {
@@ -500,23 +519,30 @@
     if (!panel) return;
     e.preventDefault();
     const data = new FormData(form); data.set(btn.name, btn.value);
-    if (countRequest) countRequest.abort();
+    const inside = panel.contains(btn);
+    const state = countStateOf(panel);
+    if (state.request) state.request.abort();
     const request = new AbortController();
-    countRequest = request;
-    countSeq += 1;
-    const seq = countSeq;
+    state.request = request;
+    state.seq += 1;
+    const seq = state.seq;
     countState(panel, 'pending');
     fetch(btn.getAttribute('formaction'), { method: 'POST', body: data, headers: { [FRAGMENT_HEADER]: '1' },
       credentials: 'same-origin', signal: request.signal })
       .then(function (res) { return res.ok && !res.redirected ? res.text() : Promise.reject(res.status); })
       .then(function (html) {
-        if (seq !== countSeq) return;
+        if (seq !== state.seq) return;
         const fragment = new DOMParser().parseFromString(html, 'text/html');
         if (/<html[\s>]/i.test(html) || !fragment.querySelector('[data-pf-rule-count-status]')) return Promise.reject('no count');
         setContent(panel, html);
+        if (inside) keepFocus(panel, btn.name);
       })
-      .catch(function () { if (seq === countSeq) countState(panel, 'failed'); })
-      .then(function () { if (countRequest === request) countRequest = null; });
+      .catch(function () {
+        if (seq !== state.seq) return;
+        countState(panel, 'failed');
+        if (inside) keepFocus(panel, btn.name);
+      })
+      .then(function () { if (state.request === request) state.request = null; });
   });
 
   /* ------------------------------------------- typed confirmation */

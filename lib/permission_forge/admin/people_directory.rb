@@ -62,12 +62,25 @@ module PermissionForge
         FILTERS.index_with { |filter| apply_filter(base, filter).count }
       end
 
-      # People matching a query, capped (for the person picker).
-      def pick(query:, limit: nil)
+      # People matching a query, capped (for the person picker); with
+      # `holding:`, only the people who hold that Permission Set (#holders).
+      def pick(query:, limit: nil, holding: nil)
         limit ||= @configuration.user_list_limit || 500
-        candidates = apply_query(base_candidates, query)
+        candidates = apply_query(holding ? holders(holding) : base_candidates, query)
         total = candidates.count
         Page.new(people: candidates.take(0, limit), total: total, page: 1, per_page: limit)
+      end
+
+      # The person `id` names, when they hold `permission_set` (an active
+      # assignment) and config.user_list has them: else nil, the same answer
+      # as for an id that names nobody, from one lookup.
+      #
+      # @param permission_set [PermissionSet]
+      # @param id [String, Integer] anything else names nobody
+      # @return [Object, nil] the user
+      def holder(permission_set, id)
+        ids = Ids.cast([id], configuration: @configuration)
+        ids.empty? ? nil : holders(permission_set).only(ids).take(0, 1).first
       end
 
       # The person `id` names, looked up within config.user_list
@@ -149,6 +162,12 @@ module PermissionForge
       # (the bulk matcher asks once per pasted line).
       def base_candidates
         @base_candidates ||= PeopleCandidates.wrap(@configuration.user_list, configuration: @configuration)
+      end
+
+      # The people of config.user_list who hold the set: an active
+      # assignment (PermissionSetUser.active_assignments), the one definition.
+      def holders(permission_set)
+        base_candidates.holding(PermissionForge::PermissionSetUser.active_assignments.where(permission_set_id: permission_set.id))
       end
 
       def apply_filter(candidates, filter)

@@ -286,8 +286,11 @@ jobs:
 
       # The rule builder's count panel (pf_admin.js) in Chrome: a changed value
       # or join choice empties it, a count in flight and a count that fails
-      # say so, and a late answer never fills it. The request-level tests are
-      # test/permission_forge/html/rule_match_count_test.rb.
+      # say so, and a late answer never fills it. On the Rules tab each stored
+      # rule's panel is its own, and a rule that compares the current user is
+      # counted for the holder picked. The request-level tests are
+      # test/permission_forge/html/rule_match_count_test.rb and
+      # rules_tab_match_count_test.rb.
       - name: Serve the admin with a rule to count
         if: ${{ !cancelled() }}
         run: bundle exec ruby test/support/preview_app.rb --port 4019 --rule-count > tmp/browser/rule-count.log 2>&1 &

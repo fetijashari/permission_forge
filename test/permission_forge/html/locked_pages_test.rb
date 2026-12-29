@@ -32,6 +32,7 @@ module PermissionForge
         'permission_set_rules#new' => %i[resource add], 'permission_set_rules#create' => %i[resource add],
         'permission_set_rules#refresh' => %i[resource add], 'permission_set_rules#preview' => %i[resource add],
         'permission_set_rules#count' => %i[resource add],
+        'permission_set_rule_counts#create' => nil, # a count changes nothing: offered on a locked set too
         'permission_set_rules#edit' => %i[rule edit],
         'permission_set_rules#update' => %i[rule edit], 'permission_set_rules#toggle' => %i[rule edit],
         'permission_set_rules#destroy' => %i[rule delete], 'permission_set_rules#confirm_destroy' => %i[rule delete],

@@ -4,10 +4,11 @@ module PermissionForge
   module Admin
     # What config.admin_rule_match_count lets the rule builder do: whether
     # the count is offered at all (#offered?), and the count of the rule the
-    # builder holds, under the acting admin's own access (#count,
-    # Services::RuleMatchCount). The service applies its access conditions
-    # whatever the option says; the option decides only what the screens
-    # offer and in which rows they count.
+    # builder holds (#count) or of a stored rule (#count_rule, the Rules
+    # tab), under the acting admin's own access (Services::RuleMatchCount).
+    # The service applies its access conditions whatever the option says;
+    # the option decides only what the screens offer and in which rows they
+    # count.
     #
     # Offered for `true` without tenancy, and for a lambda. A lambda returns
     # the relation to count in, or nil ("not this model", reason
@@ -42,11 +43,24 @@ module PermissionForge
       def count(controller:, preview:, viewer:)
         return unavailable(:incomplete) if preview.empty? || preview.refusal
 
-        rule = preview.rule
-        model = PermissionForge::Operators::RuleColumn.rule_model(rule)
-        return Services::RuleMatchCount.call(rule: rule, viewer: viewer) unless model && lambda?
+        count_rule(controller: controller, rule: preview.rule, viewer: viewer)
+      end
 
-        Services::RuleMatchCount.call(rule: rule, viewer: viewer, scope: -> { scope_for(controller, model) })
+      # The count of a rule as it is (a stored rule, from the Rules tab), in
+      # the rows the option counts in. `as` is the person a rule that
+      # compares the current user is counted for: it changes the compared
+      # value, never the rows counted (Services::RuleMatchCount).
+      #
+      # @param controller [ActionController::Base] what the lambda is handed
+      # @param rule [PermissionSetRule]
+      # @param viewer [Object, nil] the acting admin (PermissionForge.current_user)
+      # @param as [Object, nil] a person who holds the rule's Permission Set
+      # @return [Services::RuleMatchCount::Result]
+      def count_rule(controller:, rule:, viewer:, as: nil)
+        model = PermissionForge::Operators::RuleColumn.rule_model(rule)
+        return Services::RuleMatchCount.call(rule: rule, viewer: viewer, as: as) unless model && lambda?
+
+        Services::RuleMatchCount.call(rule: rule, viewer: viewer, as: as, scope: -> { scope_for(controller, model) })
       end
 
       private

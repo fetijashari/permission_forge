@@ -93,6 +93,8 @@ PermissionForge::Engine.routes.draw do
           patch :toggle
           get :delete, action: :confirm_destroy
         end
+        # The Rules tab's count of a stored rule (config.admin_rule_match_count): a read.
+        resource :count, controller: 'permission_set_rule_counts', only: :create
       end
     end
   end

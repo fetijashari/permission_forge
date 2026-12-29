@@ -1,0 +1,10 @@
+<%# The count control of one stored rule (config.admin_rule_match_count): a button, pressed and never fired by
+    the page, and the panel its answer fills. Without JS the button posts the form and the count page comes back
+    with this form and the answer; pf_admin.js fills the panel with the count action's fragment.
+    Locals: url (the count action), panel (the panel's locals, or nil before a press). %>
+<%= form_with url: url, method: :post, class: 'pf-rule-count', local: true do %>
+  <button type="submit" class="pf-btn pf-btn--ghost pf-btn--xs" formaction="<%= url %>" formmethod="post" name="count" value="1"
+          data-pf-rule-count-button><%= t('permission_forge.permission_set_rules.builder.count.button') %></button>
+  <div aria-live="polite" data-pf-rule-count data-pf-rule-count-pending="<%= t('permission_forge.permission_set_rules.builder.count.pending') %>"
+       data-pf-rule-count-failed="<%= t('permission_forge.permission_set_rules.builder.count.failed') %>"><% if local_assigns[:panel] %><%= render 'permission_forge/permission_set_rule_counts/panel', **panel %><% end %></div>
+<% end %>
