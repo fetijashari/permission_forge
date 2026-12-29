@@ -139,12 +139,14 @@ module PermissionForge
       #
       # @param from [Integer, nil] the group id the set has
       # @param to [Integer, String, nil] the group id it would get
+      # @param groups [ActiveRecord::Relation, Class] where the groups are read (an import reads them in the tenant it
+      #   began in)
       # @return [PermissionForge::PermissionSetGroup, nil] the locked group, if any
-      def locked_group_for_move(from:, to:)
+      def locked_group_for_move(from:, to:, groups: PermissionForge::PermissionSetGroup)
         to = RecordId.cast(to)
         return nil if to == from
 
-        PermissionForge::PermissionSetGroup.where(id: [from, to].compact).detect { |group| flagged?(group) }
+        groups.where(id: [from, to].compact).detect { |group| flagged?(group) }
       end
 
       # The container whose list deleting `record` would change, or nil.

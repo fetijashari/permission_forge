@@ -2,18 +2,27 @@
 
 module PermissionForge
   module Definitions
-    # Builds the Plan of `Definitions.plan`: every record of the document
-    # matched by uuid with the current tenant's stored rows (StoredRows, all
-    # sets: one query per kind), compared column by column. Reads only.
+    # Builds the Plan of `Definitions.plan` and `Definitions.import`: every
+    # record of the document matched by uuid with the current tenant's stored
+    # rows (StoredRows, all sets: one query per kind), compared column by
+    # column (a changed one again on what its model would store:
+    # StoredForm), and every stored record the file does not hold, with
+    # what an import does to it (`:absent`: left as it is; `:removed`).
+    # Reads only. The dry run and the import read this one plan.
     #
     # @api private
     class Planner
+      # @return [Hash{Symbol => Hash{String => Hash}}] the document's records, by kind and uuid (filled by #call)
+      attr_reader :records
+
       # @param document [Document]
-      def initialize(document)
+      # @param stored [StoredRows] the stored rows to compare with (the import's own, read under its locks)
+      def initialize(document, stored: StoredRows.new(sets: :all))
         @document = document
-        @stored = StoredRows.new(sets: :all)
+        @stored = stored
         @entries = Hash.new { |hash, kind| hash[kind] = [] }
-        @in_file = Hash.new { |hash, kind| hash[kind] = {} }
+        @records = Hash.new { |hash, kind| hash[kind] = {} }
+        @removed = Hash.new { |hash, kind| hash[kind] = {} }
       end
 
       # @return [Plan]
@@ -21,7 +30,7 @@ module PermissionForge
         walk(Format.kind(:group), @document.groups, nil)
         walk(Format.kind(:set), @document.sets, nil)
         Format::KINDS.each { |kind| add_absent(kind) unless skipped?(kind) }
-        Plan.new(entries: Format::KINDS.flat_map { |kind| @entries[kind.name] }, skipped: skipped_kinds)
+        Plan.new(entries: Format::KINDS.flat_map { |kind| StoredForm.new(@stored, kind).call(@entries[kind.name]) }, skipped: skipped_kinds)
       end
 
       private
@@ -38,7 +47,7 @@ module PermissionForge
 
         records.each do |record|
           uuid = record['uuid']
-          @in_file[kind.name][uuid] = true
+          @records[kind.name][uuid] = record
           @entries[kind.name] << entry(kind, record, parent_uuid)
           Format.children_of(kind).each { |child| walk(child, record[child.key], uuid) }
         end
@@ -82,21 +91,32 @@ module PermissionForge
       end
 
       # A stored record the file does not hold: every group and set of the
-      # tenant, and every child of a set or Resource the file holds.
+      # tenant (absent: an import never deletes one), and every child of a
+      # set or Resource the file holds, or of a Resource an import removes
+      # (removed: the import removes it). Kinds come parents first, so a
+      # Resource is known removed before its fields, actions and rules.
       def add_absent(kind)
-        in_file = @in_file[kind.name]
-        @stored.rows(kind).sort_by { |row| row['uuid'] }.each do |row|
-          next if in_file.key?(row['uuid'])
-
-          parent_uuid = parent_uuid_of(kind, row)
-          @entries[kind.name] << build(kind, row, parent_uuid, :absent) if listed_absent?(kind, parent_uuid)
-        end
+        in_file = @records[kind.name]
+        @stored.rows(kind).sort_by { |row| row['uuid'] }.each { |row| add_not_in_file(kind, row) unless in_file.key?(row['uuid']) }
       end
 
-      # A group or set always; a child when the file holds its parent.
-      def listed_absent?(kind, parent_uuid)
+      def add_not_in_file(kind, row)
+        parent_uuid = parent_uuid_of(kind, row)
+        status = absent_status(kind, parent_uuid)
+        return unless status
+
+        @removed[kind.name][row['uuid']] = true if status == :removed
+        @entries[kind.name] << build(kind, row, parent_uuid, status)
+      end
+
+      # :absent for a group or set; :removed for a child whose parent the
+      # file holds or the import removes; nil (not listed) for a child of a
+      # set the file does not hold.
+      def absent_status(kind, parent_uuid)
         parent = Format.parent_of(kind)
-        parent.nil? || @in_file[parent.name].key?(parent_uuid)
+        return :absent unless parent
+
+        :removed if @records[parent.name].key?(parent_uuid) || @removed[parent.name].key?(parent_uuid)
       end
 
       def by_uuid(kind)

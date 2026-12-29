@@ -177,6 +177,13 @@ module PermissionForge
         end
       end
 
+      # The name of the kind whose record holds records of the kind named
+      # `name` (:set, :resource); nil for a group or a set.
+      #
+      # @param name [Symbol]
+      # @return [Symbol, nil]
+      def parent_name(name) = parent_of(kind(name))&.name
+
       # The kinds whose lists a record of `kind` holds.
       #
       # @param kind [Kind]
