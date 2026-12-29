@@ -229,13 +229,13 @@ jobs:
   # 360, 390, 600 and 1024px in en, sq and mk under the runner's Chrome (playwright-core,
   # channel chrome: no browser download) and fails on a document that scrolls
   # sideways, an element past the viewport outside a scroll frame, a
-  # placeholder wider than its box or two sticky layers that intersect. Allowed
-  # to fail until it has been green for a release: the required guards are the
-  # Minitest proxies (test/permission_forge/html/layout_lint_test.rb and
-  # admin_page_paths_test.rb). Never list this job as a required status check.
+  # placeholder wider than its box or two sticky layers that intersect.
+  # Without a browser, test/permission_forge/html/layout_lint_test.rb and
+  # admin_page_paths_test.rb check what they can. The job fails the build:
+  # every wait in these scripts is on what the page shows or a request it
+  # makes, never a fixed time. Each suite runs even when one before it fails.
   browser:
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 20
 
     env:
@@ -277,19 +277,23 @@ jobs:
       # generated Rails 8 app with every documented file applied; the
       # request-level guard is test/permission_forge/docs/doc_samples_test.rb.
       - name: Serve the docs app
+        if: ${{ !cancelled() }}
         run: bundle exec ruby test/support/docs_app.rb --serve 4018 > tmp/browser/docs.log 2>&1 &
 
       - name: Drive the documentation's denial flows in Chrome
+        if: ${{ !cancelled() }}
         run: node test/browser/docs_flows.spec.js --log tmp/browser/docs.log --shots tmp/browser
 
       # The rule builder's count panel (pf_admin.js) in Chrome: a changed value
-      # empties it, a count in flight and a count that fails say so, and a
-      # late answer never fills it. The request-level guard is
+      # or join choice empties it, a count in flight and a count that fails
+      # say so, and a late answer never fills it. The request-level tests are
       # test/permission_forge/html/rule_match_count_test.rb.
       - name: Serve the admin with a rule to count
+        if: ${{ !cancelled() }}
         run: bundle exec ruby test/support/preview_app.rb --port 4019 --rule-count > tmp/browser/rule-count.log 2>&1 &
 
       - name: Drive the rule builder's count panel in Chrome
+        if: ${{ !cancelled() }}
         run: node test/browser/rule_count_panel.spec.js --log tmp/browser/rule-count.log --shots tmp/browser
 
       - name: Keep the report and the screenshots of the failures
